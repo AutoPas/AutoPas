@@ -350,3 +350,34 @@ TEST_F(LiveInfoTest, NoParticleTest) {
   EXPECT_DOUBLE_EQ(liveInfo.get<double>("relativeParticlesPerBlurredBinStdDev"), 0.);
   EXPECT_DOUBLE_EQ(liveInfo.get<double>("particlesPerBlurredBinStdDev"), 0.);
 }
+
+/**
+ * Tests the density grid of LiveInfo::gather():
+ * - The grid has 32 x 32 x 32 bins.
+ * - Every owned particle is counted in the bin of its position.
+ * - Halo particles are not counted.
+ */
+TEST_F(LiveInfoTest, DensityGrid) {
+  constexpr size_t n = 32;
+
+  // A 32 x 32 x 32 box, so every bin is of size 1 x 1 x 1.
+  auto container = autopas::AutoPas<ParticleFP64>();
+  container.setCutoff(2.);
+  container.setVerletSkin(0.1);
+  container.setBoxMin({0., 0., 0.});
+  container.setBoxMax({32., 32., 32.});
+  container.init();
+
+  // Exactly one owned particle in bin (x=0, y=1, z=2), and one halo particle.
+  container.addParticle(ParticleFP64({0.5, 1.5, 2.5}, {0, 0, 0}, 0));
+  container.addHaloParticle(ParticleFP64({-0.5, -0.5, -0.5}, {0, 0, 0}, 1));
+
+  autopas::LiveInfo liveInfo;
+  liveInfo.gather(container.begin(), container.getVerletRebuildFrequency(), container.getNumberOfParticles(),
+container.getBoxMin(), container.getBoxMax(), container.getCutoff(), container.getVerletSkin());
+
+  const auto &counts = liveInfo.getDensityGrid();
+  ASSERT_EQ(counts.size(), n*n*n);
+  EXPECT_EQ(counts[(2 * n + 1) * n + 0], size_t{1});
+  EXPECT_EQ(std::accumulate(counts.begin(), counts.end(), size_t{0}), size_t{1}) << "The Halo particle should not be counted.";
+}

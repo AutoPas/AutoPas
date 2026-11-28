@@ -111,6 +111,26 @@ class LiveInfo {
     return {3, binLength, boxMin, boxMax, cutoff};
   }
 
+  /**
+   * Returns a bin structure, where the domain is divided into 32 x 32 x 32 bins, the density grid.
+   *
+   * @param domainSize size of (sub)domain
+   * @param boxMin Lower left corner of (sub)domain.
+   * @param boxMax Upper right corner of (sub)domain.
+   * @param cutoff Cutoff.
+   * @return Bin structure of the density grid.
+   */
+  static utils::ParticleBinStructure buildDensityGridBinStructure(const std::array<double, 3> &domainSize,
+                                                              const std::array<double, 3> &boxMin,
+                                                              const std::array<double, 3> &boxMax, double cutoff) {
+    using namespace autopas::utils::ArrayMath::literals;
+
+    // 32 is a multiple of 16 and 8. Coarser grids can be derived from this by summing blocks of bins.
+    const auto binLength = domainSize / 32.;
+
+    return {32, binLength, boxMin, boxMax, cutoff};
+  }
+
  public:
   /**
    * The type of an info.
@@ -264,7 +284,8 @@ class LiveInfo {
    * A lot of the information is based on a couple of different spatial bin resolutions:
    * - cells: Bin dimensions are the same as cells in the Linked Cells container with CSF 1.
    * - particleDependentBins: Bin dimensions are designed such that the are approximately 10 particles per bin.
-   * - blurredBins: The domain is divided equally into 3x3x3 "blurred" bins
+   * - blurredBins: The domain is divided equally into 3x3x3 "blurred" bins.
+   * - densityGrid: Not used for statistics. The domain is divided equally into 32x32x32 bins.
    *
    * @note It is not clear how useful the statistics derived from the particleDependentBins are, as the "resolution"
    * varies depending on the number of particles. E.g. Consider a sparse simulation with a "macroscopic" heterogeneity
@@ -356,6 +377,7 @@ class LiveInfo {
     auto particleDependentBinStruct =
         buildParticleDependentBinStructure(domainSize, numOwnedParticles, boxMin, boxMax, cutoff);
     auto blurredBinStruct = buildBlurredBinStructure(domainSize, boxMin, boxMax, cutoff);
+    auto densityGridBinStruct = buildDensityGridBinStructure(domainSize, boxMin, boxMax, cutoff);
 
     infos["numCells"] = cellBinStruct.getNumberOfBins();
 
@@ -370,6 +392,7 @@ class LiveInfo {
           cellBinStruct.countParticle(particlePos);
           particleDependentBinStruct.countParticle(particlePos);
           blurredBinStruct.countParticle(particlePos);
+          densityGridBinStruct.countParticle(particlePos);
         }
       } else if (particleIter->isHalo()) {
         numHaloParticlesCount++;
@@ -386,6 +409,8 @@ class LiveInfo {
 
     infos["numOwnedParticles"] = numOwnedParticlesCount;
     infos["numHaloParticles"] = numHaloParticlesCount;
+    // Keep the density grid as a whole instead of as statistics. It is not part of the statistics.
+    _densityGrid = densityGridBinStruct.getParticleCounts();
 
     // calculate statistics
     cellBinStruct.calculateStatistics();
@@ -438,6 +463,15 @@ class LiveInfo {
       AutoPasLog(WARN, "LiveInfo::set() replaces {} existing infos.", infos.size());
     }
     infos = newInfos;
+  }
+
+  /**
+   * Returns the density grid of the last gather(), which is the number of particles in each bin with 32 x 32 x 32 bins.
+   * The count of bin (x, y, z) is at the position (z * numBinsY * numBinsX + y * numBinsX + x)
+   * @return Number of particles per bin. Is empty if gather() was not called.
+   */
+  const std::vector<size_t> &getDensityGrid() const {
+    return _densityGrid;
   }
 
   /**
@@ -609,6 +643,10 @@ class LiveInfo {
    * The map that stores all infos gathered so far.
    */
   std::map<std::string, InfoType> infos;
+  /**
+   * The density grid of the last gather().
+   */
+  std::vector<size_t> _densityGrid{};
 };
 
 }  // namespace autopas
