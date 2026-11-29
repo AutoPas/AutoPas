@@ -28,7 +28,7 @@ TEST_F(LiveInfoTest, ParametrizedConstructorCreatesCorrectInfo) {
            4,  1.5, 0.75,  0.35, 150,  1.2,  0.08, 6,  1, 3,  1,  4, 1.5, 0.45, 0.2},
           {19, 2,   1.1, 0.3, 10.0, 20.0, 30.0, 32, 1, 10, 5, 1, 0,   1,   1,  1,
            1,  1.1, 0.3, 0.3, 50,   0.5,  0.02, 2,  0, 1,  0, 1, 1.1, 0.2, 0.2},
-      };
+  };
 
   for (const auto &params : parameters) {
     autopas::LiveInfo info(std::get<0>(params),   // numOwnedParticles
@@ -374,10 +374,11 @@ TEST_F(LiveInfoTest, DensityGrid) {
 
   autopas::LiveInfo liveInfo;
   liveInfo.gather(container.begin(), container.getVerletRebuildFrequency(), container.getNumberOfParticles(),
-container.getBoxMin(), container.getBoxMax(), container.getCutoff(), container.getVerletSkin());
+                  container.getBoxMin(), container.getBoxMax(), container.getCutoff(), container.getVerletSkin());
 
   const auto &counts = liveInfo.getDensityGrid();
-  ASSERT_EQ(counts.size(), n*n*n);
+  ASSERT_EQ(counts.size(), n * n * n);
   EXPECT_EQ(counts[(2 * n + 1) * n + 0], size_t{1});
-  EXPECT_EQ(std::accumulate(counts.begin(), counts.end(), size_t{0}), size_t{1}) << "The Halo particle should not be counted.";
+  EXPECT_EQ(std::accumulate(counts.begin(), counts.end(), size_t{0}), size_t{1})
+      << "The Halo particle should not be counted.";
 }

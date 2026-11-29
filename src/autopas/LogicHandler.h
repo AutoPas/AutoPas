@@ -32,6 +32,7 @@
 #include "autopas/utils/Timer.h"
 #include "autopas/utils/TraceTimer.h"
 #include "autopas/utils/WrapOpenMP.h"
+#include "autopas/utils/logging/DensityGridLogger.h"
 #include "autopas/utils/logging/FLOPLogger.h"
 #include "autopas/utils/logging/IterationLogger.h"
 #include "autopas/utils/logging/IterationMeasurements.h"
@@ -78,7 +79,8 @@ class LogicHandler {
                          std::any_of(tunerManager->getAutoTuners().begin(), tunerManager->getAutoTuners().end(),
                                      [](const auto &tuner) { return tuner.second->canMeasureEnergy(); })),
         _flopLogger(outputSuffix),
-        _liveInfoLogger(outputSuffix) {
+        _liveInfoLogger(outputSuffix),
+        _densityGridLogger(outputSuffix) {
     using namespace autopas::utils::ArrayMath::literals;
     // Initialize AutoPas with tuners for given interaction types
     for (const auto &[interactionType, tuner] : tunerManager->getAutoTuners()) {
@@ -959,6 +961,11 @@ class LogicHandler {
    * Logger for FLOP count and hit rate.
    */
   FLOPLogger _flopLogger;
+
+  /**
+   * Logger for the density grid of the live info
+   */
+  DensityGridLogger _densityGridLogger;
 };
 
 template <typename Particle_T>
@@ -1196,6 +1203,17 @@ std::tuple<Configuration, std::unique_ptr<TraversalInterface>, bool> LogicHandle
   info.gather(particleIter, _neighborListRebuildFrequency, getNumberOfParticlesOwned(), _logicHandlerInfo.boxMin,
               _logicHandlerInfo.boxMax, _logicHandlerInfo.cutoff, _logicHandlerInfo.verletSkin);
   _liveInfoLogger.logLiveInfo(info, _iteration);
+#endif
+
+#ifdef AUTOPAS_LOG_DENSITYGRID
+  // Log the density grid (every N-th iteration).
+  // If the LiveInfoLogger has already filled info with gather(), it is used, else it is gathered here.
+  if (info.get().empty()) {
+    auto particleIter = this->begin(IteratorBehavior::ownedOrHalo);
+    info.gather(particleIter, _neighborListRebuildFrequency, getNumberOfParticlesOwned(), _logicHandlerInfo.boxMin,
+                _logicHandlerInfo.boxMax, _logicHandlerInfo.cutoff, _logicHandlerInfo.verletSkin);
+  }
+  _densityGridLogger.logDensityGrid(info, _logicHandlerInfo.boxMin, _logicHandlerInfo.boxMax, _iteration);
 #endif
 
   // if this iteration is not relevant, take the same algorithm config as before.
