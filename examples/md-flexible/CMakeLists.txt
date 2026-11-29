@@ -105,15 +105,8 @@ if (NOT AUTOPAS_USE_AUTOVEC)
     # If no vectorization is used, don't enable the example.
     message(STATUS "No vectorization used, not adding md-flexible-avx.test-unaligned to ctest.")
     set(HAS_AVX false)
-elseif (AUTOPAS_VECTOR_INSTRUCTIONS MATCHES "SSE")
-    # If vectorization is set to SSE: don't enable the example
-    message(STATUS "Only SSE specified, not adding md-flexible-avx.test-unaligned to ctest.")
-    set(HAS_AVX false)
-elseif (AUTOPAS_VECTOR_INSTRUCTIONS MATCHES "SVE")
-    message(STATUS "SVE vectorization level, not adding md-flexible-avx.test-unaligned to ctest.")
-    set(HAS_AVX false)
-elseif (AUTOPAS_VECTOR_INSTRUCTIONS MATCHES "NATIVE")
-    # If Vectorization is set to native: we try to figure out the vectorization level.
+else ()
+    # AutoPas compiles with -march=native: try to figure out the vectorization level of this host.
     message(STATUS "Native vectorization level, trying to detect AVX capability.")
     try_compile(
             HAS_AVX
@@ -123,8 +116,6 @@ elseif (AUTOPAS_VECTOR_INSTRUCTIONS MATCHES "NATIVE")
             COMPILE_DEFINITIONS "-march=native"
             OUTPUT_VARIABLE HAS_AVX_ERROR
     )
-else ()
-    message(STATUS "Adding AVX example to test, as proper vectorization is manually specified.")
 endif ()
 
 if (HAS_AVX)
