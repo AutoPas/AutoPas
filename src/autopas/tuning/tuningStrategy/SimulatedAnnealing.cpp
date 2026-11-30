@@ -26,6 +26,11 @@ autopas::SimulatedAnnealing::SimulatedAnnealing(size_t maxEvidence, unsigned lon
       _endTemperature(endTemperature),
       _exclusionFactor(exclusionFactor),
       _levelChangeVariance(levelChangeVariance) {
+
+  if(maxEvidence <= 0){
+    utils::ExceptionHandler::exception("SimulatedAnnealing::maxEvidence has to be bigger than 0 but is {}.",
+                                       endTemperature);
+  }
   if (endTemperature >= initialTemperature) {
     utils::ExceptionHandler::exception(
         "SimulatedAnnealing::endTemperature has to be smaller than SimulatedAnnealing::initialTemperature ({}) but is "
@@ -168,7 +173,7 @@ void autopas::SimulatedAnnealing::addEvidence(const Configuration &configuration
 
 bool autopas::SimulatedAnnealing::optimizeSuggestions(std::vector<Configuration> &configQueue,
                                                       const EvidenceCollection &evidenceCollection) {
-  if (_numEvidenceCollected == _maxEvidence) {
+  if (_numEvidenceCollected >= _maxEvidence) {
     configQueue.clear();
     return true;
   }

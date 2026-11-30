@@ -51,6 +51,17 @@ class SimulatedAnnealing final : public TuningStrategyInterface {
   bool reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
              const autopas::EvidenceCollection &evidenceCollection) override;
 
+  /// @brief Getter for the current temperature in the annealing process.
+  /// @return The current temperature.
+  [[nodiscard]] double getCurrentTemperature() const { return _currentTemperature; }
+
+  /// @brief Getter for the current configuration in the annealing process.
+  /// @return Optional of the current configuration, or std::nullopt if current state is empty.
+  [[nodiscard]] std::optional<Configuration> getCurrentConfiguration() const {
+    if (_currentState) return std::make_optional(_currentState->config);
+    return std::nullopt;
+  }
+
  private:
   /** Maximum number of evidence to collect. */
   size_t _maxEvidence;
