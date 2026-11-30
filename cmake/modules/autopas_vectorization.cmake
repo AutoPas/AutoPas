@@ -7,7 +7,11 @@ option(
 # Target architecture for -march. Default to the build host only for standalone, non-cross builds.
 # When AutoPas is embedded in another project, the ISA must be chosen once for the whole build by
 # the application (toolchain file or CMAKE_CXX_FLAGS), so AutoPas does not add any -march then.
-if (AUTOPAS_STANDALONE_BUILD AND NOT CMAKE_CROSSCOMPILING)
+if (DEFINED AUTOPAS_TARGET_ARCH)
+    # Respect a value set by a parent project (normal or cache variable). Without this, CMake < 3.21
+    # (CMP0126) would drop a normal variable on the first configure and cache the default instead.
+    set(AUTOPAS_TARGET_ARCH_DEFAULT "${AUTOPAS_TARGET_ARCH}")
+elseif (AUTOPAS_STANDALONE_BUILD AND NOT CMAKE_CROSSCOMPILING)
     set(AUTOPAS_TARGET_ARCH_DEFAULT "native")
 else ()
     set(AUTOPAS_TARGET_ARCH_DEFAULT "")
