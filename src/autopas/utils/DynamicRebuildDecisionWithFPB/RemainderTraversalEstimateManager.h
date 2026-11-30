@@ -7,7 +7,6 @@
 #pragma once
 
 #include <algorithm>
-#include <climits>
 #include <iostream>
 #include <limits>
 #include <ostream>
@@ -76,7 +75,7 @@ class RemainderTraversalEstimateManager {
     _currentIndex = 0;
     _numDifferentXConsidered = 0;
     _sumRemainderTraversalTime = 0;
-    _currentMaxNumParticlesInBuffer = LONG_MIN;
+    _currentMaxNumParticlesInBuffer = std::numeric_limits<long>::min();
   }
 
   /**
