@@ -72,17 +72,17 @@ struct IterationMeasurements {
   size_t numParticlesBuffer{};
 
   /**
-   * Number of owned particles per iteration
+   * Number of owned particles this iteration
    */
   size_t numParticlesOwned{};
 
   /**
-   * Number of halo particles per iteration
+   * Number of halo particles this iteration
    */
   size_t numParticlesHalo{};
 
   /**
-   * Number of fast particles per iteration
+   * Number of fast particles this iteration
    */
   size_t numParticlesFast{};
 

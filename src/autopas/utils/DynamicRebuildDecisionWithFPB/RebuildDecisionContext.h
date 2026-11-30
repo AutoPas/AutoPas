@@ -168,7 +168,7 @@ class RebuildDecisionContext {
   size_t _afterFastAddNumParticlesBuffer{0};
 
   /**
-   * Stores the number of particles added to the buffer during a iteration,
+   * Stores the number of particles added to the buffer during an iteration,
    * due to migrating particles, for estimating the particle buffer filling for the next iteration.
    */
   size_t _lastIncreaseNumParticlesBuffer{0};

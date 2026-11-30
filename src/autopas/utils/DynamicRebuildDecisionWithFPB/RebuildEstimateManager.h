@@ -56,7 +56,8 @@ class RebuildEstimateManager {
     if (_numSamples == 0) {
       throw autopas::utils::ExceptionHandler::AutoPasException("No rebuild samples available for prediction.");
     }
-    auto rebuildEstimate = static_cast<double>(_rebuildTimesSum) / std::min(_numMaxSamples, _numSamples);
+    auto rebuildEstimate =
+        static_cast<double>(_rebuildTimesSum) / static_cast<double>(std::min(_numMaxSamples, _numSamples));
     return rebuildEstimate;
   }
 

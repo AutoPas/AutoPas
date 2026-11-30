@@ -234,12 +234,14 @@ class LogicHandler {
       _numRebuildsInNonTuningPhase = 0;
     }
 
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
     // Rebuild frequency estimation should be triggered early in the tuning phase.
-    // This is necessary because runtime prediction for each trial configuration
-    // depends on the rebuild frequency.
-    // To avoid the influence of poorly initialized velocities at the start of the simulation,
-    // the rebuild frequency is estimated at iteration corresponding to the last sample of the first configuration.
-    // The rebuild frequency estimated here is then reused for the remainder of the tuning phase.
+    // This is necessary in case of dynamic rebuilding (both standard and with fast particles buffer) because runtime
+    // prediction for each trial configuration depends on the rebuild frequency. To avoid the influence of poorly
+    // initialized velocities at the start of the simulation, the rebuild frequency is estimated at iteration
+    // corresponding to the last sample of the first configuration. The rebuild frequency estimated here is then reused
+    // for the remainder of the tuning phase.
+    // This is not required for static rebuilding.
     if (_tuningManager->inFirstConfigurationLastSample(_iteration)) {
       // Fetch the needed information for estimating the rebuild frequency from _logicHandlerInfo
       // and estimate the current rebuild frequency using the velocity method.
@@ -249,9 +251,10 @@ class LogicHandler {
       // The user defined rebuild frequency is considered as the upper bound.
       // If velocity method estimate exceeds upper bound, set the rebuild frequency to the user defined value.
       // This is done because we currently use the user defined rebuild frequency as the upper bound to avoid expensive
-      // buffer interactions.
+      // buffer interactions in case of standard dynamic rebuilding.
       _tuningManager->setRebuildFrequency(std::min(userProvidedRF, rebuildFrequencyEstimate));
     }
+#endif
 
     if (_tuningManager->tuningPhaseJustFinished()) {
       _iterationAfterLastTuningPhase = _iteration;
@@ -739,7 +742,7 @@ class LogicHandler {
   }
 
   /**
-   * Adds fast particle to the particle buffer if it has moved more than skin/2 when using dynamic rebuilding with fast
+   * Adds fast particles to the particle buffer if it has moved more than skin/2 when using dynamic rebuilding with fast
    * particles buffer (FPB). Does nothing otherwise.
    */
   void addFastParticlesToParticleBuffer();
@@ -751,13 +754,14 @@ class LogicHandler {
   void checkNeighborListsInvalidDoDynamicRebuild();
 
   /**
-   * getter function for testing
+   * Returns whether container will be rebuilt due to a trigger from dynamic rebuilding checks. This is used for the
+   * standard dynamic rebuilding as well as dynamic rebuilding with fast particles buffer.
    * @return _doDynamicRebuild
    */
   [[nodiscard]] bool getDoDynamicRebuild() const;
 
   /**
-   * getter function for testing
+   * Returns an estimate of expected number of buffer particles during the next computeInteraction() call.
    * @return _rebuildDecisionContext.getNumParticlesBufferEstimate()
    */
   [[nodiscard]] size_t getNumParticlesBufferEstimate() const;
@@ -1066,7 +1070,8 @@ class LogicHandler {
 template <typename Particle_T>
 void LogicHandler<Particle_T>::updateRebuildPositions() {
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
-  // All the owned particles need to be reset as even buffer particles will be added to the container during rebuilding.
+  // All the owned or halo particles need to be reset as even buffer particles will be added to the container during
+  // rebuilding.
   AUTOPAS_OPENMP(parallel)
   for (auto iter = this->begin(IteratorBehavior::ownedOrHalo); iter.isValid(); ++iter) {
     iter->resetRAtRebuild();
@@ -1145,8 +1150,8 @@ void LogicHandler<Particle_T>::addFastParticlesToParticleBuffer() {
     Particle_T &particle = *iter;
     Particle_T particleCopy = particle;
     // Position of owned particles is already updated at the time of updateContainer() call. Hence, all the particles
-    // that have moved farther than halfSkin distance are moved the fast particle buffer (instead of triggering rebuild
-    // as in the standard dynamic rebuilding.)
+    // that have moved farther than halfSkin distance are moved to the fast particle buffer (instead of triggering
+    // rebuild as in the standard dynamic rebuilding.)
     if (particle.isOwned() and distanceSquare >= halfSkinSquare) {
       _particleBuffer[autopas_get_thread_num()].addParticle(particleCopy);
       internal::markParticleAsDeleted(particle);
@@ -1306,9 +1311,9 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
   }
 
   // for logging in current iteration
-  size_t numParticlesBuffer;
+  size_t numParticlesBuffer{};
   bool doDynamicRebuild{false};
-  double predRebuild, predRemainder;
+  double predRebuild{}, predRemainder{};
 
 #ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
   // storing values to be logged from the current iteration

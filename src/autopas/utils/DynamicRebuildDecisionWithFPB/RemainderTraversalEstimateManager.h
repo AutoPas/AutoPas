@@ -29,7 +29,7 @@ class RemainderTraversalEstimateManager {
    */
   RemainderTraversalEstimateManager() {
     _numParticlesInBuffer.reserve(_maxSamples);
-    _remainderTraverlsalTime.reserve(_maxSamples);
+    _remainderTraversalTime.reserve(_maxSamples);
   };
 
   /**
@@ -52,11 +52,11 @@ class RemainderTraversalEstimateManager {
       _currentMaxNumParticlesInBuffer = numParticleBuffer;
       if (_numDifferentXConsidered < _maxSamples) {
         _numParticlesInBuffer.push_back(numParticleBuffer);
-        _remainderTraverlsalTime.push_back(remainderTraversalTime);
+        _remainderTraversalTime.push_back(remainderTraversalTime);
         _numDifferentXConsidered++;
       } else {
         _numParticlesInBuffer[_currentIndex] = numParticleBuffer;
-        _remainderTraverlsalTime[_currentIndex] = remainderTraversalTime;
+        _remainderTraversalTime[_currentIndex] = remainderTraversalTime;
         _currentIndex = (_currentIndex + 1) % _maxSamples;
       }
     }
@@ -72,7 +72,7 @@ class RemainderTraversalEstimateManager {
    */
   void reset() {
     _numParticlesInBuffer.clear();
-    _remainderTraverlsalTime.clear();
+    _remainderTraversalTime.clear();
     _currentIndex = 0;
     _numDifferentXConsidered = 0;
     _sumRemainderTraversalTime = 0;
@@ -91,7 +91,7 @@ class RemainderTraversalEstimateManager {
       return 0;
     }
     std::pair<double, double> linRegCoeffs;
-    linRegCoeffs = utils::Math::simpleLeastSquares(_numParticlesInBuffer, _remainderTraverlsalTime);
+    linRegCoeffs = utils::Math::simpleLeastSquares(_numParticlesInBuffer, _remainderTraversalTime);
     auto prediction = linRegCoeffs.first + linRegCoeffs.second * static_cast<double>(numParticlesInBuffer);
     return prediction < 0 ? 0 : prediction;  // Remainder traversal time cannot be negative.
   }
@@ -107,11 +107,11 @@ class RemainderTraversalEstimateManager {
    * Vector storing the current samples of the remainder traversal time for past iterations.
    * These are used for the linear regression to predict the remainder traversal time in the next iteration.
    */
-  std::vector<long> _remainderTraverlsalTime;
+  std::vector<long> _remainderTraversalTime;
 
   /**
    * Stores the current index where the next sample will be added in the _numParticlesInBuffer and
-   * _remainderTraverlsalTime vectors.
+   * _remainderTraversalTime vectors.
    */
   size_t _currentIndex{0};
 
@@ -143,6 +143,6 @@ class RemainderTraversalEstimateManager {
    * Used to track the largest _numParticlesInBuffer seen so far.
    * To ensure that incoming _numParticlesInBuffer values are non-decreasing.
    */
-  long _currentMaxNumParticlesInBuffer = LONG_MIN;
+  long _currentMaxNumParticlesInBuffer{std::numeric_limits<long>::min()};
 };
 }  // namespace autopas::utils::DynamicRebuildDecisionWithFPB
