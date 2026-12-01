@@ -26,8 +26,7 @@ autopas::SimulatedAnnealing::SimulatedAnnealing(size_t maxEvidence, unsigned lon
       _endTemperature(endTemperature),
       _exclusionFactor(exclusionFactor),
       _levelChangeVariance(levelChangeVariance) {
-
-  if(maxEvidence <= 0){
+  if (maxEvidence <= 0) {
     utils::ExceptionHandler::exception("SimulatedAnnealing::maxEvidence has to be bigger than 0 but is {}.",
                                        endTemperature);
   }
@@ -219,8 +218,8 @@ bool autopas::SimulatedAnnealing::optimizeSuggestions(std::vector<Configuration>
     if (configsOrderedByLevel.at(levelIndex).empty()) {
       levelWeights.at(levelIndex) = 0.0;
     } else {
-      levelWeights.at(levelIndex) = std::exp(
-          -std::pow((normalizedProgress - static_cast<double>(levelIndex)), 2.0) / (2.0 * _levelChangeVariance));
+      levelWeights.at(levelIndex) = std::exp(-std::pow((normalizedProgress - static_cast<double>(levelIndex)), 2.0) /
+                                             (2.0 * _levelChangeVariance));
       candidatesExist = true;
     }
   }
