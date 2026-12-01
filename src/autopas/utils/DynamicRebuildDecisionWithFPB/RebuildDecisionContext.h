@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <limits>
 
 #include "autopas/utils/DynamicRebuildDecisionWithFPB/RebuildEstimateManager.h"
@@ -76,8 +77,6 @@ class RebuildDecisionContext {
    * @param numParticlesBuffer     Current number of particles in the particle buffer
    */
   void afterRemainderTraversal(const long remainderTraversalTime, const size_t numParticlesBuffer) {
-    _lastRemainderTraversalTime = remainderTraversalTime;
-
     if (numParticlesBuffer > 0) {
       _lastIncreaseNumParticlesBuffer = numParticlesBuffer - _afterFastAddNumParticlesBuffer;
       if (_lastIncreaseNumParticlesBuffer < 0) {
@@ -142,23 +141,12 @@ class RebuildDecisionContext {
 
   /**
    * Stores (numParticlesBuffer, remainderTraversalTime) pairs for each iteration.
-   *
-   * Used to predict the remainder traversal time for non-zero buffer sizes,
-   * assuming a linear relationship between the particle buffer size (predictor)
-   * and the remainder traversal time (response).
-   *
-   * Has a collector for remainder traversal times for iterations where the particle buffer
-   * size is zero. Zero buffer sizes distort linear regression and are therefore
-   * handled separately using a mean estimator, because the sum of all times since the last rebuild are still needed.
+   * Sample pairs are only added if numParticlesBuffer is larger than in the previous sample.
+   * Used to predict the remainder traversal time, assuming a local linear relationship between the particle buffer size
+   * (predictor) and the remainder traversal time (response). We also keep a sum of all the remainderTraversalTime as
+   * this is needed while making the rebuild decision.
    */
   RemainderTraversalEstimateManager _remainderTraversalTimePredictor;
-
-  /**
-   * Stores the remainder traversal time of the previous iteration.
-   * Used by the first decision criterion to estimate the time increase
-   * if no rebuild is performed.
-   */
-  long _lastRemainderTraversalTime{0};
 
   /// Number of particles in the particle buffer after the fast particles have been added.
   size_t _afterFastAddNumParticlesBuffer{0};

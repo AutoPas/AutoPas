@@ -5,6 +5,7 @@
  */
 
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <limits>
 #include <memory>
@@ -75,9 +76,6 @@ class LogicHandler {
         _verletClusterSize(logicHandlerInfo.verletClusterSize),
         _aosSortingThresholdFallback(aosSortingThresholdFallback),
         _soaSortingThresholdFallback(soaSortingThresholdFallback),
-#ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
-        _usingDynamicRebuildingWithFPB{true},
-#endif
         _iterationLogger(outputSuffix,
                          std::any_of(tunerManager->getAutoTuners().begin(), tunerManager->getAutoTuners().end(),
                                      [](const auto &tuner) { return tuner.second->canMeasureEnergy(); }),
@@ -230,11 +228,10 @@ class LogicHandler {
     }
 #endif
 
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
     if (_tuningManager->isStartOfTuningPhase(_iteration)) {
       _numRebuildsInNonTuningPhase = 0;
     }
-
-#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
     // Rebuild frequency estimation should be triggered early in the tuning phase.
     // This is necessary in case of dynamic rebuilding (both standard and with fast particles buffer) because runtime
     // prediction for each trial configuration depends on the rebuild frequency. To avoid the influence of poorly
@@ -693,13 +690,13 @@ class LogicHandler {
 
   /**
    * Getter for the mean rebuild frequency.
-   * Helpful for determining the frequency for the dynamic containers
+   * Helpful for determining the rebuild frequency for the dynamic containers.
    * This function is only used for dynamic containers currently but returns user defined rebuild frequency for static
    * case for safety.
    * @param considerOnlyLastNonTuningPhase Bool to determine if mean rebuild frequency is to be calculated over entire
    * iterations or only during the last non-tuning phase.
-   * The mean rebuild frequency over the non-tuning phase is required by the autoTuner for weighting the rebuild and
-   * non-rebuild samples.
+   * The mean rebuild frequency over the non-tuning phase was required by the autoTuner for weighting the rebuild and
+   * non-rebuild samples. However, currently getVelocityMethodRFEstimate() is used for this purpose instead.
    * @return value of the mean frequency as double
    */
   [[nodiscard]] double getMeanRebuildFrequency(bool considerOnlyLastNonTuningPhase = false) const {
@@ -722,11 +719,14 @@ class LogicHandler {
    * Estimates the rebuild frequency based on the current maximum velocity in the container.
    * This doesn't include the buffer particles as they do not trigger rebuild of the neighbor lists.
    * Using the formula rf = skin/deltaT/vmax/2
+   * This function is only used for dynamic containers currently but returns user defined rebuild frequency for static
+   * case for safety.
    * @param skin is the skin length used in the simulation
    * @param deltaT is the time step
    * @return estimate of the current rebuild frequency
    */
   double getVelocityMethodRFEstimate(const double skin, const double deltaT) const {
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
     using autopas::utils::ArrayMath::dot;
     // Initialize the maximum velocity to zero
     double maxVelocity = 0;
@@ -739,6 +739,9 @@ class LogicHandler {
     }
     // return the rebuild frequency estimate
     return skin / maxVelocity / deltaT / 2;
+#else
+    return static_cast<double>(_neighborListRebuildFrequency);
+#endif
   }
 
   /**
@@ -984,10 +987,17 @@ class LogicHandler {
   /**
    * Specifies if we are currently using dynamic rebuilding with fast particles buffer (FPB).
    */
-  std::atomic<bool> _usingDynamicRebuildingWithFPB{false};
+  static constexpr bool _usingDynamicRebuildingWithFPB{
+#ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
+    true
+#else
+    false
+#endif
+  };
 
   /**
-   * The current amount of fast particles
+   * The current amount of fast particles, i.e. the particles that have already moved a distance of more than halfSkin
+   * since the last rebuild.
    */
   size_t _numParticlesFast{0};
 
