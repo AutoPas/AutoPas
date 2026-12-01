@@ -14,7 +14,9 @@ target_link_libraries(sph-main autopas SPHLibrary)
 # cmake-format: off
 add_test(
     NAME sph-main.test
-    COMMAND sph-main | grep "time step" | tail -2 | head -1 | grep -q "time step 8"
+    COMMAND bash -o pipefail -c
+        "\"$1\" | grep '^time step ' | tail -n 1 | grep -q '^time step 8('"
+        _ "$<TARGET_FILE:sph-main>"
     CONFIGURATIONS checkExamples
 )
 # cmake-format: on
