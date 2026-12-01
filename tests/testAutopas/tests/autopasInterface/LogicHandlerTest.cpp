@@ -16,7 +16,7 @@ using ::testing::_;
 using ::testing::AtLeast;
 using ::testing::Return;
 
-size_t LogicHandlerTest::initLogicHandler() {
+rebuildMode LogicHandlerTest::initLogicHandler() {
   const autopas::LogicHandlerInfo logicHandlerInfo{
       .boxMin{0., 0., 0.},
       .boxMax{10., 10., 10.},
@@ -42,11 +42,11 @@ size_t LogicHandlerTest::initLogicHandler() {
       autoTunerInfo.soaSortingThreshold);
   // Depending on what type of neighbor list rebuilding is used.
 #ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
-  return 1;
+  return rebuildMode::fastParticlesBufferRebuild;
 #elif defined(AUTOPAS_DYNAMIC_CONTAINERS_STANDARD)
-  return 2;
+  return rebuildMode::standardDynamicRebuild;
 #else
-  return 0;
+  return rebuildMode::staticRebuild;
 #endif
 }
 
@@ -57,7 +57,7 @@ size_t LogicHandlerTest::initLogicHandler() {
  */
 TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
   auto usingDynamicRebuilding = initLogicHandler();
-  if (not(usingDynamicRebuilding == 1)) {
+  if (not(usingDynamicRebuilding == rebuildMode::fastParticlesBufferRebuild)) {
     GTEST_SKIP_("Using static or standard dynamic rebuilding.");
   }
   Molecule p1({0.5, 1., 1.}, {0., 0., 0.}, 0, 0);
@@ -238,7 +238,7 @@ TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
  */
 TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryAddedtoBuffer) {
   auto usingDynamicRebuilding = initLogicHandler();
-  if (not(usingDynamicRebuilding == 1)) {
+  if (not(usingDynamicRebuilding == rebuildMode::fastParticlesBufferRebuild)) {
     GTEST_SKIP_("Using static or standard dynamic rebuilding.");
   }
   auto boxMaxY = _logicHandler->getContainer().getBoxMax()[1];
@@ -327,7 +327,7 @@ TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryAddedt
  */
 TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
   auto usingDynamicRebuilding = initLogicHandler();
-  if (not(usingDynamicRebuilding == 2)) {
+  if (not(usingDynamicRebuilding == rebuildMode::standardDynamicRebuild)) {
     GTEST_SKIP_("Currently using the static or dynamic rebuilding with fast particles buffer (FPB) approach.");
   }
   Molecule p1({0.5, 1., 1.}, {0., 0., 0.}, 0, 0);
@@ -474,7 +474,7 @@ TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
  */
 TEST_F(LogicHandlerTest, testVelocityMethodForOneParticle) {
   auto usingDynamicRebuilding = initLogicHandler();
-  if (usingDynamicRebuilding == 0) {
+  if (usingDynamicRebuilding == rebuildMode::staticRebuild) {
     GTEST_SKIP_("Currently using the static rebuilding approach with fixed rebuild frequency.");
   }
   Molecule p1({0.5, 1., 1.}, {0., 0.2, 0.}, 0, 0);
@@ -501,7 +501,7 @@ TEST_F(LogicHandlerTest, testVelocityMethodForOneParticle) {
  */
 TEST_F(LogicHandlerTest, testVelocityMethodForMultipleParticles) {
   auto usingDynamicRebuilding = initLogicHandler();
-  if (usingDynamicRebuilding == 0) {
+  if (usingDynamicRebuilding == rebuildMode::staticRebuild) {
     GTEST_SKIP_("Currently using the static rebuilding approach with fixed rebuild frequency.");
   }
   Molecule p1({0.5, 1., 1.}, {0., 0.2, 0.}, 0, 0);
@@ -535,7 +535,7 @@ TEST_F(LogicHandlerTest, testVelocityMethodForMultipleParticles) {
  */
 TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryForDynamicRebuild) {
   auto usingDynamicRebuilding = initLogicHandler();
-  if (not(usingDynamicRebuilding == 2)) {
+  if (not(usingDynamicRebuilding == rebuildMode::standardDynamicRebuild)) {
     GTEST_SKIP_(
         "Currently using the static rebuilding or dynamic rebuilding with fast particles buffer (FPB) approach.");
   }
@@ -606,7 +606,7 @@ TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryForDyn
  */
 TEST_F(LogicHandlerTest, testParticleInBufferMoveAcrossPeriodicBoundaryForDynamicRebuild) {
   auto usingDynamicRebuilding = initLogicHandler();
-  if (not(usingDynamicRebuilding == 2)) {
+  if (not(usingDynamicRebuilding == rebuildMode::standardDynamicRebuild)) {
     GTEST_SKIP_(
         "Currently using the static rebuilding or dynamic rebuilding with fast particles buffer (FPB) approach.");
   }
