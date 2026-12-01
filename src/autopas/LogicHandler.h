@@ -192,10 +192,6 @@ class LogicHandler {
     bool doDataStructureUpdate = not neighborListsAreValid();
 
 #ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
-    /*
-     * doDataStructureUpdate already checked whether a rebuild will already be triggered for reasons other than
-     * particle buffer fullness (e.g. tuning rebuild, first iteration, etc.).
-     */
     if (not doDataStructureUpdate) {
       this->addFastParticlesToParticleBuffer();
 
@@ -208,12 +204,7 @@ class LogicHandler {
        */
       _rebuildDecisionContext.updateNumParticlesBufferEstimate(currentNumParticlesBuffer);
 
-      /*
-       * If the buffer is empty, no data points are available for the estimators.
-       * In this case, no prediction can be made and therefore no rebuild decision
-       * based on buffer fullness is possible, even if the estimated particle count
-       * would be non-zero.
-       */
+      // Check for dynamic rebuilding condition only if there are particles in the buffer.
       if (currentNumParticlesBuffer > 0) {
         _doDynamicRebuild = _rebuildDecisionContext.decideToRebuildOnParticleBufferFullness(_stepsSinceLastListRebuild);
         doDataStructureUpdate = not neighborListsAreValid();
@@ -255,8 +246,11 @@ class LogicHandler {
     // We will do a rebuild in this timestep
     if (not _neighborListsAreValid.load(std::memory_order_relaxed)) {
       _stepsSinceLastListRebuild = 0;
+      _isRebuildIteration = true;
+    } else {
+      ++_stepsSinceLastListRebuild;
+      _isRebuildIteration = false;
     }
-    ++_stepsSinceLastListRebuild;
 
     // The next call also adds particles to the container if doDataStructureUpdate is true.
     auto leavingBufferParticles = collectLeavingParticlesFromBuffer(doDataStructureUpdate);
@@ -981,6 +975,13 @@ class LogicHandler {
   size_t _iteration{std::numeric_limits<size_t>::max()};
 
   /**
+   * Specifies if the current iteration is a rebuild iteration. Persists until the next updateContainer() call even
+   * after a computeInteraction() call rebuilds the container and neighbor lists are valid. This is useful for cases
+   * with multiple computeInteraction() calls.
+   */
+  bool _isRebuildIteration{true};
+
+  /**
    * Specifies if we are currently using dynamic rebuilding with fast particles buffer (FPB).
    */
   static constexpr bool _usingDynamicRebuildingWithFPB{
@@ -1286,6 +1287,17 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
   timerRebuild.start();
   functor.initTraversal();
 
+  size_t numParticlesBuffer{};
+  bool doDynamicRebuild{false};
+  double predRebuild{}, predRemainder{};
+#ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
+  // storing values to be logged from the current iteration
+  numParticlesBuffer = getNumberOfParticlesInBuffers();
+  doDynamicRebuild = _doDynamicRebuild;
+  predRebuild = _rebuildDecisionContext.getRebuildNeighborTimeEstimate();
+  predRemainder = _rebuildDecisionContext.getRemainderTraversalTimeEstimate();
+#endif
+
   // if lists are not valid -> rebuild;
   const bool doRebuild = not _neighborListsAreValid.load(std::memory_order_relaxed);
 
@@ -1302,6 +1314,15 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
     _neighborListsAreValid.store(true, std::memory_order_relaxed);
   }
   timerRebuild.stop();
+
+#ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
+  // Adding rebuild sample and resetting _numParticlesFast to zero
+  if (doRebuild) {
+    _rebuildDecisionContext.afterRebuild(timerRebuild.getTotalTime());
+    _numParticlesFast = 0;
+  }
+#endif
+
   std::tie(std::ignore, std::ignore, std::ignore, energyTotalRebuild) = autoTuner.sampleEnergy();
 
   // Balance buffer vectors
@@ -1314,24 +1335,6 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
     functor.initializeNeighborList(this->begin(IteratorBehavior::ownedOrHalo));
   }
 
-  // for logging in current iteration
-  size_t numParticlesBuffer{};
-  bool doDynamicRebuild{false};
-  double predRebuild{}, predRemainder{};
-
-#ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
-  // storing values to be logged from the current iteration
-  numParticlesBuffer = getNumberOfParticlesInBuffers();
-  doDynamicRebuild = _doDynamicRebuild;
-  predRebuild = _rebuildDecisionContext.getRebuildNeighborTimeEstimate();
-  predRemainder = _rebuildDecisionContext.getRemainderTraversalTimeEstimate();
-
-  // Adding rebuild sample and resetting _numParticlesFast to zero
-  if (doRebuild) {
-    _rebuildDecisionContext.afterRebuild(timerRebuild.getTotalTime());
-    _numParticlesFast = 0;
-  }
-#endif
   timerComputeInteractions.start();
   _currentContainer->computeInteractions(&traversal);
   timerComputeInteractions.stop();
@@ -1343,7 +1346,7 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
   timerComputeRemainder.stop();
 
 #ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
-  if (not doRebuild) {
+  if (not _isRebuildIteration) {
     _totalRemainderTraversalTimeCurrentIter += timerComputeRemainder.getTotalTime();
   }
 #endif
