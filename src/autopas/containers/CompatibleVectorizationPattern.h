@@ -24,12 +24,14 @@ namespace autopas::compatibleVectorizationPattern {
  * @param dataLayout
  * @return compatible load vectorization pattenrs
  */
-static std::set<VectorizationPatternOption> allCompatibleVectorizationPattern(const ContainerOption container,
-                                                                              const DataLayoutOption dataLayout) {
+inline const std::set<VectorizationPatternOption> &allCompatibleVectorizationPattern(
+    const ContainerOption container, const DataLayoutOption dataLayout) {
   switch (dataLayout) {
-    case DataLayoutOption::aos:
+    case DataLayoutOption::aos: {
       // For AoS, Vectorization Patterns are not applicable.
-      return std::set<VectorizationPatternOption>{VectorizationPatternOption::NA};
+      static const std::set<VectorizationPatternOption> s{VectorizationPatternOption::NA};
+      return s;
+    }
     case DataLayoutOption::soa:
       switch (container) {
         case ContainerOption::verletLists:
@@ -37,15 +39,18 @@ static std::set<VectorizationPatternOption> allCompatibleVectorizationPattern(co
         case ContainerOption::pairwiseVerletLists:
         case ContainerOption::varVerletListsAsBuild:
         case ContainerOption::directSum: {
-          return std::set<VectorizationPatternOption>{VectorizationPatternOption::p1xVec};
+          static const std::set<VectorizationPatternOption> s{VectorizationPatternOption::p1xVec};
+          return s;
         }
         default: {
-          return std::set<VectorizationPatternOption>{VectorizationPatternOption::getAllApplicablePatterns()};
+          static const std::set<VectorizationPatternOption> s{VectorizationPatternOption::getAllApplicablePatterns()};
+          return s;
         }
       }
     default:
       utils::ExceptionHandler::exception("Unknown data layout {}.", dataLayout.to_string());
-      return {};
+      static const std::set<VectorizationPatternOption> empty{};
+      return empty;
   }
 }
 
