@@ -36,10 +36,14 @@ class Option {
    * @return Set of all possible values of this option type.
    */
   static std::set<actualOption_T> getAllOptions() {
-    const auto mapOptionNames = actualOption_T::getOptionNames();
-    std::set<actualOption_T> retSet;
-    std::for_each(mapOptionNames.begin(), mapOptionNames.end(),
-                  [&](auto pairOpStr) { retSet.insert(pairOpStr.first); });
+    static const std::set<actualOption_T> retSet = [] {
+      const auto mapOptionNames = actualOption_T::getOptionNames();
+      std::set<actualOption_T> options;
+      for (const auto &[option, _] : mapOptionNames) {
+        options.insert(option);
+      }
+      return options;
+    }();
     return retSet;
   };
 
@@ -49,11 +53,14 @@ class Option {
    * @return
    */
   static std::set<actualOption_T> getMostOptions() {
-    const auto allOptions = getAllOptions();
-    const auto discouragedOptions = actualOption_T::getDiscouragedOptions();
-    std::set<actualOption_T> retSet;
-    std::set_difference(allOptions.begin(), allOptions.end(), discouragedOptions.begin(), discouragedOptions.end(),
-                        std::inserter(retSet, retSet.begin()));
+    static const std::set<actualOption_T> retSet = [] {
+      const auto allOptions = getAllOptions();
+      const auto discouragedOptions = actualOption_T::getDiscouragedOptions();
+      std::set<actualOption_T> options;
+      std::set_difference(allOptions.begin(), allOptions.end(), discouragedOptions.begin(), discouragedOptions.end(),
+                          std::inserter(options, options.begin()));
+      return options;
+    }();
     return retSet;
   }
 
@@ -64,7 +71,7 @@ class Option {
    */
   [[nodiscard]] std::string to_string(bool fixedLength = false) const {
     const auto &actualThis = *static_cast<const actualOption_T *>(this);
-    const auto mapOptNames = actualOption_T::getOptionNames();  // <- not copying the map destroys the strings
+    static const auto mapOptNames = actualOption_T::getOptionNames();
     const auto match = mapOptNames.find(actualThis);
     if (match == mapOptNames.end()) {
       return "Unknown Option (" + std::to_string(actualThis) + ")";
