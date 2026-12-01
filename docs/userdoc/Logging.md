@@ -56,7 +56,7 @@ If a functor has not implemented `getNumFLOPs` or `getHitRate`, "Not Implemented
 This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_FLOPS`.
 
 ## DensityGridLogger
-Creates a CSV containing the density grid of the live info (`LiveInfo::getDensityGrid()`) every N-th iteration. The density grid is the number of particles in each bin in a regular grid of 32 x 32 x 32 bins.
+Creates a CSV containing the density grid of the live info (`LiveInfo::getDensityGrid()`) every N-th iteration. The density grid is the number of particles in each bin in a regular grid of 64 x 64 x 64 bins.
 The count of bin `(x, y, z)` is the `((z * numBinsY * numBinsX) + y * numBinsX + x)`-th count.
 This logger works with and without `LiveInfoLogger`. If both are on, `LiveInfo::gather()` is only called once per iteration.
 This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_DENSITYGRID`, which is not included in `AUTOPAS_LOG_ALL`.

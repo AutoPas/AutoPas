@@ -112,7 +112,7 @@ class LiveInfo {
   }
 
   /**
-   * Returns a bin structure, where the domain is divided into 32 x 32 x 32 bins, the density grid.
+   * Returns a bin structure, where the domain is divided into 64 x 64 x 64 bins, the density grid.
    *
    * @param domainSize size of (sub)domain
    * @param boxMin Lower left corner of (sub)domain.
@@ -121,14 +121,14 @@ class LiveInfo {
    * @return Bin structure of the density grid.
    */
   static utils::ParticleBinStructure buildDensityGridBinStructure(const std::array<double, 3> &domainSize,
-                                                              const std::array<double, 3> &boxMin,
-                                                              const std::array<double, 3> &boxMax, double cutoff) {
+                                                                  const std::array<double, 3> &boxMin,
+                                                                  const std::array<double, 3> &boxMax, double cutoff) {
     using namespace autopas::utils::ArrayMath::literals;
 
-    // 32 is a multiple of 16 and 8. Coarser grids can be derived from this by summing blocks of bins.
-    const auto binLength = domainSize / 32.;
+    // 64 is a multiple of 32, 16 and 8. Coarser grids can be derived from this by summing blocks of bins.
+    const auto binLength = domainSize / 64.;
 
-    return {32, binLength, boxMin, boxMax, cutoff};
+    return {64, binLength, boxMin, boxMax, cutoff};
   }
 
  public:
@@ -285,7 +285,7 @@ class LiveInfo {
    * - cells: Bin dimensions are the same as cells in the Linked Cells container with CSF 1.
    * - particleDependentBins: Bin dimensions are designed such that the are approximately 10 particles per bin.
    * - blurredBins: The domain is divided equally into 3x3x3 "blurred" bins.
-   * - densityGrid: Not used for statistics. The domain is divided equally into 32x32x32 bins.
+   * - densityGrid: Not used for statistics. The domain is divided equally into 64x64x64 bins.
    *
    * @note It is not clear how useful the statistics derived from the particleDependentBins are, as the "resolution"
    * varies depending on the number of particles. E.g. Consider a sparse simulation with a "macroscopic" heterogeneity
@@ -466,13 +466,11 @@ class LiveInfo {
   }
 
   /**
-   * Returns the density grid of the last gather(), which is the number of particles in each bin with 32 x 32 x 32 bins.
+   * Returns the density grid of the last gather(), which is the number of particles in each bin with 64 x 64 x 64 bins.
    * The count of bin (x, y, z) is at the position (z * numBinsY * numBinsX + y * numBinsX + x)
    * @return Number of particles per bin. Is empty if gather() was not called.
    */
-  const std::vector<size_t> &getDensityGrid() const {
-    return _densityGrid;
-  }
+  const std::vector<size_t> &getDensityGrid() const { return _densityGrid; }
 
   /**
    * Gets a single value from the infos that corresponds to the given string.

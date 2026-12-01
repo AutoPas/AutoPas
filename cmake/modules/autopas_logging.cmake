@@ -48,7 +48,8 @@ if (AUTOPAS_LOG_LIVEINFO OR AUTOPAS_LOG_ALL)
 endif ()
 
 # option for DensityGridLogger
-# Needs input variable x to tell the number of cycles till next grid gets logged. Smaller x lead to bigger files.
+# Needs environment variable AUTOPAS_DENSITYGRID_INTERVAL (N): the grid is logged every N-th iteration.
+# Smaller N leads to bigger files.
 option(AUTOPAS_LOG_DENSITYGRID "Generate a csv with the particle counts on a regular grid over the box." OFF)
 if (AUTOPAS_LOG_DENSITYGRID)
     target_compile_definitions(autopas PUBLIC AUTOPAS_LOG_DENSITYGRID)

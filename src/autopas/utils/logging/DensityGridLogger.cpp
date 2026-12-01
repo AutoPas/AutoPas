@@ -27,7 +27,7 @@ size_t readLogInterval() {
   const char *last = value + std::strlen(value);
   size_t interval = 0;
   const auto [end, error] = std::from_chars(value, last, interval);
-  // THe input is invalid, if
+  // The input is invalid, if
   // - it does not start with a digit.
   // - something follows the number.
   // - the number is zero.
@@ -39,7 +39,6 @@ size_t readLogInterval() {
   return interval;
 }
 }  // namespace
-// namespace
 #endif
 
 autopas::DensityGridLogger::DensityGridLogger(const std::string &outputSuffix)
@@ -107,7 +106,7 @@ void autopas::DensityGridLogger::logDensityGrid(const LiveInfo &liveInfo, const 
 
   // fmt::join writes the counts https://fmt.dev/latest/api/#range-and-tuple-formatting
   spdlog::get(_loggerName)
-      ->info("{},32,32,32,{},{},{},{},{},{},{},{}", iteration, boxMin[0], boxMin[1], boxMin[2], boxMax[0], boxMax[1],
+      ->info("{},64,64,64,{},{},{},{},{},{},{},{}", iteration, boxMin[0], boxMin[1], boxMin[2], boxMax[0], boxMax[1],
              boxMax[2], numParticles, fmt::join(counts, ","));
 #endif
 }

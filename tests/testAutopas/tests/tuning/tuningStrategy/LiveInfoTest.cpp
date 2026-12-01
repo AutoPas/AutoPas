@@ -28,7 +28,7 @@ TEST_F(LiveInfoTest, ParametrizedConstructorCreatesCorrectInfo) {
            4,  1.5, 0.75,  0.35, 150,  1.2,  0.08, 6,  1, 3,  1,  4, 1.5, 0.45, 0.2},
           {19, 2,   1.1, 0.3, 10.0, 20.0, 30.0, 32, 1, 10, 5, 1, 0,   1,   1,  1,
            1,  1.1, 0.3, 0.3, 50,   0.5,  0.02, 2,  0, 1,  0, 1, 1.1, 0.2, 0.2},
-  };
+      };
 
   for (const auto &params : parameters) {
     autopas::LiveInfo info(std::get<0>(params),   // numOwnedParticles
@@ -353,19 +353,19 @@ TEST_F(LiveInfoTest, NoParticleTest) {
 
 /**
  * Tests the density grid of LiveInfo::gather():
- * - The grid has 32 x 32 x 32 bins.
+ * - The grid has 64 x 64 x 64 bins.
  * - Every owned particle is counted in the bin of its position.
  * - Halo particles are not counted.
  */
 TEST_F(LiveInfoTest, DensityGrid) {
-  constexpr size_t n = 32;
+  constexpr size_t n = 64;
 
-  // A 32 x 32 x 32 box, so every bin is of size 1 x 1 x 1.
+  // A 64 x 64 x 64 box, so every bin is of size 1 x 1 x 1.
   auto container = autopas::AutoPas<ParticleFP64>();
   container.setCutoff(2.);
   container.setVerletSkin(0.1);
   container.setBoxMin({0., 0., 0.});
-  container.setBoxMax({32., 32., 32.});
+  container.setBoxMax({64., 64., 64.});
   container.init();
 
   // Exactly one owned particle in bin (x=0, y=1, z=2), and one halo particle.

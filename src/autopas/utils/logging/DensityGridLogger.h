@@ -14,12 +14,12 @@
 namespace autopas {
 /**
  * Helper to log the density grid of the LiveInfo (LiveInfo::getDensityGrid()) to a csv file.
- * The densityGrid is the number of owned particles in each bin on a grid with 32 x 32 x 32 bins.
+ * The densityGrid is the number of owned particles in each bin on a grid with 64 x 64 x 64 bins.
  *
  * It uses an asynchronous spd logger to write a csv file named "AutoPas_densityGridLogger_<dateStamp>.csv".
  *
  * Unlike LiveInfoLogger, this logger only writes every N-th iteration, because one line includes the whole grid
- * (32 x 32 x 32 = 32,768 counts). N is read from the variable AUTOPAS_DENSITYGRID_INTERVAL when the logger is
+ * (64 x 64 x 64 = 262,144 counts). N is read from the variable AUTOPAS_DENSITYGRID_INTERVAL when the logger is
  * constructed.
  *
  * By default logging the data is disabled. It can be enabled by setting the cmake variable AUTOPAS_LOG_DENSITYGRID
@@ -39,7 +39,7 @@ class DensityGridLogger {
   ~DensityGridLogger();
 
   /**
-   * Log the density grid of the given  live info to the csv file, if the iteration is a multiple of N.
+   * Log the density grid of the given live info to the csv file, if the iteration is a multiple of N.
    * @param liveInfo The liveInfo Struct to log.
    * @param boxMin Lower corner of the box.
    * @param boxMax Upper corner of the box.
