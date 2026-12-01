@@ -6,8 +6,14 @@
 
 #include "DynamicRebuildDecisionWithFPBTest.h"
 
+#include <cmath>
+
 using namespace autopas::utils::DynamicRebuildDecisionWithFPB;
 
+/**
+ * Tests the Rebuild Estimate Manager, including collecting rebuild samples, predicting the rebuild estimate based on
+ * collected samples (min: 1, max: 5), and resetting the manager to its initial empty state.
+ */
 TEST(DynamicRebuildDecisionWithFPBTest, testRebuildEstimateManager) {
   RebuildEstimateManager rebuildPredictor{};
 
@@ -32,6 +38,12 @@ TEST(DynamicRebuildDecisionWithFPBTest, testRebuildEstimateManager) {
   EXPECT_EQ(rebuildPredictor.predict(), 40);
 }
 
+/**
+ * Tests the Remainder Traversal Estimate Manager, including collecting samples of (numBufferParticles,
+ * remainderTraversalTime) and predicting the remainder traversal time estimate based on simple linear regression over
+ * collected samples (min: 2, max: 5). Checks that the manager maintains the sum of all remainder traversal times since
+ * the last rebuild and that resetting the manager restores its initial empty state.
+ */
 TEST(DynamicRebuildDecisionWithFPBTest, testRemainderTraversalEstimateManager) {
   RemainderTraversalEstimateManager remTravPredictor{};
   EXPECT_EQ(remTravPredictor.predict(10), 0);
@@ -84,6 +96,12 @@ TEST(DynamicRebuildDecisionWithFPBTest, testRemainderTraversalEstimateManager) {
   EXPECT_EQ(remTravPredictor.getSumRemainderTraversalTime(), 0);
 }
 
+/**
+ * Tests the different functionalities of the Rebuild Decision Context, including adding samples to the rebuild estimate
+ * manager and remainder traversal time estimate manager and predicting the rebuild and remainder traversal estimates.
+ * Checks that the estimates are only updated when decideToRebuildOnParticleBufferFullness() is called.
+ * Checks the reset behavior of both the rebuild estimate manager and remainder traversal time estimate manager.
+ */
 TEST(DynamicRebuildDecisionWithFPBTest, testRebuildDecisionContext) {
   RebuildDecisionContext rebuildDecisionContext{};
 
@@ -92,6 +110,7 @@ TEST(DynamicRebuildDecisionWithFPBTest, testRebuildDecisionContext) {
   // First rebuild
   EXPECT_TRUE(std::isnan(rebuildDecisionContext.getRebuildNeighborTimeEstimate()));
   rebuildDecisionContext.afterRebuild(100);
+  // The estimate is only updated when decideToRebuildOnParticleBufferFullness() is called.
   EXPECT_TRUE(std::isnan(rebuildDecisionContext.getRebuildNeighborTimeEstimate()));
 
   EXPECT_EQ(rebuildDecisionContext.getRemainderTraversalTimeEstimate(), 0.);

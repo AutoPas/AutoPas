@@ -7,15 +7,10 @@
 #pragma once
 
 #include <algorithm>
-#include <climits>
-#include <iostream>
-#include <limits>
-#include <ostream>
-#include <utility>
+#include <cstddef>
 #include <vector>
 
 #include "autopas/utils/ExceptionHandler.h"
-#include "autopas/utils/Math.h"
 
 namespace autopas::utils::DynamicRebuildDecisionWithFPB {
 
@@ -73,7 +68,7 @@ class RebuildEstimateManager {
 
  private:
   /**
-   * Stores upto last five samples of the rebuild times.
+   * Stores up to last five samples of the rebuild times.
    */
   std::vector<long> _rebuildTimes;
 
@@ -94,7 +89,7 @@ class RebuildEstimateManager {
 
   /**
    * Stores the maximum number of samples in the _rebuildTimes vector.
-   * The values is set to 5 to ensure that the estimate is reliable and reflects the current state of the simulation and
+   * The value is set to 5 to ensure that the estimate is reliable and reflects the current state of the simulation and
    * is not overly influenced by older samples. The magic number 5 was chosen by trial and error with different number
    * of samples.
    */
