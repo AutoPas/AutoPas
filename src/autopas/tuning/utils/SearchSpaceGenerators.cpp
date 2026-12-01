@@ -9,8 +9,10 @@
 #include <memory>
 #include <set>
 
+#include "autopas/containers/CompatibleCellSizeFactors.h"
 #include "autopas/containers/CompatibleLoadEstimators.h"
 #include "autopas/containers/CompatibleTraversals.h"
+#include "autopas/containers/CompatibleVectorizationPattern.h"
 #include "autopas/utils/NumberSet.h"
 
 namespace autopas {
@@ -31,31 +33,59 @@ std::set<Configuration> SearchSpaceGenerators::cartesianProduct(
   auto vecPatternOptions = allowedVecPatternOptions;
   vecPatternOptions.insert(VectorizationPatternOption::NA);
 
+  const auto &containersSupportingSuper1CSF = compatibleCSFs::allContainersSupportingSuper1CSF();
+  const auto &containersSupportingSub1CSF = compatibleCSFs::allContainersSupportingSub1CSF();
+  const auto &newton3DisabledOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlyNewton3Disabled();
+  const auto &newton3EnabledOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlyNewton3Enabled();
+  const auto &soaOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlySoA();
+  const auto &aosOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlyAoS();
+
   std::set<Configuration> searchSet;
   // generate all potential configs
   for (const auto &containerOption : allowedContainerOptions) {
+    const bool supportsSuper1CSF = containersSupportingSuper1CSF.contains(containerOption);
+    const bool supportsSub1CSF = containersSupportingSub1CSF.contains(containerOption);
+
     // get all traversals of the container and restrict them to the allowed ones
     const std::set<TraversalOption> &allContainerTraversals =
         compatibleTraversals::allCompatibleTraversals(containerOption, interactionType);
-    std::set<TraversalOption> allowedAndApplicable;
-    std::set_intersection(allowedTraversalOptions.begin(), allowedTraversalOptions.end(),
-                          allContainerTraversals.begin(), allContainerTraversals.end(),
-                          std::inserter(allowedAndApplicable, allowedAndApplicable.begin()));
 
-    for (const auto &traversalOption : allowedAndApplicable) {
+    for (const auto &traversalOption : allContainerTraversals) {
+      if (not allowedTraversalOptions.contains(traversalOption)) {
+        continue;
+      }
       // if load estimators are not applicable LoadEstimatorOption::none is returned.
       const std::set<LoadEstimatorOption> allowedAndApplicableLoadEstimators =
           loadEstimators::getApplicableLoadEstimators(containerOption, traversalOption, allowedLoadEstimatorOptions);
+
+      const bool isNewton3DisabledOnly = newton3DisabledOnlyTraversals.contains(traversalOption);
+      const bool isNewton3EnabledOnly = newton3EnabledOnlyTraversals.contains(traversalOption);
+      const bool isSoAOnly = soaOnlyTraversals.contains(traversalOption);
+      const bool isAoSOnly = aosOnlyTraversals.contains(traversalOption);
+
       for (const auto csf : cellSizeFactors) {
+        if ((csf > 1.0 and not supportsSuper1CSF) or (csf < 1.0 and not supportsSub1CSF)) {
+          continue;
+        }
         for (const auto &loadEstimatorOption : allowedAndApplicableLoadEstimators) {
           for (const auto &dataLayoutOption : allowedDataLayoutOptions) {
+            if ((dataLayoutOption == DataLayoutOption::aos and isSoAOnly) or
+                (dataLayoutOption == DataLayoutOption::soa and isAoSOnly)) {
+              continue;
+            }
+            const auto &compatibleVecPatterns =
+                compatibleVectorizationPattern::allCompatibleVectorizationPattern(containerOption, dataLayoutOption);
             for (const auto &newton3Option : allowedNewton3Options) {
+              if ((newton3Option == Newton3Option::enabled and isNewton3DisabledOnly) or
+                  (newton3Option == Newton3Option::disabled and isNewton3EnabledOnly)) {
+                continue;
+              }
               for (const auto &vecPatternOption : vecPatternOptions) {
-                const Configuration configuration{containerOption,  csf,           traversalOption, loadEstimatorOption,
-                                                  dataLayoutOption, newton3Option, interactionType, vecPatternOption};
-                if (configuration.hasCompatibleValues()) {
-                  searchSet.insert(configuration);
+                if (not compatibleVecPatterns.contains(vecPatternOption)) {
+                  continue;
                 }
+                searchSet.emplace(containerOption, csf, traversalOption, loadEstimatorOption, dataLayoutOption,
+                                  newton3Option, interactionType, vecPatternOption);
               }
             }
           }
