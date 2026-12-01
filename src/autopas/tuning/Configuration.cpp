@@ -52,59 +52,66 @@ std::string autopas::Configuration::getCSVRepresentation(bool returnHeaderOnly) 
 
 bool autopas::Configuration::hasCompatibleValues() const {
   // Check if container and traversal fit together
-  const auto allContainerTraversals = compatibleTraversals::allCompatibleTraversals(container, interactionType);
+  const auto &allContainerTraversals = compatibleTraversals::allCompatibleTraversals(container, interactionType);
   if (not allContainerTraversals.contains(traversal)) {
     return false;
   }
 
   // Check if the selected load estimator option is applicable.
-  const std::set<LoadEstimatorOption> applicableLoadEstimators =
-      loadEstimators::getApplicableLoadEstimators(container, traversal, LoadEstimatorOption::getAllOptions());
-  if (not applicableLoadEstimators.contains(loadEstimator)) {
+  if (loadEstimators::usesLoadEstimator(traversal)) {
+    const auto &compatibleLoadEstimators = loadEstimators::allCompatibleLoadEstimators(container);
+    if (compatibleLoadEstimators.empty()) {
+      if (loadEstimator != LoadEstimatorOption::none) {
+        return false;
+      }
+    } else if (not compatibleLoadEstimators.contains(loadEstimator)) {
+      return false;
+    }
+  } else if (loadEstimator != LoadEstimatorOption::none) {
     return false;
   }
 
   // Check if any of the traversal's newton3 or data layout restrictions are violated.
   if (newton3 == Newton3Option::enabled) {
-    const auto newton3DisabledOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlyNewton3Disabled();
+    const auto &newton3DisabledOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlyNewton3Disabled();
     if (newton3DisabledOnlyTraversals.contains(traversal)) {
       return false;
     }
   }
   if (newton3 == Newton3Option::disabled) {
-    const auto newton3EnabledOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlyNewton3Enabled();
+    const auto &newton3EnabledOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlyNewton3Enabled();
     if (newton3EnabledOnlyTraversals.contains(traversal)) {
       return false;
     }
   }
   if (dataLayout == DataLayoutOption::aos) {
-    const auto soaOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlySoA();
+    const auto &soaOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlySoA();
     if (soaOnlyTraversals.contains(traversal)) {
       return false;
     }
   }
   if (dataLayout == DataLayoutOption::soa) {
-    const auto aosOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlyAoS();
+    const auto &aosOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlyAoS();
     if (aosOnlyTraversals.contains(traversal)) {
       return false;
     }
   }
 
-  const auto allContainersSupportingSuper1CSF = compatibleCSFs::allContainersSupportingSuper1CSF();
+  const auto &allContainersSupportingSuper1CSF = compatibleCSFs::allContainersSupportingSuper1CSF();
   if ((not allContainersSupportingSuper1CSF.contains(container)) and cellSizeFactor > 1.0) {
     return false;
   }
 
-  const auto allContainersSupportingSub1CSF = compatibleCSFs::allContainersSupportingSub1CSF();
+  const auto &allContainersSupportingSub1CSF = compatibleCSFs::allContainersSupportingSub1CSF();
   if ((not allContainersSupportingSub1CSF.contains(container)) and cellSizeFactor < 1.0) {
     return false;
   }
 
   // Check if the container supports the VectorizationPattern, and filter out actual patterns in the AoS case or the
   // N/A option in the SoA case.
-  const auto allowedVecPatterns =
+  const auto &allowedVecPatterns =
       compatibleVectorizationPattern::allCompatibleVectorizationPattern(container, dataLayout);
-  if (allowedVecPatterns.find(vecPattern) == allowedVecPatterns.end()) {
+  if (not allowedVecPatterns.contains(vecPattern)) {
     return false;
   }
 
