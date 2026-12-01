@@ -10,6 +10,8 @@
 #include <optional>
 #include <set>
 
+#include "autopas/containers/CompatibleCellSizeFactors.h"
+#include "autopas/containers/CompatibleTraversals.h"
 #include "autopas/options/ContainerOption.h"
 #include "autopas/options/DataLayoutOption.h"
 #include "autopas/options/InteractionTypeOption.h"
@@ -219,14 +221,25 @@ inline std::ostream &operator<<(std::ostream &os, const ContainerConfiguration &
 inline std::set<ContainerConfiguration> generateAllValidContainerConfigurations(
     const std::set<autopas::ContainerOption> &allowedContainerOptions = autopas::ContainerOption::getAllOptions(),
     const std::set<double> &allowedCellSizeFactors = {0.5, 1.0, 1.5}) {
+  const auto &containersSupportingSuper1CSF = autopas::compatibleCSFs::allContainersSupportingSuper1CSF();
+  const auto &containersSupportingSub1CSF = autopas::compatibleCSFs::allContainersSupportingSub1CSF();
+  const auto interactionTypes = autopas::InteractionTypeOption::getMostOptions();
+
   std::set<ContainerConfiguration> containerConfigs;
   for (const auto &containerOption : allowedContainerOptions) {
+    const bool hasCompatibleTraversal = std::ranges::any_of(interactionTypes, [&](const auto &iType) {
+      return not autopas::compatibleTraversals::allCompatibleTraversals(containerOption, iType).empty();
+    });
+    if (not hasCompatibleTraversal) {
+      continue;
+    }
+    const bool supportsSuper1CSF = containersSupportingSuper1CSF.contains(containerOption);
+    const bool supportsSub1CSF = containersSupportingSub1CSF.contains(containerOption);
     for (const auto csf : allowedCellSizeFactors) {
-      const ContainerConfiguration containerConfig{containerOption, csf};
-      // Keep this container configuration only if at least one valid full configuration exists for it.
-      if (containerConfig.generateFullConfig(std::nullopt, /*throwIfNone*/ false).has_value()) {
-        containerConfigs.insert(containerConfig);
+      if ((csf > 1.0 and not supportsSuper1CSF) or (csf < 1.0 and not supportsSub1CSF)) {
+        continue;
       }
+      containerConfigs.insert(ContainerConfiguration{containerOption, csf});
     }
   }
   return containerConfigs;
