@@ -70,7 +70,7 @@ TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
 
   EXPECT_EQ(container.getNumberOfParticles(), 1) << "Only one owned particle has been added. \n";
   EXPECT_EQ(_logicHandler->getNumberOfParticlesOwned(), 1) << "Only one owned particle has been added. \n";
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 0)
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 0)
       << "Before the first update container call, all the particles would be added to the container.\n";
 
   // Iteration 0
@@ -91,7 +91,7 @@ TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
   EXPECT_EQ(_logicHandler->getNumberOfParticlesHalo(), 1) << "Halo particle is inserted. \n";
 
   // Buffer should remain empty because the particle has not moved
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 0)
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 0)
       << "No particles in the buffer in iteration 0 because there was no movement \n";
 
   ASSERT_FALSE(_logicHandler->neighborListsAreValid()) << "Iteration 0 requires a rebuild. \n";
@@ -121,7 +121,7 @@ TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
   EXPECT_EQ(_logicHandler->getNumberOfParticlesHalo(), 1) << "Halo particle is reinserted. \n";
 
   // Buffer should remain empty because the particle has not moved far enough
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 0)
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 0)
       << "No particles in the buffer in iteration 1 because the particle has not moved far enough \n";
 
   ASSERT_TRUE(_logicHandler->neighborListsAreValid()) << "No rebuild is required in iteration 1 \n";
@@ -150,7 +150,7 @@ TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
 
   EXPECT_EQ(leavingParticles.size(), 0) << "The particle stays within the simulation boundary in iteration 2 \n";
 
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 1) << "Fast particle is added into the buffer.\n";
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 1) << "Fast particle is added into the buffer.\n";
   EXPECT_EQ(container.getNumberOfParticles(), 0) << "Container is empty as the particle has moved to the buffer. \n";
   EXPECT_EQ(container.getNumberOfParticles(autopas::IteratorBehavior::ownedOrHalo), 1)
       << "Halo particle is reinserted in the container. \n";
@@ -165,9 +165,9 @@ TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
   _logicHandler->computeInteractionsPipeline(&functor, autopas::options::InteractionTypeOption::pairwise);
 
   if (not bufferTriggersRebuild) {
-    EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 1) << "Fast particle remains in the buffer.\n";
+    EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 1) << "Fast particle remains in the buffer.\n";
   } else {
-    EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 0)
+    EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 0)
         << "Fast particle is moved back to container upon rebuilt.\n";
   }
 
@@ -192,7 +192,7 @@ TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
   _logicHandler->computeInteractionsPipeline(&functor, autopas::options::InteractionTypeOption::pairwise);
 
   // Iteration 4
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 0)
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 0)
       << "There should be no particles in the buffer, as the list was rebuilt in previous iteration. \n";
   EXPECT_EQ(container.getNumberOfParticles(autopas::IteratorBehavior::ownedOrHalo), 2)
       << "One owned particle and old halo particle exist. \n";
@@ -208,7 +208,7 @@ TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
 
   EXPECT_EQ(container.getNumberOfParticles(autopas::IteratorBehavior::ownedOrHalo), 2)
       << "Halo particle is reinserted into the container. \n";
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 0) << "Halo particle is in the container. \n";
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 0) << "Halo particle is in the container. \n";
   _logicHandler->computeInteractionsPipeline(&functor, autopas::options::InteractionTypeOption::pairwise);
 
   // Iteration 5
@@ -226,7 +226,7 @@ TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
   // should be added to the buffer.
   EXPECT_EQ(container.getNumberOfParticles(autopas::IteratorBehavior::ownedOrHalo), 1)
       << "Halo particle cannot be inserted into the container using updateHaloParticle() call. \n";
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 1) << "Halo particle is inserted in the buffer. \n";
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 1) << "Halo particle is inserted in the buffer. \n";
   _logicHandler->computeInteractionsPipeline(&functor, autopas::options::InteractionTypeOption::pairwise);
 }
 
@@ -252,7 +252,7 @@ TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryAddedt
   Molecule p1({0.5, boxMaxY - skin * 0.15, 1.}, {0., 0., 0.}, 0, 0);
   _logicHandler->addParticle(p1);
   EXPECT_EQ(_logicHandler->getContainer().getNumberOfParticles(), 1) << "Only one particle has been added \n";
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 0) << "No particles in the buffer yet.\n";
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 0) << "No particles in the buffer yet.\n";
 
   // Iteration 0
   ASSERT_FALSE(_logicHandler->neighborListsAreValid()) << "Iteration 0 requires a rebuild. \n";
@@ -281,7 +281,7 @@ TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryAddedt
     _logicHandler->addParticle(particle);
   }
 
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 1) << "Particle is added into the buffer.\n";
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 1) << "Particle is added into the buffer.\n";
   _logicHandler->computeInteractionsPipeline(&functor, autopas::options::InteractionTypeOption::pairwise);
 
   // Iteration 2
@@ -293,7 +293,7 @@ TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryAddedt
   ASSERT_FALSE(_logicHandler->getDoDynamicRebuild()) << "Particle stays in buffer without triggering rebuild. \n";
   ASSERT_TRUE(_logicHandler->neighborListsAreValid()) << "Neighbor lists remain valid. \n";
 
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 1)
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 1)
       << "Particle stays in buffer without triggering rebuild. \n";
   EXPECT_EQ(_logicHandler->getContainer().getNumberOfParticles(), 0)
       << "Rebuild is not triggered, so container remains empty. \n";
@@ -313,7 +313,7 @@ TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryAddedt
   ASSERT_FALSE(_logicHandler->neighborListsAreValid()) << "Neighbor lists remain valid. \n";
   _logicHandler->computeInteractionsPipeline(&functor, autopas::options::InteractionTypeOption::pairwise);
 
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 0) << "Particle moved back to container during rebuild. \n";
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 0) << "Particle moved back to container during rebuild. \n";
   EXPECT_EQ(_logicHandler->getContainer().getNumberOfParticles(), 1)
       << "Particle moved back to container during rebuild. \n";
 }
@@ -341,7 +341,7 @@ TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
 
   EXPECT_EQ(container.getNumberOfParticles(), 1) << "Only one owned particle has been added. \n";
   EXPECT_EQ(_logicHandler->getNumberOfParticlesOwned(), 1) << "Only one owned particle has been added. \n";
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 0)
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 0)
       << "Before the first update container call, all the particles would be added to the container.\n";
 
   // Iteration 0
@@ -362,7 +362,7 @@ TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
   EXPECT_EQ(_logicHandler->getNumberOfParticlesHalo(), 1) << "Halo particle is inserted. \n";
 
   // Buffer should remain empty because the particle has not moved
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 0)
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 0)
       << "No particles in the buffer in iteration 0 because there was no movement \n";
 
   ASSERT_FALSE(_logicHandler->neighborListsAreValid()) << "Iteration 0 requires a rebuild. \n";
@@ -440,7 +440,7 @@ TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
 
   hP1.addR(moveVecCloseToSkin);
   _logicHandler->addHaloParticle(hP1);
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 0) << "Halo particle is in the container. \n";
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 0) << "Halo particle is in the container. \n";
   EXPECT_EQ(_logicHandler->getContainer().getNumberOfParticles(), 1)
       << "Only one particle should be in the container. \n";
   EXPECT_EQ(container.getNumberOfParticles(autopas::IteratorBehavior::ownedOrHalo), 2)
@@ -457,7 +457,7 @@ TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
 
   hP1.addR(moveVec);
   _logicHandler->addHaloParticle(hP1);
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 1)
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 1)
       << "Halo particle should be added to the buffer during updateContainer() call, as it was close to halfSkin "
          "earlier. \n";
   EXPECT_EQ(container.getNumberOfParticles(autopas::IteratorBehavior::ownedOrHalo), 1)
@@ -661,7 +661,7 @@ TEST_F(LogicHandlerTest, testParticleInBufferMoveAcrossPeriodicBoundaryForDynami
   // As neighbor lists are valid, particle is added to the buffer, so container will have 0 particles
   EXPECT_EQ(_logicHandler->getContainer().getNumberOfParticles(), 0)
       << "Particle added to the buffer, so container must still be empty. \n";
-  EXPECT_EQ(_logicHandler->getNumberOfParticlesBuffer(), 1) << "Exactly one particle is now added to the buffer. \n";
+  EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 1) << "Exactly one particle is now added to the buffer. \n";
 
   EXPECT_EQ(_logicHandler->getNumberOfParticlesOwned(), 1)
       << "One particle added on the other side of periodic boundary \n";

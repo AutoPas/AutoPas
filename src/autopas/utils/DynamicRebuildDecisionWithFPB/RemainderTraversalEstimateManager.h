@@ -83,6 +83,9 @@ class RemainderTraversalEstimateManager {
    * @return The predicted remainder traversal time for the given numParticlesInBuffer.
    */
   [[nodiscard]] double predict(const long numParticlesInBuffer) const {
+    // If we only have one sample point for (numParticlesInBuffer, remainderTraversalTime), prediction is not yet
+    // possible, so we return 0. This ensures that simulation will proceed to next iteration without rebuilding and
+    // collect another sample point as the buffer interaction cost is 0.
     if (_numDifferentXConsidered < _minSamples) {
       return 0;
     }

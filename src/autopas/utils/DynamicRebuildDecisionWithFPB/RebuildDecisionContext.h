@@ -79,9 +79,9 @@ class RebuildDecisionContext {
   void afterRemainderTraversal(const long remainderTraversalTime, const size_t numParticlesBuffer) {
     if (numParticlesBuffer > 0) {
       _lastIncreaseNumParticlesBuffer = numParticlesBuffer - _afterFastAddNumParticlesBuffer;
-      if (_lastIncreaseNumParticlesBuffer < 0) {
+      if (numParticlesBuffer < _afterFastAddNumParticlesBuffer) {
         throw autopas::utils::ExceptionHandler::AutoPasException(
-            "Number of particles in buffer should never decrease except due to rebuilding.");
+            "Number of particles in buffer should never decrease due to adding fast particles.");
       }
     }
     _remainderTraversalTimePredictor.addNewPoint(static_cast<long>(numParticlesBuffer), remainderTraversalTime);
@@ -117,7 +117,7 @@ class RebuildDecisionContext {
     _remainderTraversalTimeEstimate = valueRemainder;
 
     if (std::isnan(valueRebuild)) {
-      throw autopas::utils::ExceptionHandler::AutoPasException("No rebuild samples available.");
+      throw autopas::utils::ExceptionHandler::AutoPasException("No rebuild sample is available.");
     }
 
     if (valueRemainder > 0) {

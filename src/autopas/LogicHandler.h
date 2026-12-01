@@ -178,7 +178,7 @@ class LogicHandler {
 #ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
     if (_totalRemainderTraversalTimeCurrentIter > 0) {
       _rebuildDecisionContext.afterRemainderTraversal(_totalRemainderTraversalTimeCurrentIter,
-                                                      getNumberOfParticlesBuffer());
+                                                      getNumberOfParticlesInBuffers());
       _totalRemainderTraversalTimeCurrentIter = 0;
     }
 #endif
@@ -197,13 +197,9 @@ class LogicHandler {
      * particle buffer fullness (e.g. tuning rebuild, first iteration, etc.).
      */
     if (not doDataStructureUpdate) {
-      /**
-       * When using reflective boundaries, fast-moving particles in the buffer can leave the box unnoticed.
-       * This is handled in MD-Flexible by throwing an error when the leaving particles cannot be reinserted.
-       */
       this->addFastParticlesToParticleBuffer();
 
-      long const currentNumParticlesBuffer = getNumberOfParticlesBuffer();
+      long const currentNumParticlesBuffer = getNumberOfParticlesInBuffers();
       /**
        * The number of particles in the buffer has to be estimated because the rebuild
        * decision must be taken before the containers are updated.
@@ -224,7 +220,7 @@ class LogicHandler {
       }
     } else {
       // Required to compute the particle buffer increase of the current iteration
-      _rebuildDecisionContext.updateNumParticlesBufferEstimate(getNumberOfParticlesBuffer());
+      _rebuildDecisionContext.updateNumParticlesBufferEstimate(getNumberOfParticlesInBuffers());
     }
 #endif
 
@@ -627,7 +623,7 @@ class LogicHandler {
    * Get the total number of particles (owned+halo) in the buffer.
    * @return
    */
-  [[nodiscard]] unsigned long getNumberOfParticlesBuffer() const {
+  [[nodiscard]] unsigned long getNumberOfParticlesInBuffers() const {
     size_t particleBufferSize = 0;
     for (auto &cell : _particleBuffer) {
       particleBufferSize += cell.size();
@@ -989,9 +985,9 @@ class LogicHandler {
    */
   static constexpr bool _usingDynamicRebuildingWithFPB{
 #ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
-    true
+      true
 #else
-    false
+      false
 #endif
   };
 
@@ -1301,9 +1297,7 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
     if (not autoTuner.inTuningPhase()) {
       _numRebuildsInNonTuningPhase++;
     }
-#ifdef AUTOPAS_DYNAMIC_CONTAINERS_STANDARD
     _doDynamicRebuild = false;
-#endif
 #endif
     _neighborListsAreValid.store(true, std::memory_order_relaxed);
   }
@@ -1327,16 +1321,15 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
 
 #ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
   // storing values to be logged from the current iteration
-  numParticlesBuffer = getNumberOfParticlesBuffer();
+  numParticlesBuffer = getNumberOfParticlesInBuffers();
   doDynamicRebuild = _doDynamicRebuild;
   predRebuild = _rebuildDecisionContext.getRebuildNeighborTimeEstimate();
   predRemainder = _rebuildDecisionContext.getRemainderTraversalTimeEstimate();
 
-  // resetting variables after current rebuild before next iteration
+  // Adding rebuild sample and resetting _numParticlesFast to zero
   if (doRebuild) {
     _rebuildDecisionContext.afterRebuild(timerRebuild.getTotalTime());
     _numParticlesFast = 0;
-    _doDynamicRebuild = false;
   }
 #endif
   timerComputeInteractions.start();
