@@ -141,6 +141,9 @@ template <typename T> struct dispatch_private_infoXX_template {
 
   UT ordered_lower; // unsigned
   UT ordered_upper; // unsigned
+  // Upstream has this after static_steal_counter. Here it goes into the tail
+  // padding: the long double parameters above leave no room there for 8-byte T.
+  kmp_lock_t *th_steal_lock; // lock used for chunk stealing
 #if KMP_OS_WINDOWS
   T last_upper;
 #endif /* KMP_OS_WINDOWS */

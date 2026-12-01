@@ -1676,6 +1676,9 @@ typedef struct KMP_ALIGN_CACHE dispatch_private_info32 {
 
   kmp_uint32 ordered_lower;
   kmp_uint32 ordered_upper;
+  // Upstream has this after static_steal_counter; placed here like in
+  // dispatch_private_infoXX_template (kmp_dispatch.h).
+  kmp_lock_t *th_steal_lock; // lock used for chunk stealing
 #if KMP_OS_WINDOWS
   // This var can be placed in the hole between 'tc' and 'parm1', instead of
   // 'static_steal_counter'. It would be nice to measure execution times.
@@ -1739,6 +1742,9 @@ typedef struct KMP_ALIGN_CACHE dispatch_private_info64 {
 
   kmp_uint64 ordered_lower;
   kmp_uint64 ordered_upper;
+  // Upstream has this after static_steal_counter; placed here like in
+  // dispatch_private_infoXX_template (kmp_dispatch.h).
+  kmp_lock_t *th_steal_lock; // lock used for chunk stealing
 #if KMP_OS_WINDOWS
   // This var can be placed in the hole between 'tc' and 'parm1', instead of
   // 'static_steal_counter'. It would be nice to measure execution times.
@@ -1917,18 +1923,9 @@ typedef struct kmp_disp {
 #if OMP_45_ENABLED
   kmp_int32 th_doacross_buf_idx; // thread's doacross buffer index
   volatile kmp_uint32 *th_doacross_flags; // pointer to shared array of flags
-  union { // we can use union here because doacross cannot be used in
-    // nonmonotonic loops
-    kmp_int64 *th_doacross_info; // info on loop bounds
-    kmp_lock_t *th_steal_lock; // lock used for chunk stealing (8-byte variable)
-  };
-#else
-#if KMP_STATIC_STEAL_ENABLED
-  kmp_lock_t *th_steal_lock; // lock used for chunk stealing (8-byte variable)
-  void *dummy_padding[1]; // make it 64 bytes on Intel(R) 64
+  kmp_int64 *th_doacross_info; // info on loop bounds
 #else
   void *dummy_padding[2]; // make it 64 bytes on Intel(R) 64
-#endif
 #endif
 #if KMP_USE_INTERNODE_ALIGNMENT
   char more_padding[INTERNODE_CACHE_LINE];
