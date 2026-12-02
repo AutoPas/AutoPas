@@ -38,24 +38,13 @@ TYPED_TEST_P(LJFunctorTestNoGlobals, testAoSNoGlobals) {
   auto f1one = p1.getF();
   auto f2one = p2.getF();
 
-  if (mixing) {
-    EXPECT_NEAR(f1one[0], this->expectedForceMixing[0], this->absDelta);
-    EXPECT_NEAR(f1one[1], this->expectedForceMixing[1], this->absDelta);
-    EXPECT_NEAR(f1one[2], this->expectedForceMixing[2], this->absDelta);
-  } else {
-    EXPECT_NEAR(f1one[0], this->expectedForce[0], this->absDelta);
-    EXPECT_NEAR(f1one[1], this->expectedForce[1], this->absDelta);
-    EXPECT_NEAR(f1one[2], this->expectedForce[2], this->absDelta);
+  const auto &expected = mixing ? this->expectedForceMixing : this->expectedForce;
+  for (size_t d = 0; d < 3; ++d) {
+    EXPECT_NEAR(f1one[d], expected[d], this->tolerance(expected[d]));
   }
   if (newton3) {
-    if (mixing) {
-      EXPECT_NEAR(f2one[0], -this->expectedForceMixing[0], this->absDelta);
-      EXPECT_NEAR(f2one[1], -this->expectedForceMixing[1], this->absDelta);
-      EXPECT_NEAR(f2one[2], -this->expectedForceMixing[2], this->absDelta);
-    } else {
-      EXPECT_NEAR(f2one[0], -this->expectedForce[0], this->absDelta);
-      EXPECT_NEAR(f2one[1], -this->expectedForce[1], this->absDelta);
-      EXPECT_NEAR(f2one[2], -this->expectedForce[2], this->absDelta);
+    for (size_t d = 0; d < 3; ++d) {
+      EXPECT_NEAR(f2one[d], -expected[d], this->tolerance(expected[d]));
     }
   } else {
     EXPECT_DOUBLE_EQ(f2one[0], 0);
@@ -69,22 +58,9 @@ TYPED_TEST_P(LJFunctorTestNoGlobals, testAoSNoGlobals) {
   auto f2two = p2.getF();
 
   double factor = newton3 ? 2. : 1.;
-  if (mixing) {
-    EXPECT_NEAR(f1two[0], factor * this->expectedForceMixing[0], this->absDelta);
-    EXPECT_NEAR(f1two[1], factor * this->expectedForceMixing[1], this->absDelta);
-    EXPECT_NEAR(f1two[2], factor * this->expectedForceMixing[2], this->absDelta);
-
-    EXPECT_NEAR(f2two[0], -factor * this->expectedForceMixing[0], this->absDelta);
-    EXPECT_NEAR(f2two[1], -factor * this->expectedForceMixing[1], this->absDelta);
-    EXPECT_NEAR(f2two[2], -factor * this->expectedForceMixing[2], this->absDelta);
-  } else {
-    EXPECT_NEAR(f1two[0], factor * this->expectedForce[0], this->absDelta);
-    EXPECT_NEAR(f1two[1], factor * this->expectedForce[1], this->absDelta);
-    EXPECT_NEAR(f1two[2], factor * this->expectedForce[2], this->absDelta);
-
-    EXPECT_NEAR(f2two[0], -factor * this->expectedForce[0], this->absDelta);
-    EXPECT_NEAR(f2two[1], -factor * this->expectedForce[1], this->absDelta);
-    EXPECT_NEAR(f2two[2], -factor * this->expectedForce[2], this->absDelta);
+  for (size_t d = 0; d < 3; ++d) {
+    EXPECT_NEAR(f1two[d], factor * expected[d], this->tolerance(factor * expected[d]));
+    EXPECT_NEAR(f2two[d], -factor * expected[d], this->tolerance(factor * expected[d]));
   }
 }
 
@@ -171,15 +147,9 @@ TYPED_TEST_P(LJFunctorTestNoGlobals, testSoANoGlobals) {
 
     // force of particle 1
     auto f1 = cell1.begin()->getF();
-
-    if (mixing) {
-      EXPECT_NEAR(f1[0], this->expectedForceMixing[0], this->absDelta);
-      EXPECT_NEAR(f1[1], this->expectedForceMixing[1], this->absDelta);
-      EXPECT_NEAR(f1[2], this->expectedForceMixing[2], this->absDelta);
-    } else {
-      EXPECT_NEAR(f1[0], this->expectedForce[0], this->absDelta);
-      EXPECT_NEAR(f1[1], this->expectedForce[1], this->absDelta);
-      EXPECT_NEAR(f1[2], this->expectedForce[2], this->absDelta);
+    const auto &expected = mixing ? this->expectedForceMixing : this->expectedForce;
+    for (size_t d = 0; d < 3; ++d) {
+      EXPECT_NEAR(f1[d], expected[d], this->tolerance(expected[d]));
     }
 
     // force of particle 2
@@ -195,14 +165,8 @@ TYPED_TEST_P(LJFunctorTestNoGlobals, testSoANoGlobals) {
     }
     // if the interactiontype is own, then the forces of the second particle should always be calculated!
     if (newton3 or interactionType != TestType::InteractionType::pair) {
-      if (mixing) {
-        EXPECT_NEAR(f2[0], -this->expectedForceMixing[0], this->absDelta);
-        EXPECT_NEAR(f2[1], -this->expectedForceMixing[1], this->absDelta);
-        EXPECT_NEAR(f2[2], -this->expectedForceMixing[2], this->absDelta);
-      } else {
-        EXPECT_NEAR(f2[0], -this->expectedForce[0], this->absDelta);
-        EXPECT_NEAR(f2[1], -this->expectedForce[1], this->absDelta);
-        EXPECT_NEAR(f2[2], -this->expectedForce[2], this->absDelta);
+      for (size_t d = 0; d < 3; ++d) {
+        EXPECT_NEAR(f2[d], -expected[d], this->tolerance(expected[d]));
       }
     } else {
       EXPECT_DOUBLE_EQ(f2[0], 0);
@@ -221,22 +185,9 @@ TYPED_TEST_P(LJFunctorTestNoGlobals, testSoANoGlobals) {
       f2 = cell2.begin()->getF();
 
       double factor = newton3 ? 2. : 1.;
-      if (mixing) {
-        EXPECT_NEAR(f1[0], factor * this->expectedForceMixing[0], this->absDelta);
-        EXPECT_NEAR(f1[1], factor * this->expectedForceMixing[1], this->absDelta);
-        EXPECT_NEAR(f1[2], factor * this->expectedForceMixing[2], this->absDelta);
-
-        EXPECT_NEAR(f2[0], -factor * this->expectedForceMixing[0], this->absDelta);
-        EXPECT_NEAR(f2[1], -factor * this->expectedForceMixing[1], this->absDelta);
-        EXPECT_NEAR(f2[2], -factor * this->expectedForceMixing[2], this->absDelta);
-      } else {
-        EXPECT_NEAR(f1[0], factor * this->expectedForce[0], this->absDelta);
-        EXPECT_NEAR(f1[1], factor * this->expectedForce[1], this->absDelta);
-        EXPECT_NEAR(f1[2], factor * this->expectedForce[2], this->absDelta);
-
-        EXPECT_NEAR(f2[0], -factor * this->expectedForce[0], this->absDelta);
-        EXPECT_NEAR(f2[1], -factor * this->expectedForce[1], this->absDelta);
-        EXPECT_NEAR(f2[2], -factor * this->expectedForce[2], this->absDelta);
+      for (size_t d = 0; d < 3; ++d) {
+        EXPECT_NEAR(f1[d], factor * expected[d], this->tolerance(factor * expected[d]));
+        EXPECT_NEAR(f2[d], -factor * expected[d], this->tolerance(factor * expected[d]));
       }
     }
     if (::testing::Test::HasFailure()) {
@@ -315,6 +266,9 @@ TEST(LJFunctorTest, testCustomParticleEnumWithoutFixedUnderlyingType) {
     constexpr auto baseNeeded = FuncType::getNeededAttr();
     EXPECT_EQ(baseNeeded.size(), 8);
 
+    constexpr auto baseNeededNoN3 = FuncType::getNeededAttr(std::false_type{});
+    EXPECT_EQ(baseNeededNoN3.size(), 5);
+
     constexpr auto allNeeded = FuncType::getAllNeededAttr();
     EXPECT_EQ(allNeeded.size(), 10);
     EXPECT_EQ(allNeeded[8], 16);
@@ -333,4 +287,8 @@ TEST(LJFunctorTest, testCustomParticleEnumWithoutFixedUnderlyingType) {
 #endif
   checkFunctor
       .template operator()<mdLib::LJFunctorHWY<CustomParticle16Attrs, /*applyShift=*/false, /*useMixing=*/true>>();
+#ifdef __ARM_FEATURE_SVE
+  checkFunctor
+      .template operator()<mdLib::LJFunctorSVE<CustomParticle16Attrs, /*applyShift=*/false, /*useMixing=*/true>>();
+#endif
 }
