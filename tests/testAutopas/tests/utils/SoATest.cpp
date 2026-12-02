@@ -703,8 +703,9 @@ TEST_F(SoATest, SoATestViewExtraColumnSlicing) {
   EXPECT_DOUBLE_EQ(dst.read<Extra1>(0), 5.0);
   EXPECT_DOUBLE_EQ(dst.read<Extra1>(1), 20.0);
   EXPECT_DOUBLE_EQ(dst.read<Extra1>(2), 30.0);
-  ASSERT_EQ(dst.extraColumnSize(2), 1);
-  EXPECT_DOUBLE_EQ(dst.read<Extra2>(0), 200.0);
+  ASSERT_EQ(dst.extraColumnSize(2), 2);
+  EXPECT_DOUBLE_EQ(dst.read<Extra2>(0), 0.0);
+  EXPECT_DOUBLE_EQ(dst.read<Extra2>(1), 200.0);
 }
 
 /**
@@ -756,14 +757,15 @@ TEST_F(SoATest, SoATestTemplatedAppendExtraColumns) {
   EXPECT_DOUBLE_EQ(dstFromView.read<ParticleBaseFP64::AttributeNames::posX>(0), 5.0);
   EXPECT_DOUBLE_EQ(dstFromView.read<ParticleBaseFP64::AttributeNames::posX>(1), 3.0);
   EXPECT_DOUBLE_EQ(dstFromView.read<ParticleBaseFP64::AttributeNames::posX>(2), 4.0);
-  ASSERT_EQ(dstFromView.size<Extra1>(), 2);
-  EXPECT_DOUBLE_EQ(dstFromView.read<Extra1>(0), 33.0);
-  EXPECT_DOUBLE_EQ(dstFromView.read<Extra1>(1), 44.0);
+  ASSERT_EQ(dstFromView.size<Extra1>(), 3);
+  EXPECT_DOUBLE_EQ(dstFromView.read<Extra1>(0), 0.0);
+  EXPECT_DOUBLE_EQ(dstFromView.read<Extra1>(1), 33.0);
+  EXPECT_DOUBLE_EQ(dstFromView.read<Extra1>(2), 44.0);
 
   // Empty view must leave destination untouched.
   dstFromView.append<ParticleBaseFP64::AttributeNames::posX, Extra1>(src.constructView(1, 1));
   EXPECT_EQ(dstFromView.size(), 3);
-  EXPECT_EQ(dstFromView.size<Extra1>(), 2);
+  EXPECT_EQ(dstFromView.size<Extra1>(), 3);
 }
 
 /**
@@ -787,6 +789,7 @@ TEST_F(SoATest, SoATestExtraColumnLifecycle) {
   EXPECT_DOUBLE_EQ(soa.read<Extra1>(0), 12.5);
 
   soa.resizeSingleAttribute<Extra2>(2);
+  EXPECT_EQ(soa.size(), 2);
   EXPECT_EQ(soa.numExtraColumns(), 3);
   EXPECT_EQ(soa.size<Extra2>(), 2);
 
@@ -814,4 +817,175 @@ TEST_F(SoATest, SoATestExtraColumnLifecycle) {
   soa.resizeArraysForAttributes<>(4);
   EXPECT_EQ(soa.size(), 4);
   EXPECT_EQ(soa.numExtraColumns(), prevExtraCols);
+}
+
+/**
+ * Tests that shrinking an SoA selectively via resizeArraysForAttributes clamps stale column tails across size<attr>(),
+ * extraColumn(), read()/write()/writeMultiple(), append(), and pop_back().
+ */
+TEST_F(SoATest, SoATestStaleColumnTailClamping) {
+  using autopas::ParticleBaseFP64;
+  using SoAType = autopas::SoA<ParticleBaseFP64::SoAArraysType>;
+  constexpr size_t NumBase = SoAType::NumBaseAttrs;
+  constexpr size_t Extra0 = NumBase + 0;
+
+  SoAType soa;
+  soa.resizeArraysForAttributes<ParticleBaseFP64::AttributeNames::posX, ParticleBaseFP64::AttributeNames::forceX,
+                                Extra0>(5);
+  for (size_t i = 0; i < 5; ++i) {
+    soa.write<ParticleBaseFP64::AttributeNames::posX>(i, static_cast<double>(i + 1));
+    soa.write<ParticleBaseFP64::AttributeNames::forceX>(i, static_cast<double>((i + 1) * 10));
+    soa.write<Extra0>(i, static_cast<double>((i + 1) * 100));
+  }
+
+  // Simulate switching to a functor that only needs posX and shrinks the SoA to 2 particles.
+  soa.resizeArraysForAttributes<ParticleBaseFP64::AttributeNames::posX>(2);
+  EXPECT_EQ(soa.size(), 2);
+  EXPECT_EQ(soa.size<ParticleBaseFP64::AttributeNames::posX>(), 2);
+  EXPECT_EQ(soa.size<ParticleBaseFP64::AttributeNames::forceX>(), 2);
+  EXPECT_EQ(soa.size<Extra0>(), 2);
+  EXPECT_EQ(soa.extraColumn(0).size(), 2);
+
+  // Access past logical size() must throw even on columns that retained a larger backing vector.
+  EXPECT_THROW(soa.read<ParticleBaseFP64::AttributeNames::forceX>(2), std::out_of_range);
+  EXPECT_THROW(soa.read<Extra0>(2), std::out_of_range);
+  EXPECT_THROW(soa.write<ParticleBaseFP64::AttributeNames::forceX>(2, 0.0), std::out_of_range);
+  EXPECT_THROW(soa.write<Extra0>(2, 0.0), std::out_of_range);
+  EXPECT_THROW((soa.writeMultiple<ParticleBaseFP64::AttributeNames::forceX, Extra0>(2, std::array<double, 2>{0., 0.})),
+               std::out_of_range);
+
+  // Appending soa into a destination must copy only the logical 2 particles, not the 5-element stale tail.
+  SoAType dst;
+  dst.resizeArraysForAttributes<ParticleBaseFP64::AttributeNames::posX, ParticleBaseFP64::AttributeNames::forceX,
+                                Extra0>(1);
+  dst.write<ParticleBaseFP64::AttributeNames::posX>(0, 9.0);
+  dst.write<ParticleBaseFP64::AttributeNames::forceX>(0, 90.0);
+  dst.write<Extra0>(0, 900.0);
+
+  dst.append(soa);
+  EXPECT_EQ(dst.size(), 3);
+  EXPECT_EQ(dst.size<ParticleBaseFP64::AttributeNames::posX>(), 3);
+  EXPECT_EQ(dst.size<ParticleBaseFP64::AttributeNames::forceX>(), 3);
+  EXPECT_EQ(dst.size<Extra0>(), 3);
+  EXPECT_DOUBLE_EQ(dst.read<ParticleBaseFP64::AttributeNames::forceX>(0), 90.0);
+  EXPECT_DOUBLE_EQ(dst.read<ParticleBaseFP64::AttributeNames::forceX>(1), 10.0);
+  EXPECT_DOUBLE_EQ(dst.read<ParticleBaseFP64::AttributeNames::forceX>(2), 20.0);
+  EXPECT_DOUBLE_EQ(dst.read<Extra0>(0), 900.0);
+  EXPECT_DOUBLE_EQ(dst.read<Extra0>(1), 100.0);
+  EXPECT_DOUBLE_EQ(dst.read<Extra0>(2), 200.0);
+
+  // pop_back() on an SoA with stale tails must trim them down to the new size.
+  soa.pop_back();
+  EXPECT_EQ(soa.size(), 1);
+  EXPECT_EQ(soa.size<ParticleBaseFP64::AttributeNames::forceX>(), 1);
+  EXPECT_EQ(soa.size<Extra0>(), 1);
+}
+
+/**
+ * Tests swap(), pop_back(), and resizeSingleAttribute() on partially sized SoAs without out-of-bounds access or
+ * popping unintended elements.
+ */
+TEST_F(SoATest, SoATestPartialColumnSwapPopBackAndResizeSingle) {
+  using autopas::ParticleBaseFP64;
+  using SoAType = autopas::SoA<ParticleBaseFP64::SoAArraysType>;
+  constexpr size_t NumBase = SoAType::NumBaseAttrs;
+  constexpr size_t Extra0 = NumBase + 0;
+
+  // resizeSingleAttribute on an empty SoA must update logical size().
+  SoAType singleAttrSoa;
+  singleAttrSoa.resizeSingleAttribute<Extra0>(3);
+  EXPECT_EQ(singleAttrSoa.size(), 3);
+  EXPECT_EQ(singleAttrSoa.size<Extra0>(), 3);
+  singleAttrSoa.write<Extra0>(2, 42.0);
+  EXPECT_DOUBLE_EQ(singleAttrSoa.read<Extra0>(2), 42.0);
+
+  // Partial column (length 2) inside a size-4 SoA: swap(0, 3) must not access Extra0 out of bounds,
+  // and pop_back() must not pop element 1 from Extra0.
+  SoAType soa;
+  soa.resizeArraysForAttributes<ParticleBaseFP64::AttributeNames::posX>(4);
+  for (size_t i = 0; i < 4; ++i) {
+    soa.write<ParticleBaseFP64::AttributeNames::posX>(i, static_cast<double>(i + 1));
+  }
+  soa.resizeSingleAttribute<Extra0>(2);
+  soa.write<Extra0>(0, 10.0);
+  soa.write<Extra0>(1, 20.0);
+
+  soa.swap(0, 3);
+  EXPECT_DOUBLE_EQ(soa.read<ParticleBaseFP64::AttributeNames::posX>(0), 4.0);
+  EXPECT_DOUBLE_EQ(soa.read<ParticleBaseFP64::AttributeNames::posX>(3), 1.0);
+  EXPECT_DOUBLE_EQ(soa.read<Extra0>(0), 10.0);
+  EXPECT_DOUBLE_EQ(soa.read<Extra0>(1), 20.0);
+
+  // Swapping within the partial column range swaps both posX and Extra0.
+  soa.swap(0, 1);
+  EXPECT_DOUBLE_EQ(soa.read<ParticleBaseFP64::AttributeNames::posX>(0), 2.0);
+  EXPECT_DOUBLE_EQ(soa.read<ParticleBaseFP64::AttributeNames::posX>(1), 4.0);
+  EXPECT_DOUBLE_EQ(soa.read<Extra0>(0), 20.0);
+  EXPECT_DOUBLE_EQ(soa.read<Extra0>(1), 10.0);
+
+  // pop_back drops particle 3; Extra0 (length 2) must stay intact.
+  soa.pop_back();
+  EXPECT_EQ(soa.size(), 3);
+  EXPECT_EQ(soa.size<Extra0>(), 2);
+  EXPECT_DOUBLE_EQ(soa.read<Extra0>(1), 10.0);
+
+  // pop_back on an empty SoA is a safe no-op.
+  SoAType emptySoa;
+  emptySoa.pop_back();
+  EXPECT_EQ(emptySoa.size(), 0);
+}
+
+/**
+ * Tests multi-step heterogeneous append() alignment and self-append on both SoA and SoAView.
+ */
+TEST_F(SoATest, SoATestHeterogeneousAndSelfAppend) {
+  using autopas::ParticleBaseFP64;
+  using SoAType = autopas::SoA<ParticleBaseFP64::SoAArraysType>;
+  constexpr size_t NumBase = SoAType::NumBaseAttrs;
+  constexpr size_t Extra0 = NumBase + 0;
+
+  SoAType a;
+  a.resizeArraysForAttributes<ParticleBaseFP64::AttributeNames::posX, Extra0>(2);
+  a.write<ParticleBaseFP64::AttributeNames::posX>(0, 1.0);
+  a.write<ParticleBaseFP64::AttributeNames::posX>(1, 2.0);
+  a.write<Extra0>(0, 10.0);
+  a.write<Extra0>(1, 20.0);
+
+  // b lacks Extra0.
+  SoAType b;
+  b.resizeArraysForAttributes<ParticleBaseFP64::AttributeNames::posX>(2);
+  b.write<ParticleBaseFP64::AttributeNames::posX>(0, 3.0);
+  b.write<ParticleBaseFP64::AttributeNames::posX>(1, 4.0);
+
+  // c has Extra0 again.
+  SoAType c;
+  c.resizeArraysForAttributes<ParticleBaseFP64::AttributeNames::posX, Extra0>(1);
+  c.write<ParticleBaseFP64::AttributeNames::posX>(0, 5.0);
+  c.write<Extra0>(0, 50.0);
+
+  a.append(b);
+  a.append(c);
+  ASSERT_EQ(a.size(), 5);
+  ASSERT_EQ(a.size<ParticleBaseFP64::AttributeNames::posX>(), 5);
+  ASSERT_EQ(a.size<Extra0>(), 5);
+  EXPECT_DOUBLE_EQ(a.read<Extra0>(0), 10.0);
+  EXPECT_DOUBLE_EQ(a.read<Extra0>(1), 20.0);
+  EXPECT_DOUBLE_EQ(a.read<Extra0>(2), 0.0);
+  EXPECT_DOUBLE_EQ(a.read<Extra0>(3), 0.0);
+  EXPECT_DOUBLE_EQ(a.read<Extra0>(4), 50.0);
+
+  // Self-append (SoA and SoAView) must not suffer iterator invalidation or corruption.
+  c.append(c);
+  ASSERT_EQ(c.size(), 2);
+  EXPECT_DOUBLE_EQ(c.read<ParticleBaseFP64::AttributeNames::posX>(0), 5.0);
+  EXPECT_DOUBLE_EQ(c.read<ParticleBaseFP64::AttributeNames::posX>(1), 5.0);
+  EXPECT_DOUBLE_EQ(c.read<Extra0>(0), 50.0);
+  EXPECT_DOUBLE_EQ(c.read<Extra0>(1), 50.0);
+
+  c.write<ParticleBaseFP64::AttributeNames::posX>(1, 6.0);
+  c.write<Extra0>(1, 60.0);
+  c.append(c.constructView(1, 2));
+  ASSERT_EQ(c.size(), 3);
+  EXPECT_DOUBLE_EQ(c.read<ParticleBaseFP64::AttributeNames::posX>(2), 6.0);
+  EXPECT_DOUBLE_EQ(c.read<Extra0>(2), 60.0);
 }

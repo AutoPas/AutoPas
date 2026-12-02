@@ -65,27 +65,27 @@ class SoAView {
 
   /**
    * Returns a pointer to the given attribute vector.
-   * Caller must ensure the view is backed by a valid SoA and the attribute column has at least _startIndex elements.
+   * Caller must ensure the view is backed by a valid SoA and the attribute column covers the full view range.
    * @tparam attribute ID of the desired attribute.
    * @return Pointer to the beginning of the attribute vector within this view.
    */
   template <size_t attribute>
   [[nodiscard]] AUTOPAS_ALWAYS_INLINE auto begin() {
     assert(_soa != nullptr);
-    assert(_soa->template size<attribute>() >= _startIndex);
+    assert(_soa->template size<attribute>() >= _endIndex);
     return _soa->template begin<attribute>() + _startIndex;
   }
 
   /**
    * Returns a pointer to the given attribute vector const.
-   * Caller must ensure the view is backed by a valid SoA and the attribute column has at least _startIndex elements.
+   * Caller must ensure the view is backed by a valid SoA and the attribute column covers the full view range.
    * @tparam attribute ID of the desired attribute.
    * @return Pointer to the beginning of the attribute vector const within this view.
    */
   template <size_t attribute>
   [[nodiscard]] AUTOPAS_ALWAYS_INLINE auto begin() const {
     assert(_soa != nullptr);
-    assert(_soa->template size<attribute>() >= _startIndex);
+    assert(_soa->template size<attribute>() >= _endIndex);
     return std::as_const(*_soa).template begin<attribute>() + _startIndex;
   }
 
@@ -163,6 +163,19 @@ class SoAView {
   }
 
  private:
+  friend class SoA<SoAArraysType>;
+
+  /**
+   * Returns a const pointer to the start of the view within the attribute column, allowing partially populated columns
+   * that have fewer than _endIndex elements (used internally by SoA::append).
+   */
+  template <size_t attribute>
+  [[nodiscard]] AUTOPAS_ALWAYS_INLINE auto rawBegin() const {
+    assert(_soa != nullptr);
+    assert(_soa->template size<attribute>() >= _startIndex);
+    return std::as_const(*_soa).template begin<attribute>() + _startIndex;
+  }
+
   /**
    * The underlying SoA.
    */

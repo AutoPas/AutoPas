@@ -51,6 +51,7 @@ class SortedSoAView {
     if (n == 0) {
       resizeArraysImpl(std::make_index_sequence<Functor_T::getNeededAttr(std::false_type()).size()>{},
                        std::make_index_sequence<Functor_T::getComputedAttr().size()>{}, 0);
+      _projIdx.clear();
       return;
     }
 

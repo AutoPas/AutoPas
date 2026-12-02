@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cassert>
 #include <span>
+#include <stdexcept>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -101,6 +102,7 @@ class SoA {
   template <size_t attribute>
   void resizeSingleAttribute(size_t length) {
     getOrCreateColumnVector<attribute>().resize(length);
+    _size = std::max(_size, length);
   }
 
   /**
@@ -124,6 +126,9 @@ class SoA {
    */
   template <size_t attribute, class ValueType>
   void write(size_t particleId, const ValueType &value) {
+    if (particleId >= _size) {
+      throw std::out_of_range("SoA::write: particleId out of range.");
+    }
     if constexpr (attribute < NumBaseAttrs) {
       soaStorage.template get<attribute>().at(particleId) = value;
     } else {
@@ -133,36 +138,49 @@ class SoA {
 
   /**
    * Appends the other SoA buffer to this.
+   * Clamps each column to other.size() and aligns destination columns to this->size() before inserting.
    * @param other Other buffer.
    */
   void append(const SoA<SoAArraysType> &other) {
-    if (other.size() > 0) {
-      _size += other.size();
-      append_impl(other.soaStorage, std::make_index_sequence<NumBaseAttrs>{});
-      ensureExtraColumnCount(other._extraColumns.size());
-      for (size_t col = 0; col < other._extraColumns.size(); ++col) {
-        _extraColumns[col].insert(_extraColumns[col].end(), other._extraColumns[col].begin(),
-                                  other._extraColumns[col].end());
+    const size_t otherSize = other.size();
+    if (otherSize > 0) {
+      const size_t oldSize = _size;
+      append_impl(other, oldSize, otherSize, std::make_index_sequence<NumBaseAttrs>{});
+      const size_t numExtra = other._extraColumns.size();
+      ensureExtraColumnCount(numExtra);
+      const bool selfAlias = &other == this;
+      for (size_t col = 0; col < numExtra; ++col) {
+        const size_t count = std::min(other._extraColumns[col].size(), otherSize);
+        if (count == 0) {
+          continue;
+        }
+        appendVectorRange(_extraColumns[col], other._extraColumns[col].data(), 0, count, oldSize, selfAlias);
       }
+      _size = oldSize + otherSize;
     }
   }
 
   /**
    * Appends the other SoA buffer to this.
-   * Handles partially sized columns safely by only appending columns that contain data in the view.
+   * Handles partially sized columns safely by only appending columns that contain data in the view, aligning
+   * destination columns to this->size() before inserting.
    * @param other Other buffer.
    */
   void append(const SoAView<SoAArraysType> &other) {
-    if (other.size() > 0) {
-      _size += other.size();
-      append_impl(other, std::make_index_sequence<NumBaseAttrs>{});
+    const size_t otherSize = other.size();
+    if (otherSize > 0) {
+      const size_t oldSize = _size;
+      append_impl(other, oldSize, otherSize, std::make_index_sequence<NumBaseAttrs>{});
       const size_t numExtra = other.numExtraColumns();
       ensureExtraColumnCount(numExtra);
+      const bool selfAlias = other._soa == this;
       for (size_t col = 0; col < numExtra; ++col) {
         if (const auto otherCol = other.extraColumn(col); not otherCol.empty()) {
-          _extraColumns[col].insert(_extraColumns[col].end(), otherCol.begin(), otherCol.end());
+          appendVectorRange(_extraColumns[col], otherCol.data(), other._startIndex, otherCol.size(), oldSize,
+                            selfAlias);
         }
       }
+      _size = oldSize + otherSize;
     }
   }
 
@@ -173,10 +191,11 @@ class SoA {
    */
   template <size_t... attributes>
   void append(const SoA<SoAArraysType> &other) {
-    if (other.size() > 0) {
-      const auto newSize = size() + other.size();
-      (appendSingleArray<attributes>(other), ...);
-      _size = newSize;
+    const size_t otherSize = other.size();
+    if (otherSize > 0) {
+      const size_t oldSize = _size;
+      (appendSingleArray<attributes>(other, oldSize, otherSize), ...);
+      _size = oldSize + otherSize;
     }
   }
 
@@ -187,10 +206,11 @@ class SoA {
    */
   template <size_t... attributes>
   void append(const SoAView<SoAArraysType> &other) {
-    if (other.size() > 0) {
-      const auto newSize = size() + other.size();
-      (appendSingleArray<attributes>(other), ...);
-      _size = newSize;
+    const size_t otherSize = other.size();
+    if (otherSize > 0) {
+      const size_t oldSize = _size;
+      (appendSingleArray<attributes>(other, oldSize, otherSize), ...);
+      _size = oldSize + otherSize;
     }
   }
 
@@ -203,6 +223,9 @@ class SoA {
    */
   template <size_t... attributes, class ValueArrayType>
   void writeMultiple(size_t particleId, const ValueArrayType &values) {
+    if (particleId >= _size) {
+      throw std::out_of_range("SoA::writeMultiple: particleId out of range.");
+    }
     write_impl<attributes...>(particleId, values);
   }
 
@@ -215,6 +238,9 @@ class SoA {
    */
   template <size_t... attributes, size_t N = sizeof...(attributes)>
   void writeMultiple(size_t particleId, const std::array<double, N> &values) {
+    if (particleId >= _size) {
+      throw std::out_of_range("SoA::writeMultiple: particleId out of range.");
+    }
     write_impl<attributes...>(particleId, values);
   }
 
@@ -244,6 +270,9 @@ class SoA {
    */
   template <size_t attribute>
   auto read(size_t particleId) const {
+    if (particleId >= _size) {
+      throw std::out_of_range("SoA::read: particleId out of range.");
+    }
     if constexpr (attribute < NumBaseAttrs) {
       return soaStorage.template get<attribute>().at(particleId);
     } else {
@@ -284,19 +313,19 @@ class SoA {
   }
 
   /**
-   * Returns the actual allocated size of the array for the given attribute.
+   * Returns the number of valid elements for the given attribute (clamped to size()).
    * @tparam attribute ID of the desired attribute.
-   * @return Number of elements in the attribute's array.
+   * @return Number of valid elements in the attribute's array.
    */
   template <size_t attribute>
   [[nodiscard]] size_t size() const {
     if constexpr (attribute < NumBaseAttrs) {
-      return soaStorage.template get<attribute>().size();
+      return std::min(soaStorage.template get<attribute>().size(), _size);
     } else {
       if (_extraColumns.size() <= attribute - NumBaseAttrs) {
         return 0;
       }
-      return _extraColumns[attribute - NumBaseAttrs].size();
+      return std::min(_extraColumns[attribute - NumBaseAttrs].size(), _size);
     }
   }
 
@@ -313,13 +342,14 @@ class SoA {
   [[nodiscard]] size_t numExtraColumns() const { return _extraColumns.size(); }
 
   /**
-   * Returns a const span over the elements of the given extra column.
+   * Returns a const span over the valid elements of the given extra column (clamped to size()).
    * @param col Index of the extra column (0-based).
    * @return Span of elements, or an empty span if col is out of range.
    */
   [[nodiscard]] std::span<const double> extraColumn(size_t col) const {
     if (col < _extraColumns.size()) {
-      return _extraColumns[col];
+      const auto &column = _extraColumns[col];
+      return {column.data(), std::min(column.size(), _size)};
     }
     return {};
   }
@@ -367,13 +397,14 @@ class SoA {
    * @param b position of the second particle
    */
   void swap(size_t a, size_t b) {
+    assert(a < _size and b < _size);
     soaStorage.apply([=](auto &list) {
-      if (not list.empty()) {
+      if (a < list.size() and b < list.size()) {
         std::swap(list[a], list[b]);
       }
     });
     for (auto &col : _extraColumns) {
-      if (not col.empty()) {
+      if (a < col.size() and b < col.size()) {
         std::swap(col[a], col[b]);
       }
     }
@@ -383,17 +414,18 @@ class SoA {
    * Delete the last particle in the SoA.
    */
   void pop_back() {
-    if (_size > 0) {
-      --_size;
+    if (_size == 0) {
+      return;
     }
-    soaStorage.apply([](auto &list) {
-      if (not list.empty()) {
-        list.pop_back();
+    --_size;
+    soaStorage.apply([newSize = _size](auto &list) {
+      if (list.size() > newSize) {
+        list.resize(newSize);
       }
     });
     for (auto &col : _extraColumns) {
-      if (not col.empty()) {
-        col.pop_back();
+      if (col.size() > _size) {
+        col.resize(_size);
       }
     }
   }
@@ -478,36 +510,51 @@ class SoA {
     }
   }
 
-  // helper function to append a single base array from SoAStorage
+  // internal begin accessor matching SoAView::rawBegin for uniform use in appendSingleArray
   template <size_t attribute>
-  void appendSingleBaseArray(const utils::SoAStorage<SoAArraysType> &valArrays) {
-    auto &currentVector = soaStorage.template get<attribute>();
-    auto &otherVector = valArrays.template get<attribute>();
-    currentVector.insert(currentVector.end(), otherVector.begin(), otherVector.end());
+  [[nodiscard]] AUTOPAS_ALWAYS_INLINE auto rawBegin() const {
+    return begin<attribute>();
+  }
+
+  [[nodiscard]] bool isAliasing(const SoA<SoAArraysType> &other) const { return &other == this; }
+
+  [[nodiscard]] bool isAliasing(const SoAView<SoAArraysType> &other) const { return other._soa == this; }
+
+  [[nodiscard]] static size_t sourceStartIndex(const SoA<SoAArraysType> & /*other*/) { return 0; }
+
+  [[nodiscard]] static size_t sourceStartIndex(const SoAView<SoAArraysType> &other) { return other._startIndex; }
+
+  // aligns dst to oldSize and appends count elements from srcBegin (or from dst + selfStartIndex when self-aliasing)
+  template <class Vec_T, class Elem_T>
+  static void appendVectorRange(Vec_T &dst, const Elem_T *srcBegin, size_t selfStartIndex, size_t count, size_t oldSize,
+                                bool selfAlias) {
+    if (dst.size() != oldSize) {
+      dst.resize(oldSize);
+    }
+    if (selfAlias) [[unlikely]] {
+      dst.resize(oldSize + count);
+      std::copy_n(dst.data() + selfStartIndex, count, dst.data() + oldSize);
+    } else {
+      dst.insert(dst.end(), srcBegin, srcBegin + count);
+    }
   }
 
   // helper function to append a single array from a SoA or SoAView
   template <size_t attribute, class SoASource_T>
-  void appendSingleArray(const SoASource_T &other) {
-    const size_t count = other.template size<attribute>();
+  void appendSingleArray(const SoASource_T &other, size_t oldSize, size_t otherSize) {
+    const size_t count = std::min(other.template size<attribute>(), otherSize);
     if (count == 0) {
       return;
     }
     auto &currentVector = getOrCreateColumnVector<attribute>();
-    const auto otherBegin = other.template begin<attribute>();
-    currentVector.insert(currentVector.end(), otherBegin, otherBegin + count);
+    appendVectorRange(currentVector, other.template rawBegin<attribute>(), sourceStartIndex(other), count, oldSize,
+                      isAliasing(other));
   }
 
-  // actual implementation of append
-  template <size_t... Is>
-  void append_impl(const utils::SoAStorage<SoAArraysType> &valArrays, std::index_sequence<Is...>) {
-    (appendSingleBaseArray<Is>(valArrays), ...);
-  }
-
-  // actual implementation of append
-  template <size_t... Is>
-  void append_impl(const SoAView<SoAArraysType> &valArrays, std::index_sequence<Is...>) {
-    (appendSingleArray<Is>(valArrays), ...);
+  // actual implementation of append for base attributes from a SoA or SoAView
+  template <class SoASource_T, size_t... Is>
+  void append_impl(const SoASource_T &other, size_t oldSize, size_t otherSize, std::index_sequence<Is...>) {
+    (appendSingleArray<Is>(other, oldSize, otherSize), ...);
   }
 
   // ------------- members ---------------
