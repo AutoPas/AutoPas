@@ -179,8 +179,6 @@ TEST_P(ContainerSwapTest, testContainerConversion) {
   EXPECT_THAT(after2ListHaloOutsideCutoff, UnorderedPointwise(ParticleEq(), afterListHaloOutsideCutoff));
 }
 
-const std::set<ContainerConfiguration> containerConfigs = generateAllValidContainerConfigurations();
-
 // Generates all unique pairs of configurations, order does not matter and no pairs of the same configuration.
 std::set<std::pair<ContainerConfiguration, ContainerConfiguration>> generateUniquePairs(
     const std::set<ContainerConfiguration> &configs) {
@@ -194,5 +192,6 @@ std::set<std::pair<ContainerConfiguration, ContainerConfiguration>> generateUniq
   return pairs;
 }
 
-INSTANTIATE_TEST_SUITE_P(Generated, ContainerSwapTest, ValuesIn(generateUniquePairs(containerConfigs)),
+INSTANTIATE_TEST_SUITE_P(Generated, ContainerSwapTest,
+                         ValuesIn(generateUniquePairs(generateAllValidContainerConfigurations())),
                          ContainerSwapTest::twoParamToString());

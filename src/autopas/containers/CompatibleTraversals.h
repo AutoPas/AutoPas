@@ -139,39 +139,45 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Provides a set of all traversals that only support Newton3 mode disabled.
  * @return
  */
-[[maybe_unused]] static std::set<TraversalOption> allTraversalsSupportingOnlyNewton3Disabled() {
-  return {TraversalOption::lc_c01,
-          TraversalOption::lc_c01_combined_SoA,
-          TraversalOption::vl_list_iteration,
-          TraversalOption::ot_c01,
-          TraversalOption::vcl_c01_balanced,
-          TraversalOption::vcl_cluster_iteration,
-          TraversalOption::vlc_c01,
-          TraversalOption::vlp_c01};
+[[maybe_unused]] inline const std::set<TraversalOption> &allTraversalsSupportingOnlyNewton3Disabled() {
+  static const std::set<TraversalOption> s{TraversalOption::lc_c01,
+                                           TraversalOption::lc_c01_combined_SoA,
+                                           TraversalOption::vl_list_iteration,
+                                           TraversalOption::ot_c01,
+                                           TraversalOption::vcl_c01_balanced,
+                                           TraversalOption::vcl_cluster_iteration,
+                                           TraversalOption::vlc_c01,
+                                           TraversalOption::vlp_c01};
+  return s;
 }
 /**
  * Provides a set of all traversals that only support Newton3 mode enabled.
  * @return
  */
-[[maybe_unused]] static std::set<TraversalOption> allTraversalsSupportingOnlyNewton3Enabled() {
-  return {
+[[maybe_unused]] inline const std::set<TraversalOption> &allTraversalsSupportingOnlyNewton3Enabled() {
+  static const std::set<TraversalOption> s{
       TraversalOption::ot_c18,
   };
+  return s;
 };
 /**
  * Provides a set of all traversals that only support DataLayout AoS.
  * @return
  */
-[[maybe_unused]] static std::set<TraversalOption> allTraversalsSupportingOnlyAoS() { return {}; };
+[[maybe_unused]] inline const std::set<TraversalOption> &allTraversalsSupportingOnlyAoS() {
+  static const std::set<TraversalOption> s{};
+  return s;
+};
 /**
  * Provides a set of all traversals that only support DataLayout SoA.
  * @return
  */
-[[maybe_unused]] static std::set<TraversalOption> allTraversalsSupportingOnlySoA() {
-  return {
+[[maybe_unused]] inline const std::set<TraversalOption> &allTraversalsSupportingOnlySoA() {
+  static const std::set<TraversalOption> s{
       TraversalOption::lc_c01_combined_SoA,
       TraversalOption::lc_c04_combined_SoA,
   };
+  return s;
 };
 
 /**
