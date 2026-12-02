@@ -12,7 +12,6 @@
 #include <compare>
 #include <map>
 #include <optional>
-#include <ostream>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -199,13 +198,12 @@ class AutoPasConfigEndToEndTest : public AutoPasTestBase,
   };
 
   /**
-   * Generates the reference simulation results for a simulation that is specified by the given key, if they do not
-   * exist yet. For the reference a linked cells algorithm and c08 (pairwise) or c01 (triwise) traversal without sorting
-   * particles is used.
+   * Generates the reference simulation results for a simulation that is specified by the given key. For the reference
+   * a linked cells algorithm and c08 (pairwise) or c01 (triwise) traversal without sorting particles is used.
    * @param key The key that specifies the simulation.
    * @return The reference results of every step. Empty if the reference configuration was rejected.
    */
-  static const std::vector<StepResult> &generateReference(const mykey_t &key);
+  static std::vector<StepResult> generateReference(const mykey_t &key);
 
   /**
    * Generates the parameters of all tests, i.e. the cartesian product of all scenarios, halo modes, and particle change
@@ -218,7 +216,7 @@ class AutoPasConfigEndToEndTest : public AutoPasTestBase,
    * Checks whether the given configuration is expected to be rejected in the given scenario.
    * @param config
    * @param scenario
-   * @return True if the configuration is in _expectedSkips for the scenario.
+   * @return True if the configuration is expected to be rejected in the scenario.
    */
   static bool isExpectedSkip(const autopas::Configuration &config, const Scenario &scenario);
 
@@ -314,16 +312,4 @@ class AutoPasConfigEndToEndTest : public AutoPasTestBase,
    * Axilrod-Teller-Muto nu.
    */
   static constexpr double _nu{1.};
-
-  /**
-   * Configurations that are expected to be rejected by AutoPas as not applicable, per scenario.
-   * Every rejection that is not listed here is a test failure, as is a listed configuration that turns out to be
-   * applicable.
-   */
-  static std::map<Scenario, std::set<autopas::Configuration>> _expectedSkips;
-
-  /**
-   * Cache of the reference results of all keys that have been simulated in this process.
-   */
-  static inline std::map<mykey_t, std::vector<StepResult>> _reference{};
 };
