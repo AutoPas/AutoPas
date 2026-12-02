@@ -89,7 +89,7 @@ class LJFunctorSVE
                                                           calculateGlobals, countFLOPs, relevantForTuning>>(cutoff),
         _cutoffSquared{cutoff * cutoff},
         _cutoffSquaredAoS(cutoff * cutoff),
-        _invCutoffSquaredAoS{1.0 / (cutoff * cutoff)},
+        _invCutoffSquaredAoS{cutoff > 0.0 ? 1.0 / (cutoff * cutoff) : 0.0},
         _potentialEnergySum{0.},
         _virialSum{0., 0., 0.},
         _aosThreadData(),
@@ -105,7 +105,7 @@ class LJFunctorSVE
       : autopas::PairwiseFunctor<Particle_T, LJFunctorSVE<Particle_T, applyShift, useMixing, useNewton3,
                                                           calculateGlobals, countFLOPs, relevantForTuning>>(cutoff),
         _cutoffSquaredAoS{cutoff * cutoff},
-        _invCutoffSquaredAoS{1.0 / (cutoff * cutoff)} {
+        _invCutoffSquaredAoS{cutoff > 0.0 ? 1.0 / (cutoff * cutoff) : 0.0} {
     autopas::utils::ExceptionHandler::exception("AutoPas was compiled without SVE support!");
   }
 #endif
@@ -462,12 +462,8 @@ class LJFunctorSVE
                            const svfloat64_t &halfSigma1, const double *const __restrict sqrtEpsilon2ptr,
                            const double *const __restrict halfSigma2ptr, const svbool_t &pgC, const svfloat64_t &dr2,
                            svfloat64_t &epsilon24s, svfloat64_t &shift6s, svfloat64_t &lj6, svfloat64_t &fac) {
-    svfloat64_t sigmaSquareds = svdup_f64(_sigmaSquared);
-    epsilon24s = svdup_f64(_epsilon24);
+    svfloat64_t sigmaSquareds;
     shift6s = svdup_f64(0.0);
-    if constexpr (calculateGlobals and applyShift) {
-      shift6s = svdup_f64(_shift6);
-    }
     if constexpr (useMixing) {
       // sqrtEpsilon2/halfSigma2 are read using the same index/j-offset already used to gather x2/y2/z2 in
       // distCalc(), rather than doing an indexed lookup by type Id into a precomputed mixing table.
@@ -487,6 +483,12 @@ class LJFunctorSVE
             svmul_x(pgC, sigmaDivCutoffPow2, svmul_x(pgC, sigmaDivCutoffPow2, sigmaDivCutoffPow2));
         shift6s = svmul_x(pgC, epsilon24s,
                           svsub_x(pgC, sigmaDivCutoffPow6, svmul_x(pgC, sigmaDivCutoffPow6, sigmaDivCutoffPow6)));
+      }
+    } else {
+      sigmaSquareds = svdup_f64(_sigmaSquared);
+      epsilon24s = svdup_f64(_epsilon24);
+      if constexpr (calculateGlobals and applyShift) {
+        shift6s = svdup_f64(_shift6);
       }
     }
 
@@ -978,9 +980,8 @@ class LJFunctorSVE
   const double _invCutoffSquaredAoS;
   double _epsilon24AoS{0.}, _sigmaSquaredAoS{0.}, _shift6AoS{0.};
 
-  // Kept only so the useMixing constructor can require a ParticlePropertiesLibrary (for API/behavioral
-  // compatibility with other functors). The mixing math itself no longer looks anything up here: epsilon and sigma
-  // are read directly from the interacting particles/SoA columns and mixed inline.
+  // Particle properties library used when useMixing == true (by loadExtraSoAAttributes for per-site SoA columns and
+  // by AoSFunctor for pairwise mixing lookups).
   ParticlePropertiesLibrary<double, size_t> *_PPLibrary = nullptr;
 
   // sum of the potential energy, only calculated if calculateGlobals is true

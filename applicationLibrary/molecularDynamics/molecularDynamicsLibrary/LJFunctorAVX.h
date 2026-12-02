@@ -83,8 +83,9 @@ class LJFunctorAVX
       : autopas::PairwiseFunctor<Particle_T, LJFunctorAVX<Particle_T, applyShift, useMixing, useNewton3,
                                                           calculateGlobals, countFLOPs, relevantForTuning>>(cutoff),
         _cutoffSquared{_mm256_set1_pd(cutoff * cutoff)},
+        _invCutoffSquared{_mm256_set1_pd(cutoff > 0.0 ? 1.0 / (cutoff * cutoff) : 0.0)},
         _cutoffSquaredAoS(cutoff * cutoff),
-        _invCutoffSquaredAoS{1.0 / (cutoff * cutoff)},
+        _invCutoffSquaredAoS{cutoff > 0.0 ? 1.0 / (cutoff * cutoff) : 0.0},
         _potentialEnergySum{0.},
         _virialSum{0., 0., 0.},
         _aosThreadData(),
@@ -619,8 +620,7 @@ class LJFunctorAVX
       __m256d shift6s = _zero;
       if constexpr (applyShift) {
         if constexpr (useMixing) {
-          const __m256d invCutoffSquared = _mm256_set1_pd(_invCutoffSquaredAoS);
-          const __m256d sigmaDivCutoffPow2 = _mm256_mul_pd(sigmaSquareds, invCutoffSquared);
+          const __m256d sigmaDivCutoffPow2 = _mm256_mul_pd(sigmaSquareds, _invCutoffSquared);
           const __m256d sigmaDivCutoffPow6 =
               _mm256_mul_pd(sigmaDivCutoffPow2, _mm256_mul_pd(sigmaDivCutoffPow2, sigmaDivCutoffPow2));
           shift6s = _mm256_mul_pd(
@@ -1068,7 +1068,6 @@ class LJFunctorAVX
 #ifdef __AVX__
   const __m256d _zero{_mm256_set1_pd(0.)};
   const __m256d _one{_mm256_set1_pd(1.)};
-  const __m256d _twentyFour{_mm256_set1_pd(24.)};
   const __m256i _vindex = _mm256_set_epi64x(0, 1, 3, 4);
   const __m256i _masks[3]{
       _mm256_set_epi64x(0, 0, 0, -1),
@@ -1078,6 +1077,7 @@ class LJFunctorAVX
   const __m256i _ownedStateDummyMM256i{0x0};
   const __m256i _ownedStateOwnedMM256i{_mm256_set1_epi64x(static_cast<int64_t>(autopas::OwnershipState::owned))};
   const __m256d _cutoffSquared{};
+  const __m256d _invCutoffSquared{};
   __m256d _shift6 = _mm256_setzero_pd();
   __m256d _epsilon24{};
   __m256d _sigmaSquared{};
@@ -1087,9 +1087,8 @@ class LJFunctorAVX
   const double _invCutoffSquaredAoS = 0;
   double _epsilon24AoS, _sigmaSquaredAoS, _shift6AoS = 0;
 
-  // Kept only so the useMixing constructor can require a ParticlePropertiesLibrary (for API/behavioral
-  // compatibility with other functors). The mixing math itself no longer looks anything up here: epsilon and sigma
-  // are read directly from the interacting particles/SoA columns and mixed inline.
+  // Particle properties library used when useMixing == true (by loadExtraSoAAttributes for per-site SoA columns and
+  // by AoSFunctor for pairwise mixing lookups).
   ParticlePropertiesLibrary<double, size_t> *_PPLibrary = nullptr;
 
   // sum of the potential energy, only calculated if calculateGlobals is true

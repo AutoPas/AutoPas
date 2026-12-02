@@ -88,7 +88,7 @@ class LJFunctor
       : autopas::PairwiseFunctor<Particle_T, LJFunctor<Particle_T, applyShift, useMixing, useNewton3, calculateGlobals,
                                                        countFLOPs, relevantForTuning>>(cutoff),
         _cutoffSquared{cutoff * cutoff},
-        _invCutoffSquared{1.0 / (cutoff * cutoff)},
+        _invCutoffSquared{cutoff > 0.0 ? 1.0 / (cutoff * cutoff) : 0.0},
         _potentialEnergySum{0.},
         _virialSum{0., 0., 0.},
         _postProcessed{false} {
@@ -1227,9 +1227,8 @@ class LJFunctor
   // not const because they might be reset through PPL
   double _epsilon24, _sigmaSquared, _shift6 = 0;
 
-  // Kept only so the useMixing constructor can require a ParticlePropertiesLibrary (for API/behavioral
-  // compatibility with other functors). The mixing math itself no longer looks anything up here: epsilon and sigma
-  // are read directly from the interacting particles/SoA columns and mixed inline.
+  // Particle properties library used when useMixing == true (by loadExtraSoAAttributes for per-site SoA columns and
+  // by AoSFunctor for pairwise mixing lookups).
   ParticlePropertiesLibrary<SoAFloatPrecision, size_t> *_PPLibrary = nullptr;
 
   // sum of the potential energy, only calculated if calculateGlobals is true

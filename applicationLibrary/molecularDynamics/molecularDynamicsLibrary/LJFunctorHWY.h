@@ -107,7 +107,7 @@ class LJFunctorHWY
                                            particlePropertiesLibrary = std::nullopt)
       : autopas::PairwiseFunctor<Particle_T, LJFunctorHWY>(cutoff),
         _cutoffSquareAoS{cutoff * cutoff},
-        _invCutoffSquareAoS{1.0 / (cutoff * cutoff)},
+        _invCutoffSquareAoS{cutoff > 0.0 ? 1.0 / (cutoff * cutoff) : 0.0},
         _PPLibrary{particlePropertiesLibrary} {
     if (calculateGlobals) {
       _aosThreadData.resize(autopas::autopas_get_max_threads());
@@ -435,8 +435,8 @@ class LJFunctorHWY
         }
         return highway::ConcatLowerLower(tag, nbr, cur);
       } else if constexpr (vecPattern == VectorizationPattern::pVecDiv2x2) {
-        const int windowStart = reversed ? (remainder ? 0 : idx - _vecLengthDouble / 2 + 1) : idx;
-        const int lanes = remainder ? rest : _vecLengthDouble / 2;
+        const size_t windowStart = reversed ? (remainder ? 0 : idx - _vecLengthDouble / 2 + 1) : idx;
+        const size_t lanes = remainder ? rest : _vecLengthDouble / 2;
         const auto v = highway::LoadN(tag, &basePtr[windowStart], lanes);
         return highway::ConcatLowerLower(tag, v, v);
       } else if constexpr (vecPattern == VectorizationPattern::pVecx1) {
@@ -455,7 +455,7 @@ class LJFunctorHWY
           return highway::LoadU(tag, &basePtr[idx]);
         }
       } else if constexpr (vecPattern == VectorizationPattern::p2xVecDiv2) {
-        const int lanes = remainder ? rest : _vecLengthDouble / 2;
+        const size_t lanes = remainder ? rest : _vecLengthDouble / 2;
         const auto v = highway::LoadN(tag, &basePtr[idx], lanes);
         return highway::ConcatLowerLower(tag, v, v);
       } else if constexpr (vecPattern == VectorizationPattern::pVecDiv2x2) {
@@ -1495,10 +1495,8 @@ class LJFunctorHWY
   // epsilon, sigma and shift6 used in the AoS functor.
   double _epsilon24AoS{0.}, _sigmaSquareAoS{0.}, _shift6AoS{0.};
 
-  // optional to hold a reference to the ParticlePropertiesLibrary. If a ParticlePropertiesLibrary is not used the
-  // optional is empty. Kept only to validate the useMixing/PPL-presence invariant in the constructor (for
-  // API/behavioral compatibility with other functors); the mixing math itself no longer looks anything up here:
-  // epsilon and sigma are read directly from the interacting particles/SoA columns and mixed inline.
+  // Optional reference to the ParticlePropertiesLibrary used when useMixing == true (by loadExtraSoAAttributes for
+  // per-site SoA columns and by AoSFunctor for pairwise mixing lookups); empty when useMixing == false.
   std::optional<std::reference_wrapper<ParticlePropertiesLibrary<double, size_t>>> _PPLibrary;
 
   // accumulators for the globals (potential energy and virial).

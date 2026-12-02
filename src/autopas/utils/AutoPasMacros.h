@@ -14,7 +14,7 @@
  * Hints/forces the compiler to inline performance-critical functions in optimized builds.
  */
 #ifndef AUTOPAS_ALWAYS_INLINE
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && !defined(_DEBUG)
 #define AUTOPAS_ALWAYS_INLINE __forceinline
 #elif defined(__OPTIMIZE__)
 #if defined(__has_attribute)
