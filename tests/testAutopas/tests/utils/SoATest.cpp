@@ -561,7 +561,7 @@ TEST_F(SoATest, SoATestUnallocatedExtraColumnAccessThrows) {
 }
 
 /**
- * Tests std::span, size, pointer, alignment, and const accessors on sparsely allocated extra columns.
+ * Tests std::span, alignment, and const/non-const begin() accessors on sparsely allocated extra columns.
  */
 TEST_F(SoATest, SoATestExtraColumnAccessors) {
   using autopas::ParticleBaseFP64;
@@ -572,28 +572,20 @@ TEST_F(SoATest, SoATestExtraColumnAccessors) {
   SoAType soa;
   EXPECT_EQ(soa.numExtraColumns(), 0);
   EXPECT_TRUE(soa.extraColumn(0).empty());
-  EXPECT_EQ(soa.extraColumnSize(0), 0);
-  EXPECT_EQ(soa.extraColumnBegin(0), nullptr);
 
   // Allocating Extra1 leaves extra column 0 empty while growing numExtraColumns() to 2.
   soa.resizeArraysForAttributes<Extra1>(3);
   EXPECT_EQ(soa.numExtraColumns(), 2);
 
   EXPECT_TRUE(soa.extraColumn(0).empty());
-  EXPECT_EQ(soa.extraColumnSize(0), 0);
-  EXPECT_EQ(soa.extraColumnBegin(0), nullptr);
+  EXPECT_EQ(soa.extraColumn(1).size(), 3);
+  ASSERT_NE(soa.begin<Extra1>(), nullptr);
+  EXPECT_EQ(reinterpret_cast<uintptr_t>(soa.begin<Extra1>()) % autopas::DEFAULT_CACHE_LINE_SIZE, 0);
 
-  EXPECT_EQ(soa.extraColumnSize(1), 3);
-  ASSERT_NE(soa.extraColumnBegin(1), nullptr);
-  EXPECT_EQ(reinterpret_cast<uintptr_t>(soa.extraColumnBegin(1)) % autopas::DEFAULT_CACHE_LINE_SIZE, 0);
-
-  // Out-of-bounds extra-column index must safely return empty / 0 / nullptr.
+  // Out-of-bounds extra-column index must safely return an empty span.
   EXPECT_TRUE(soa.extraColumn(2).empty());
-  EXPECT_EQ(soa.extraColumnSize(2), 0);
-  EXPECT_EQ(soa.extraColumnBegin(2), nullptr);
-  EXPECT_EQ(std::as_const(soa).extraColumnBegin(2), nullptr);
 
-  double *mutCol = soa.extraColumnBegin(1);
+  double *mutCol = soa.begin<Extra1>();
   mutCol[0] = 10.5;
   mutCol[1] = 20.5;
   mutCol[2] = 30.5;
@@ -603,16 +595,14 @@ TEST_F(SoATest, SoATestExtraColumnAccessors) {
   EXPECT_DOUBLE_EQ(constSpan[0], 10.5);
   EXPECT_DOUBLE_EQ(constSpan[1], 20.5);
   EXPECT_DOUBLE_EQ(constSpan[2], 30.5);
-  EXPECT_EQ(std::as_const(soa).extraColumnBegin(1), constSpan.data());
   EXPECT_EQ(std::as_const(soa).begin<Extra1>(), constSpan.data());
 
   auto view = soa.constructView();
   EXPECT_EQ(view.numExtraColumns(), 2);
   EXPECT_TRUE(view.extraColumn(0).empty());
-  EXPECT_EQ(view.extraColumnBegin(0), nullptr);
 
-  // Non-const extraColumnBegin on a view must mutate the underlying SoA storage.
-  view.extraColumnBegin(1)[1] = 25.5;
+  // Non-const begin() on a view must mutate the underlying SoA storage.
+  view.begin<Extra1>()[1] = 25.5;
   const auto viewSpan = std::as_const(view).extraColumn(1);
   ASSERT_EQ(viewSpan.size(), 3);
   EXPECT_DOUBLE_EQ(viewSpan[1], 25.5);
@@ -633,31 +623,25 @@ TEST_F(SoATest, SoATestViewExtraColumnSlicing) {
   const autopas::SoAView<ParticleBaseFP64::SoAArraysType> defaultView;
   EXPECT_EQ(defaultView.numExtraColumns(), 0);
   EXPECT_TRUE(defaultView.extraColumn(0).empty());
-  EXPECT_EQ(defaultView.extraColumnSize(0), 0);
-  EXPECT_EQ(defaultView.extraColumnBegin(0), nullptr);
 
   SoAType src;
   src.resizeArraysForAttributes<ParticleBaseFP64::AttributeNames::posX, Extra1>(4);
-  src.resizeSingleAttribute<Extra2>(2);
   for (size_t i = 0; i < 4; ++i) {
     src.write<ParticleBaseFP64::AttributeNames::posX>(i, static_cast<double>(i + 1));
     src.write<Extra1>(i, static_cast<double>((i + 1) * 10));
   }
-  src.write<Extra2>(0, 100.0);
-  src.write<Extra2>(1, 200.0);
+  src.push<Extra2>(100.0);
+  src.push<Extra2>(200.0);
 
   // Subslice [1, 3) has non-zero startIndex and overlaps partial column Extra2 (length 2).
   auto view = src.constructView(1, 3);
   EXPECT_EQ(view.size(), 2);
   EXPECT_TRUE(view.extraColumn(0).empty());
-  EXPECT_EQ(view.extraColumnSize(0), 0);
-  EXPECT_EQ(view.extraColumnBegin(0), nullptr);
 
   const auto col1Span = view.extraColumn(1);
   ASSERT_EQ(col1Span.size(), 2);
   EXPECT_DOUBLE_EQ(col1Span[0], 20.0);
   EXPECT_DOUBLE_EQ(col1Span[1], 30.0);
-  EXPECT_EQ(view.extraColumnSize(1), 2);
   EXPECT_DOUBLE_EQ(std::as_const(view).begin<Extra1>()[0], 20.0);
   EXPECT_DOUBLE_EQ(std::as_const(view).begin<Extra1>()[1], 30.0);
 
@@ -666,20 +650,18 @@ TEST_F(SoATest, SoATestViewExtraColumnSlicing) {
   EXPECT_DOUBLE_EQ(col2Span[0], 200.0);
   EXPECT_EQ(view.size<Extra2>(), 1);
 
-  // Slice starting past Extra2's allocated size must expose an empty span and nullptr begin.
+  // Slice starting past Extra2's allocated size must expose an empty span.
   auto tailView = src.constructView(2, 4);
   EXPECT_EQ(tailView.size<Extra2>(), 0);
   EXPECT_TRUE(tailView.extraColumn(2).empty());
-  EXPECT_EQ(tailView.extraColumnBegin(2), nullptr);
   ASSERT_EQ(tailView.extraColumn(1).size(), 2);
   EXPECT_DOUBLE_EQ(tailView.extraColumn(1)[0], 30.0);
   EXPECT_DOUBLE_EQ(tailView.extraColumn(1)[1], 40.0);
 
-  // Zero-length slice at non-zero index must yield empty extra-column spans and nullptr begin.
+  // Zero-length slice at non-zero index must yield empty extra-column spans.
   auto emptySlice = src.constructView(2, 2);
   EXPECT_EQ(emptySlice.size(), 0);
   EXPECT_TRUE(emptySlice.extraColumn(1).empty());
-  EXPECT_EQ(emptySlice.extraColumnBegin(1), nullptr);
 
   SoAType dst;
   dst.resizeArraysForAttributes<ParticleBaseFP64::AttributeNames::posX, Extra1>(1);
@@ -699,11 +681,11 @@ TEST_F(SoATest, SoATestViewExtraColumnSlicing) {
   EXPECT_DOUBLE_EQ(dst.read<ParticleBaseFP64::AttributeNames::posX>(1), 2.0);
   EXPECT_DOUBLE_EQ(dst.read<ParticleBaseFP64::AttributeNames::posX>(2), 3.0);
   EXPECT_TRUE(dst.extraColumn(0).empty());
-  ASSERT_EQ(dst.extraColumnSize(1), 3);
+  ASSERT_EQ(dst.extraColumn(1).size(), 3);
   EXPECT_DOUBLE_EQ(dst.read<Extra1>(0), 5.0);
   EXPECT_DOUBLE_EQ(dst.read<Extra1>(1), 20.0);
   EXPECT_DOUBLE_EQ(dst.read<Extra1>(2), 30.0);
-  ASSERT_EQ(dst.extraColumnSize(2), 2);
+  ASSERT_EQ(dst.extraColumn(2).size(), 2);
   EXPECT_DOUBLE_EQ(dst.read<Extra2>(0), 0.0);
   EXPECT_DOUBLE_EQ(dst.read<Extra2>(1), 200.0);
 }
@@ -766,11 +748,18 @@ TEST_F(SoATest, SoATestTemplatedAppendExtraColumns) {
   dstFromView.append<ParticleBaseFP64::AttributeNames::posX, Extra1>(src.constructView(1, 1));
   EXPECT_EQ(dstFromView.size(), 3);
   EXPECT_EQ(dstFromView.size<Extra1>(), 3);
+
+  // Empty attribute pack append<> updates size without appending any columns.
+  SoAType dstEmptyPack;
+  dstEmptyPack.append<>(src);
+  EXPECT_EQ(dstEmptyPack.size(), 3);
+  EXPECT_EQ(dstEmptyPack.size<ParticleBaseFP64::AttributeNames::posX>(), 0);
+  EXPECT_EQ(dstEmptyPack.numExtraColumns(), 0);
 }
 
 /**
- * Tests push, resizeSingleAttribute, resizeArrays, writeMultiple/readMultiple, clear, and empty-pack resize on extra
- * columns.
+ * Tests push, resizeArraysForAttributes, resizeArrays, writeMultiple/readMultiple, clear, and empty-pack resize on
+ * extra columns.
  */
 TEST_F(SoATest, SoATestExtraColumnLifecycle) {
   using autopas::ParticleBaseFP64;
@@ -788,7 +777,7 @@ TEST_F(SoATest, SoATestExtraColumnLifecycle) {
   EXPECT_EQ(soa.size<Extra1>(), 1);
   EXPECT_DOUBLE_EQ(soa.read<Extra1>(0), 12.5);
 
-  soa.resizeSingleAttribute<Extra2>(2);
+  soa.resizeArraysForAttributes<Extra2>(2);
   EXPECT_EQ(soa.size(), 2);
   EXPECT_EQ(soa.numExtraColumns(), 3);
   EXPECT_EQ(soa.size<Extra2>(), 2);
@@ -882,22 +871,13 @@ TEST_F(SoATest, SoATestStaleColumnTailClamping) {
 }
 
 /**
- * Tests swap(), pop_back(), and resizeSingleAttribute() on partially sized SoAs without out-of-bounds access or
- * popping unintended elements.
+ * Tests swap() and pop_back() on partially sized SoAs without out-of-bounds access or popping unintended elements.
  */
-TEST_F(SoATest, SoATestPartialColumnSwapPopBackAndResizeSingle) {
+TEST_F(SoATest, SoATestPartialColumnSwapAndPopBack) {
   using autopas::ParticleBaseFP64;
   using SoAType = autopas::SoA<ParticleBaseFP64::SoAArraysType>;
   constexpr size_t NumBase = SoAType::NumBaseAttrs;
   constexpr size_t Extra0 = NumBase + 0;
-
-  // resizeSingleAttribute on an empty SoA must update logical size().
-  SoAType singleAttrSoa;
-  singleAttrSoa.resizeSingleAttribute<Extra0>(3);
-  EXPECT_EQ(singleAttrSoa.size(), 3);
-  EXPECT_EQ(singleAttrSoa.size<Extra0>(), 3);
-  singleAttrSoa.write<Extra0>(2, 42.0);
-  EXPECT_DOUBLE_EQ(singleAttrSoa.read<Extra0>(2), 42.0);
 
   // Partial column (length 2) inside a size-4 SoA: swap(0, 3) must not access Extra0 out of bounds,
   // and pop_back() must not pop element 1 from Extra0.
@@ -906,9 +886,8 @@ TEST_F(SoATest, SoATestPartialColumnSwapPopBackAndResizeSingle) {
   for (size_t i = 0; i < 4; ++i) {
     soa.write<ParticleBaseFP64::AttributeNames::posX>(i, static_cast<double>(i + 1));
   }
-  soa.resizeSingleAttribute<Extra0>(2);
-  soa.write<Extra0>(0, 10.0);
-  soa.write<Extra0>(1, 20.0);
+  soa.push<Extra0>(10.0);
+  soa.push<Extra0>(20.0);
 
   soa.swap(0, 3);
   EXPECT_DOUBLE_EQ(soa.read<ParticleBaseFP64::AttributeNames::posX>(0), 4.0);

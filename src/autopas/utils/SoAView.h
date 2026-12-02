@@ -136,32 +136,6 @@ class SoAView {
     return colSpan.subspan(_startIndex, std::min(colSpan.size() - _startIndex, size()));
   }
 
-  /**
-   * Returns the available size of the given extra column in this view.
-   * @param col Index of the extra column (0-based).
-   * @return Number of available elements for this extra column in the view.
-   */
-  [[nodiscard]] size_t extraColumnSize(size_t col) const { return extraColumn(col).size(); }
-
-  /**
-   * Returns a const pointer to the beginning of the given extra column in this view.
-   * @param col Index of the extra column (0-based).
-   * @return Pointer to data within the view, or nullptr if unavailable.
-   */
-  [[nodiscard]] const double *extraColumnBegin(size_t col) const {
-    const auto colSpan = extraColumn(col);
-    return colSpan.empty() ? nullptr : colSpan.data();
-  }
-
-  /**
-   * Returns a pointer to the beginning of the given extra column in this view.
-   * @param col Index of the extra column (0-based).
-   * @return Pointer to data within the view, or nullptr if unavailable.
-   */
-  [[nodiscard]] double *extraColumnBegin(size_t col) {
-    return const_cast<double *>(std::as_const(*this).extraColumnBegin(col));
-  }
-
  private:
   friend class SoA<SoAArraysType>;
 

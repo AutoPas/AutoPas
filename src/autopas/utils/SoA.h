@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <concepts>
 #include <span>
 #include <stdexcept>
 #include <tuple>
@@ -95,17 +96,6 @@ class SoA {
   }
 
   /**
-   * Resizes a single attribute array to the given length.
-   * @tparam attribute Attribute to resize.
-   * @param length new length.
-   */
-  template <size_t attribute>
-  void resizeSingleAttribute(size_t length) {
-    getOrCreateColumnVector<attribute>().resize(length);
-    _size = std::max(_size, length);
-  }
-
-  /**
    * Pushes a given value to the desired attribute array.
    * @tparam attribute Index of array to push to.
    * @param value Value to push.
@@ -141,71 +131,25 @@ class SoA {
    * Clamps each column to other.size() and aligns destination columns to this->size() before inserting.
    * @param other Other buffer.
    */
-  void append(const SoA<SoAArraysType> &other) {
-    const size_t otherSize = other.size();
-    if (otherSize > 0) {
-      const size_t oldSize = _size;
-      append_impl(other, oldSize, otherSize, std::make_index_sequence<NumBaseAttrs>{});
-      const size_t numExtra = other._extraColumns.size();
-      ensureExtraColumnCount(numExtra);
-      const bool selfAlias = &other == this;
-      for (size_t col = 0; col < numExtra; ++col) {
-        const size_t count = std::min(other._extraColumns[col].size(), otherSize);
-        if (count == 0) {
-          continue;
-        }
-        appendVectorRange(_extraColumns[col], other._extraColumns[col].data(), 0, count, oldSize, selfAlias);
-      }
-      _size = oldSize + otherSize;
-    }
-  }
+  void append(const SoA<SoAArraysType> &other) { appendImpl(other); }
 
   /**
-   * Appends the other SoA buffer to this.
+   * Appends the other SoAView buffer to this.
    * Handles partially sized columns safely by only appending columns that contain data in the view, aligning
    * destination columns to this->size() before inserting.
    * @param other Other buffer.
    */
-  void append(const SoAView<SoAArraysType> &other) {
-    const size_t otherSize = other.size();
-    if (otherSize > 0) {
-      const size_t oldSize = _size;
-      append_impl(other, oldSize, otherSize, std::make_index_sequence<NumBaseAttrs>{});
-      const size_t numExtra = other.numExtraColumns();
-      ensureExtraColumnCount(numExtra);
-      const bool selfAlias = other._soa == this;
-      for (size_t col = 0; col < numExtra; ++col) {
-        if (const auto otherCol = other.extraColumn(col); not otherCol.empty()) {
-          appendVectorRange(_extraColumns[col], otherCol.data(), other._startIndex, otherCol.size(), oldSize,
-                            selfAlias);
-        }
-      }
-      _size = oldSize + otherSize;
-    }
-  }
+  void append(const SoAView<SoAArraysType> &other) { appendImpl(other); }
 
   /**
-   * Appends the specified attributes from the other SoA buffer to this.
+   * Appends the specified attributes from the other SoA or SoAView buffer to this.
    * @tparam attributes Attributes to append.
+   * @tparam SoASource_T SoA or SoAView type.
    * @param other Other buffer.
    */
-  template <size_t... attributes>
-  void append(const SoA<SoAArraysType> &other) {
-    const size_t otherSize = other.size();
-    if (otherSize > 0) {
-      const size_t oldSize = _size;
-      (appendSingleArray<attributes>(other, oldSize, otherSize), ...);
-      _size = oldSize + otherSize;
-    }
-  }
-
-  /**
-   * Appends the specified attributes from the other SoAView to this.
-   * @tparam attributes Attributes to append.
-   * @param other Other buffer.
-   */
-  template <size_t... attributes>
-  void append(const SoAView<SoAArraysType> &other) {
+  template <size_t... attributes, class SoASource_T>
+    requires(std::same_as<SoASource_T, SoA<SoAArraysType>> or std::same_as<SoASource_T, SoAView<SoAArraysType>>)
+  void append(const SoASource_T &other) {
     const size_t otherSize = other.size();
     if (otherSize > 0) {
       const size_t oldSize = _size;
@@ -352,32 +296,6 @@ class SoA {
       return {column.data(), std::min(column.size(), _size)};
     }
     return {};
-  }
-
-  /**
-   * Returns the allocated size of the given extra column.
-   * @param col Index of the extra column (0-based).
-   * @return Number of elements in the extra column, or 0 if col is out of range.
-   */
-  [[nodiscard]] size_t extraColumnSize(size_t col) const { return extraColumn(col).size(); }
-
-  /**
-   * Returns a const pointer to the beginning of the given extra column.
-   * @param col Index of the extra column (0-based).
-   * @return Pointer to data, or nullptr if empty or out of range.
-   */
-  [[nodiscard]] const double *extraColumnBegin(size_t col) const {
-    const auto colSpan = extraColumn(col);
-    return colSpan.empty() ? nullptr : colSpan.data();
-  }
-
-  /**
-   * Returns a pointer to the beginning of the given extra column.
-   * @param col Index of the extra column (0-based).
-   * @return Pointer to data, or nullptr if empty or out of range.
-   */
-  [[nodiscard]] double *extraColumnBegin(size_t col) {
-    return const_cast<double *>(std::as_const(*this).extraColumnBegin(col));
   }
 
   /**
@@ -549,6 +467,26 @@ class SoA {
     auto &currentVector = getOrCreateColumnVector<attribute>();
     appendVectorRange(currentVector, other.template rawBegin<attribute>(), sourceStartIndex(other), count, oldSize,
                       isAliasing(other));
+  }
+
+  // appends all base and extra columns from a SoA or SoAView
+  template <class SoASource_T>
+  void appendImpl(const SoASource_T &other) {
+    const size_t otherSize = other.size();
+    if (otherSize > 0) {
+      const size_t oldSize = _size;
+      append_impl(other, oldSize, otherSize, std::make_index_sequence<NumBaseAttrs>{});
+      const size_t numExtra = other.numExtraColumns();
+      ensureExtraColumnCount(numExtra);
+      const bool selfAlias = isAliasing(other);
+      const size_t selfStart = sourceStartIndex(other);
+      for (size_t col = 0; col < numExtra; ++col) {
+        if (const auto otherCol = other.extraColumn(col); not otherCol.empty()) {
+          appendVectorRange(_extraColumns[col], otherCol.data(), selfStart, otherCol.size(), oldSize, selfAlias);
+        }
+      }
+      _size = oldSize + otherSize;
+    }
   }
 
   // actual implementation of append for base attributes from a SoA or SoAView
