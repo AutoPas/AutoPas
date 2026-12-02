@@ -258,8 +258,8 @@ class LJFunctorSVE
     const double *__restrict sqrtEpsilonptr = nullptr;
     const double *__restrict halfSigmaptr = nullptr;
     if constexpr (useMixing) {
-      sqrtEpsilonptr = soa.template extraBegin<ExtraAttr::sqrt24Epsilon>();
-      halfSigmaptr = soa.template extraBegin<ExtraAttr::halfSigma>();
+      sqrtEpsilonptr = soa.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr = soa.template extraBegin<double, ExtraAttr::halfSigma>();
     }
 
     svfloat64_t virialSumX = svdup_f64(0.0);
@@ -361,10 +361,10 @@ class LJFunctorSVE
     const double *__restrict sqrtEpsilon2ptr = nullptr;
     const double *__restrict halfSigma2ptr = nullptr;
     if constexpr (useMixing) {
-      sqrtEpsilon1ptr = soa1.template extraBegin<ExtraAttr::sqrt24Epsilon>();
-      halfSigma1ptr = soa1.template extraBegin<ExtraAttr::halfSigma>();
-      sqrtEpsilon2ptr = soa2.template extraBegin<ExtraAttr::sqrt24Epsilon>();
-      halfSigma2ptr = soa2.template extraBegin<ExtraAttr::halfSigma>();
+      sqrtEpsilon1ptr = soa1.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigma1ptr = soa1.template extraBegin<double, ExtraAttr::halfSigma>();
+      sqrtEpsilon2ptr = soa2.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigma2ptr = soa2.template extraBegin<double, ExtraAttr::halfSigma>();
     }
 
     svfloat64_t virialSumX = svdup_f64(0.0);
@@ -714,8 +714,8 @@ class LJFunctorSVE
     const double *__restrict sqrtEpsilonptr = nullptr;
     const double *__restrict halfSigmaptr = nullptr;
     if constexpr (useMixing) {
-      sqrtEpsilonptr = soa.template extraBegin<ExtraAttr::sqrt24Epsilon>();
-      halfSigmaptr = soa.template extraBegin<ExtraAttr::halfSigma>();
+      sqrtEpsilonptr = soa.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr = soa.template extraBegin<double, ExtraAttr::halfSigma>();
     }
 
     // accumulators

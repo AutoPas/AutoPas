@@ -240,8 +240,8 @@ class LJFunctor
     const SoAFloatPrecision *__restrict sqrtEpsilonptr = nullptr;
     const SoAFloatPrecision *__restrict halfSigmaptr = nullptr;
     if constexpr (useMixing) {
-      sqrtEpsilonptr = soa.template extraBegin<ExtraAttr::sqrt24Epsilon>();
-      halfSigmaptr = soa.template extraBegin<ExtraAttr::halfSigma>();
+      sqrtEpsilonptr = soa.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr = soa.template extraBegin<double, ExtraAttr::halfSigma>();
     }
     // the local redeclaration of the following values helps the SoAFloatPrecision-generation of various compilers.
     const SoAFloatPrecision cutoffSquared = _cutoffSquared;
@@ -444,10 +444,10 @@ class LJFunctor
     const SoAFloatPrecision *__restrict sqrtEpsilonptr2 = nullptr;
     const SoAFloatPrecision *__restrict halfSigmaptr2 = nullptr;
     if constexpr (useMixing) {
-      sqrtEpsilonptr1 = soa1.template extraBegin<ExtraAttr::sqrt24Epsilon>();
-      halfSigmaptr1 = soa1.template extraBegin<ExtraAttr::halfSigma>();
-      sqrtEpsilonptr2 = soa2.template extraBegin<ExtraAttr::sqrt24Epsilon>();
-      halfSigmaptr2 = soa2.template extraBegin<ExtraAttr::halfSigma>();
+      sqrtEpsilonptr1 = soa1.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr1 = soa1.template extraBegin<double, ExtraAttr::halfSigma>();
+      sqrtEpsilonptr2 = soa2.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr2 = soa2.template extraBegin<double, ExtraAttr::halfSigma>();
     }
 
     // Checks whether the cells are halo cells.
@@ -858,8 +858,8 @@ class LJFunctor
     const SoAFloatPrecision *__restrict sqrtEpsilonptr = nullptr;
     const SoAFloatPrecision *__restrict halfSigmaptr = nullptr;
     if constexpr (useMixing) {
-      sqrtEpsilonptr = soa.template extraBegin<ExtraAttr::sqrt24Epsilon>();
-      halfSigmaptr = soa.template extraBegin<ExtraAttr::halfSigma>();
+      sqrtEpsilonptr = soa.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr = soa.template extraBegin<double, ExtraAttr::halfSigma>();
     }
 
     const auto *const __restrict ownedStatePtr = soa.template begin<Particle_T::AttributeNames::ownershipState>();
