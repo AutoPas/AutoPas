@@ -200,7 +200,12 @@ std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::si
   autoPas.setAllowedDataLayouts({config.dataLayout}, interactionType);
   autoPas.setAllowedNewton3Options({config.newton3}, interactionType);
   autoPas.setAllowedCellSizeFactors(autopas::NumberSetFinite<double>(std::set<double>{config.cellSizeFactor}));
-  autoPas.setAllowedVecPatterns({config.vecPattern}, interactionType);
+  if (config.vecPattern == autopas::options::VectorizationPatternOption::NA) {
+    // NotApplicable is handled implicitly so don't set anything.
+    autoPas.setAllowedVecPatterns({}, interactionType);
+  } else {
+    autoPas.setAllowedVecPatterns({config.vecPattern}, interactionType);
+  }
   const size_t sortingThreshold = useSorting ? 5 : std::numeric_limits<size_t>::max();
   autoPas.setAoSSortingThreshold(sortingThreshold);
   autoPas.setSoASortingThreshold(sortingThreshold);
@@ -332,35 +337,66 @@ std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::si
   return results;
 }
 
-const std::vector<AutoPasConfigEndToEndTest::StepResult> &AutoPasConfigEndToEndTest::generateReference(
-    const mykey_t &key) {
+std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::generateReference(const mykey_t &key) {
   const auto interactionType = std::get<autopas::InteractionTypeOption::Value>(key);
   // Calculate reference forces. For the reference forces we switch off sorting.
-  if (not _reference.contains(key)) {
-    const auto referenceConfig =
-        interactionType == autopas::InteractionTypeOption::pairwise
-            ? autopas::Configuration(autopas::ContainerOption::linkedCells, 1.0, autopas::TraversalOption::lc_c08,
-                                     autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos,
-                                     autopas::Newton3Option::enabled, autopas::InteractionTypeOption::pairwise,
-                                     autopas::VectorizationPatternOption::NA)
-            : autopas::Configuration(autopas::ContainerOption::linkedCells, 1.0, autopas::TraversalOption::lc_c01,
-                                     autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos,
-                                     autopas::Newton3Option::disabled, autopas::InteractionTypeOption::triwise,
-                                     autopas::VectorizationPatternOption::NA);
-    std::string rejectionMessage;
-    const auto reference = simulate(referenceConfig, key, false, rejectionMessage);
-    if (not reference) {
-      // An empty reference would let every comparison pass trivially.
-      ADD_FAILURE() << "The reference configuration was rejected: " << rejectionMessage;
-    }
-    _reference[key] = reference.value_or(std::vector<StepResult>{});
+  const auto referenceConfig =
+      interactionType == autopas::InteractionTypeOption::pairwise
+          ? autopas::Configuration(autopas::ContainerOption::linkedCells, 1.0, autopas::TraversalOption::lc_c08,
+                                   autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos,
+                                   autopas::Newton3Option::enabled, autopas::InteractionTypeOption::pairwise,
+                                   autopas::VectorizationPatternOption::NA)
+          : autopas::Configuration(autopas::ContainerOption::linkedCells, 1.0, autopas::TraversalOption::lc_c01,
+                                   autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos,
+                                   autopas::Newton3Option::disabled, autopas::InteractionTypeOption::triwise,
+                                   autopas::VectorizationPatternOption::NA);
+  std::string rejectionMessage;
+  const auto reference = simulate(referenceConfig, key, false, rejectionMessage);
+  if (not reference) {
+    // An empty reference would let every comparison pass trivially.
+    ADD_FAILURE() << "The reference configuration was rejected: " << rejectionMessage;
   }
-  return _reference[key];
+  return reference.value_or(std::vector<StepResult>{});
 }
 
 bool AutoPasConfigEndToEndTest::isExpectedSkip(const autopas::Configuration &config, const Scenario &scenario) {
-  const auto skippedConfigs = _expectedSkips.find(scenario);
-  return skippedConfigs != _expectedSkips.end() and skippedConfigs->second.contains(config);
+  // Configurations that are expected to be rejected by AutoPas as not applicable, per scenario.
+  // Every rejection that is not listed here is a test failure, as is a listed configuration that turns out to be
+  // applicable.
+  static const std::map<Scenario, std::set<autopas::Configuration>> expectedSkipsByScenario = [] {
+    const auto allContainers = autopas::ContainerOption::getAllOptions();
+    const auto allLoadEstimators = autopas::LoadEstimatorOption::getAllOptions();
+    const auto allDataLayouts = autopas::DataLayoutOption::getAllOptions();
+    const auto allNewton3Options = autopas::Newton3Option::getAllOptions();
+
+    // The c04 traversals are not applicable with cell size factor 0.5.
+    const std::set<autopas::TraversalOption> c04Traversals{autopas::TraversalOption::lc_c04,
+                                                           autopas::TraversalOption::lc_c04_HCP,
+                                                           autopas::TraversalOption::lc_c04_combined_SoA};
+    const auto c04SmallCells =
+        generateAllValidConfigurations(autopas::InteractionTypeOption::all, allContainers, c04Traversals,
+                                       allLoadEstimators, allDataLayouts, allNewton3Options, {0.5});
+
+    // lc_c04 is not applicable with any cell size factor if some dimension is shorter than two interaction lengths.
+    const auto c04ThinBoxes = generateAllValidConfigurations(autopas::InteractionTypeOption::all, allContainers,
+                                                             {autopas::TraversalOption::lc_c04}, allLoadEstimators,
+                                                             allDataLayouts, allNewton3Options, {1.0, 1.5});
+
+    std::map<Scenario, std::set<autopas::Configuration>> expectedSkips;
+    for (const auto &[interactionType, testParams] : params) {
+      for (const auto &scenario : testParams.scenarios) {
+        auto &skips = expectedSkips[scenario];
+        skips.insert(c04SmallCells.begin(), c04SmallCells.end());
+        if (std::ranges::any_of(scenario.boxMax, [](double boxLength) { return boxLength < 2 * (_cutoff + _skin); })) {
+          skips.insert(c04ThinBoxes.begin(), c04ThinBoxes.end());
+        }
+      }
+    }
+    return expectedSkips;
+  }();
+
+  const auto skippedConfigs = expectedSkipsByScenario.find(scenario);
+  return skippedConfigs != expectedSkipsByScenario.end() and skippedConfigs->second.contains(config);
 }
 
 /**
@@ -504,9 +540,9 @@ std::unordered_map<autopas::InteractionTypeOption::Value, AutoPasConfigEndToEndT
       auto pairwiseScenarios = uniformScenarios(smallBoxes, densities);
 
       // Add additionally a couple large box scenarios, but only for lower densities.
-      pairwiseScenarios.push_back({{50., 50., 50.}, 0.05, false, false});
-      pairwiseScenarios.push_back({{50., 50., 50.}, 0.3, false, false});
-      pairwiseScenarios.push_back({{50., 50., 50.}, 0.05, true /*denseSphere*/, false});
+      pairwiseScenarios.push_back({{50., 50., 50.}, 0.05, false, true});
+      pairwiseScenarios.push_back({{50., 50., 50.}, 0.3, false, true});
+      pairwiseScenarios.push_back({{50., 50., 50.}, 0.05, true /*denseSphere*/, true});
 
       // For triwise, start with the same small box scenarios
       auto triwiseScenarios = uniformScenarios(smallBoxes, densities);
@@ -519,40 +555,6 @@ std::unordered_map<autopas::InteractionTypeOption::Value, AutoPasConfigEndToEndT
           {autopas::InteractionTypeOption::triwise,
            {.deletionPercentage = 10., .additionPercentage = 10., .scenarios = triwiseScenarios}},
       };
-    }();
-
-std::map<AutoPasConfigEndToEndTest::Scenario, std::set<autopas::Configuration>>
-    AutoPasConfigEndToEndTest::_expectedSkips = [] {
-      const auto allContainers = autopas::ContainerOption::getAllOptions();
-      const auto allLoadEstimators = autopas::LoadEstimatorOption::getAllOptions();
-      const auto allDataLayouts = autopas::DataLayoutOption::getAllOptions();
-      const auto allNewton3Options = autopas::Newton3Option::getAllOptions();
-
-      // The c04 traversals are not applicable with cell size factor 0.5.
-      const std::set<autopas::TraversalOption> c04Traversals{autopas::TraversalOption::lc_c04,
-                                                             autopas::TraversalOption::lc_c04_HCP,
-                                                             autopas::TraversalOption::lc_c04_combined_SoA};
-      const auto c04SmallCells =
-          generateAllValidConfigurations(autopas::InteractionTypeOption::all, allContainers, c04Traversals,
-                                         allLoadEstimators, allDataLayouts, allNewton3Options, {0.5});
-
-      // lc_c04 is not applicable with any cell size factor if some dimension is shorter than two interaction lengths.
-      const auto c04ThinBoxes = generateAllValidConfigurations(autopas::InteractionTypeOption::all, allContainers,
-                                                               {autopas::TraversalOption::lc_c04}, allLoadEstimators,
-                                                               allDataLayouts, allNewton3Options, {1.0, 1.5});
-
-      std::map<Scenario, std::set<autopas::Configuration>> expectedSkips;
-      for (const auto &[interactionType, testParams] : params) {
-        for (const auto &scenario : testParams.scenarios) {
-          auto &skips = expectedSkips[scenario];
-          skips.insert(c04SmallCells.begin(), c04SmallCells.end());
-          if (std::ranges::any_of(scenario.boxMax,
-                                  [](double boxLength) { return boxLength < 2 * (_cutoff + _skin); })) {
-            skips.insert(c04ThinBoxes.begin(), c04ThinBoxes.end());
-          }
-        }
-      }
-      return expectedSkips;
     }();
 
 INSTANTIATE_TEST_SUITE_P(Generated, AutoPasConfigEndToEndTest,
