@@ -90,6 +90,28 @@ class SoAView {
   }
 
   /**
+   * Returns a pointer to the given extra column vector within this view.
+   * Caller must ensure the view is backed by a valid SoA and the extra column covers the full view range.
+   * @tparam extraIndex 0-based index of the extra column.
+   * @return Pointer to the beginning of the extra column vector within this view.
+   */
+  template <size_t extraIndex>
+  [[nodiscard]] AUTOPAS_ALWAYS_INLINE double *extraBegin() {
+    return begin<SoA<SoAArraysType>::NumBaseAttrs + extraIndex>();
+  }
+
+  /**
+   * Returns a const pointer to the given extra column vector within this view.
+   * Caller must ensure the view is backed by a valid SoA and the extra column covers the full view range.
+   * @tparam extraIndex 0-based index of the extra column.
+   * @return Const pointer to the beginning of the extra column vector within this view.
+   */
+  template <size_t extraIndex>
+  [[nodiscard]] AUTOPAS_ALWAYS_INLINE const double *extraBegin() const {
+    return begin<SoA<SoAArraysType>::NumBaseAttrs + extraIndex>();
+  }
+
+  /**
    * Returns the number of valid elements for the given attribute in this view.
    * If the underlying SoA column has fewer elements than the view range (e.g. because
    * it was not loaded/resized for this functor), this returns the actual available count.

@@ -305,24 +305,32 @@ class CustomParticle16Attrs : public autopas::ParticleBaseFP64 {
 };
 }  // namespace
 
+/**
+ * Verifies that functors using extra SoA attributes work with particles whose unscoped AttributeNames enum has no
+ * fixed underlying type, keeping getNeededAttr() purely in AttributeNames and appending extra indices in
+ * getAllNeededAttr().
+ */
 TEST(LJFunctorTest, testCustomParticleEnumWithoutFixedUnderlyingType) {
-  using FuncType = mdLib::LJFunctor<CustomParticle16Attrs, /*applyShift=*/false, /*useMixing=*/true>;
-  constexpr auto needed = FuncType::getNeededAttr();
-  EXPECT_EQ(needed.size(), 10);
-  EXPECT_EQ(needed[7], 16);
-  EXPECT_EQ(needed[8], 17);
+  auto checkFunctor = []<class FuncType>() {
+    constexpr auto baseNeeded = FuncType::getNeededAttr();
+    EXPECT_EQ(baseNeeded.size(), 8);
 
+    constexpr auto allNeeded = FuncType::getAllNeededAttr();
+    EXPECT_EQ(allNeeded.size(), 10);
+    EXPECT_EQ(allNeeded[8], 16);
+    EXPECT_EQ(allNeeded[9], 17);
+
+    constexpr auto allNeededNoN3 = FuncType::getAllNeededAttr(std::false_type{});
+    EXPECT_EQ(allNeededNoN3.size(), 7);
+    EXPECT_EQ(allNeededNoN3[5], 16);
+    EXPECT_EQ(allNeededNoN3[6], 17);
+  };
+
+  checkFunctor.template operator()<mdLib::LJFunctor<CustomParticle16Attrs, /*applyShift=*/false, /*useMixing=*/true>>();
 #ifdef __AVX__
-  using FuncAVX = mdLib::LJFunctorAVX<CustomParticle16Attrs, /*applyShift=*/false, /*useMixing=*/true>;
-  constexpr auto neededAVX = FuncAVX::getNeededAttr();
-  EXPECT_EQ(neededAVX.size(), 10);
-  EXPECT_EQ(neededAVX[7], 16);
-  EXPECT_EQ(neededAVX[8], 17);
+  checkFunctor
+      .template operator()<mdLib::LJFunctorAVX<CustomParticle16Attrs, /*applyShift=*/false, /*useMixing=*/true>>();
 #endif
-
-  using FuncHWY = mdLib::LJFunctorHWY<CustomParticle16Attrs, /*applyShift=*/false, /*useMixing=*/true>;
-  constexpr auto neededHWY = FuncHWY::getNeededAttr();
-  EXPECT_EQ(neededHWY.size(), 10);
-  EXPECT_EQ(neededHWY[7], 16);
-  EXPECT_EQ(neededHWY[8], 17);
+  checkFunctor
+      .template operator()<mdLib::LJFunctorHWY<CustomParticle16Attrs, /*applyShift=*/false, /*useMixing=*/true>>();
 }

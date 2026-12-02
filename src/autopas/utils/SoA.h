@@ -257,6 +257,28 @@ class SoA {
   }
 
   /**
+   * Returns a pointer to the given extra column vector.
+   * Caller must ensure the extra column has been allocated.
+   * @tparam extraIndex 0-based index of the extra column.
+   * @return Pointer to the beginning of the extra column vector.
+   */
+  template <size_t extraIndex>
+  [[nodiscard]] AUTOPAS_ALWAYS_INLINE double *extraBegin() {
+    return begin<NumBaseAttrs + extraIndex>();
+  }
+
+  /**
+   * Returns a const pointer to the given extra column vector.
+   * Caller must ensure the extra column has been allocated.
+   * @tparam extraIndex 0-based index of the extra column.
+   * @return Const pointer to the beginning of the extra column vector.
+   */
+  template <size_t extraIndex>
+  [[nodiscard]] AUTOPAS_ALWAYS_INLINE const double *extraBegin() const {
+    return begin<NumBaseAttrs + extraIndex>();
+  }
+
+  /**
    * Returns the number of valid elements for the given attribute (clamped to size()).
    * @tparam attribute ID of the desired attribute.
    * @return Number of valid elements in the attribute's array.

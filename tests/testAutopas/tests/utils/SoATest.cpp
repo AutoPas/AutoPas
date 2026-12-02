@@ -596,17 +596,20 @@ TEST_F(SoATest, SoATestExtraColumnAccessors) {
   EXPECT_DOUBLE_EQ(constSpan[1], 20.5);
   EXPECT_DOUBLE_EQ(constSpan[2], 30.5);
   EXPECT_EQ(std::as_const(soa).begin<Extra1>(), constSpan.data());
+  EXPECT_EQ(soa.extraBegin<1>(), mutCol);
+  EXPECT_EQ(std::as_const(soa).extraBegin<1>(), constSpan.data());
 
   auto view = soa.constructView();
   EXPECT_EQ(view.numExtraColumns(), 2);
   EXPECT_TRUE(view.extraColumn(0).empty());
 
-  // Non-const begin() on a view must mutate the underlying SoA storage.
-  view.begin<Extra1>()[1] = 25.5;
+  // Non-const extraBegin() on a view must mutate the underlying SoA storage.
+  view.extraBegin<1>()[1] = 25.5;
   const auto viewSpan = std::as_const(view).extraColumn(1);
   ASSERT_EQ(viewSpan.size(), 3);
   EXPECT_DOUBLE_EQ(viewSpan[1], 25.5);
   EXPECT_DOUBLE_EQ(std::as_const(view).begin<Extra1>()[1], 25.5);
+  EXPECT_EQ(std::as_const(view).extraBegin<1>(), viewSpan.data());
   EXPECT_DOUBLE_EQ(soa.read<Extra1>(1), 25.5);
 }
 
@@ -644,6 +647,8 @@ TEST_F(SoATest, SoATestViewExtraColumnSlicing) {
   EXPECT_DOUBLE_EQ(col1Span[1], 30.0);
   EXPECT_DOUBLE_EQ(std::as_const(view).begin<Extra1>()[0], 20.0);
   EXPECT_DOUBLE_EQ(std::as_const(view).begin<Extra1>()[1], 30.0);
+  EXPECT_EQ(view.extraBegin<1>(), col1Span.data());
+  EXPECT_EQ(std::as_const(view).extraBegin<1>(), col1Span.data());
 
   const auto col2Span = view.extraColumn(2);
   ASSERT_EQ(col2Span.size(), 1);

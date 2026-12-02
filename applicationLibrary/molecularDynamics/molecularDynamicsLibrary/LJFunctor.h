@@ -52,8 +52,10 @@ class LJFunctor
    */
   using SoAFloatPrecision = typename Particle_T::ParticleSoAFloatPrecision;
 
-  static constexpr size_t AttrSqrt24Epsilon = std::tuple_size_v<SoAArraysType> + 0;
-  static constexpr size_t AttrHalfSigma = std::tuple_size_v<SoAArraysType> + 1;
+  enum ExtraAttr : size_t {
+    sqrt24Epsilon = 0,
+    halfSigma = 1,
+  };
 
  public:
   /**
@@ -62,49 +64,18 @@ class LJFunctor
   LJFunctor() = delete;
 
   /**
-   * Hook for SoALoader to load particle attributes or functor-computed mixing data.
-   * @copydoc autopas::Functor::loadSoAAttribute(const Particle_T&) const
+   * Number of functor-specific extra SoA columns (sqrt(24 * epsilon) and 0.5 * sigma when mixing is enabled).
    */
-  template <auto attribute>
-  inline auto loadSoAAttribute(const Particle_T &particle) const {
-    if constexpr (attribute == AttrSqrt24Epsilon) {
-      if constexpr (useMixing) {
-        return _PPLibrary->getSqrt24Epsilon(particle.getTypeId());
-      } else {
-        return 0.0;
-      }
-    } else if constexpr (attribute == AttrHalfSigma) {
-      if constexpr (useMixing) {
-        return _PPLibrary->getHalfSigma(particle.getTypeId());
-      } else {
-        return 0.0;
-      }
-    } else {
-      return particle.template get<static_cast<typename Particle_T::AttributeNames>(attribute)>();
-    }
-  }
+  static constexpr size_t numExtraSoAAttrs = useMixing ? 2 : 0;
 
   /**
-   * Hook for SoALoader (non-const particle overload for ptr).
-   * @copydoc autopas::Functor::loadSoAAttribute(Particle_T&) const
+   * Loads pre-transformed per-site Lennard-Jones mixing parameters into the extra SoA columns.
+   * @param particle Particle from where derived mixing data is loaded.
+   * @return {sqrt(24 * epsilon), 0.5 * sigma} for the particle's site type.
    */
-  template <auto attribute>
-  inline auto loadSoAAttribute(Particle_T &particle) const {
-    if constexpr (attribute == AttrSqrt24Epsilon) {
-      if constexpr (useMixing) {
-        return _PPLibrary->getSqrt24Epsilon(particle.getTypeId());
-      } else {
-        return 0.0;
-      }
-    } else if constexpr (attribute == AttrHalfSigma) {
-      if constexpr (useMixing) {
-        return _PPLibrary->getHalfSigma(particle.getTypeId());
-      } else {
-        return 0.0;
-      }
-    } else {
-      return particle.template get<static_cast<typename Particle_T::AttributeNames>(attribute)>();
-    }
+  AUTOPAS_ALWAYS_INLINE std::array<double, 2> loadExtraSoAAttributes(const Particle_T &particle) const {
+    const auto &siteData = _PPLibrary->getSiteLJData(particle.getTypeId());
+    return {siteData.sqrt24Epsilon, siteData.halfSigma};
   }
 
  private:
@@ -269,8 +240,8 @@ class LJFunctor
     const SoAFloatPrecision *__restrict sqrtEpsilonptr = nullptr;
     const SoAFloatPrecision *__restrict halfSigmaptr = nullptr;
     if constexpr (useMixing) {
-      sqrtEpsilonptr = soa.template begin<AttrSqrt24Epsilon>();
-      halfSigmaptr = soa.template begin<AttrHalfSigma>();
+      sqrtEpsilonptr = soa.template extraBegin<ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr = soa.template extraBegin<ExtraAttr::halfSigma>();
     }
     // the local redeclaration of the following values helps the SoAFloatPrecision-generation of various compilers.
     const SoAFloatPrecision cutoffSquared = _cutoffSquared;
@@ -473,10 +444,10 @@ class LJFunctor
     const SoAFloatPrecision *__restrict sqrtEpsilonptr2 = nullptr;
     const SoAFloatPrecision *__restrict halfSigmaptr2 = nullptr;
     if constexpr (useMixing) {
-      sqrtEpsilonptr1 = soa1.template begin<AttrSqrt24Epsilon>();
-      halfSigmaptr1 = soa1.template begin<AttrHalfSigma>();
-      sqrtEpsilonptr2 = soa2.template begin<AttrSqrt24Epsilon>();
-      halfSigmaptr2 = soa2.template begin<AttrHalfSigma>();
+      sqrtEpsilonptr1 = soa1.template extraBegin<ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr1 = soa1.template extraBegin<ExtraAttr::halfSigma>();
+      sqrtEpsilonptr2 = soa2.template extraBegin<ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr2 = soa2.template extraBegin<ExtraAttr::halfSigma>();
     }
 
     // Checks whether the cells are halo cells.
@@ -669,47 +640,20 @@ class LJFunctor
    * @copydoc autopas::Functor::getNeededAttr()
    */
   constexpr static auto getNeededAttr() {
-    if constexpr (useMixing) {
-      return std::array<size_t, 10>{static_cast<size_t>(Particle_T::AttributeNames::id),
-                                    static_cast<size_t>(Particle_T::AttributeNames::posX),
-                                    static_cast<size_t>(Particle_T::AttributeNames::posY),
-                                    static_cast<size_t>(Particle_T::AttributeNames::posZ),
-                                    static_cast<size_t>(Particle_T::AttributeNames::forceX),
-                                    static_cast<size_t>(Particle_T::AttributeNames::forceY),
-                                    static_cast<size_t>(Particle_T::AttributeNames::forceZ),
-                                    AttrSqrt24Epsilon,
-                                    AttrHalfSigma,
-                                    static_cast<size_t>(Particle_T::AttributeNames::ownershipState)};
-    } else {
-      return std::array<size_t, 8>{static_cast<size_t>(Particle_T::AttributeNames::id),
-                                   static_cast<size_t>(Particle_T::AttributeNames::posX),
-                                   static_cast<size_t>(Particle_T::AttributeNames::posY),
-                                   static_cast<size_t>(Particle_T::AttributeNames::posZ),
-                                   static_cast<size_t>(Particle_T::AttributeNames::forceX),
-                                   static_cast<size_t>(Particle_T::AttributeNames::forceY),
-                                   static_cast<size_t>(Particle_T::AttributeNames::forceZ),
-                                   static_cast<size_t>(Particle_T::AttributeNames::ownershipState)};
-    }
+    return std::array<typename Particle_T::AttributeNames, 8>{
+        Particle_T::AttributeNames::id,     Particle_T::AttributeNames::posX,
+        Particle_T::AttributeNames::posY,   Particle_T::AttributeNames::posZ,
+        Particle_T::AttributeNames::forceX, Particle_T::AttributeNames::forceY,
+        Particle_T::AttributeNames::forceZ, Particle_T::AttributeNames::ownershipState};
   }
 
   /**
    * @copydoc autopas::Functor::getNeededAttr(std::false_type)
    */
   constexpr static auto getNeededAttr(std::false_type) {
-    if constexpr (useMixing) {
-      return std::array<size_t, 7>{static_cast<size_t>(Particle_T::AttributeNames::id),
-                                   static_cast<size_t>(Particle_T::AttributeNames::posX),
-                                   static_cast<size_t>(Particle_T::AttributeNames::posY),
-                                   static_cast<size_t>(Particle_T::AttributeNames::posZ),
-                                   AttrSqrt24Epsilon,
-                                   AttrHalfSigma,
-                                   static_cast<size_t>(Particle_T::AttributeNames::ownershipState)};
-    } else {
-      return std::array<size_t, 5>{
-          static_cast<size_t>(Particle_T::AttributeNames::id), static_cast<size_t>(Particle_T::AttributeNames::posX),
-          static_cast<size_t>(Particle_T::AttributeNames::posY), static_cast<size_t>(Particle_T::AttributeNames::posZ),
-          static_cast<size_t>(Particle_T::AttributeNames::ownershipState)};
-    }
+    return std::array<typename Particle_T::AttributeNames, 5>{
+        Particle_T::AttributeNames::id, Particle_T::AttributeNames::posX, Particle_T::AttributeNames::posY,
+        Particle_T::AttributeNames::posZ, Particle_T::AttributeNames::ownershipState};
   }
 
   /**
@@ -914,8 +858,8 @@ class LJFunctor
     const SoAFloatPrecision *__restrict sqrtEpsilonptr = nullptr;
     const SoAFloatPrecision *__restrict halfSigmaptr = nullptr;
     if constexpr (useMixing) {
-      sqrtEpsilonptr = soa.template begin<AttrSqrt24Epsilon>();
-      halfSigmaptr = soa.template begin<AttrHalfSigma>();
+      sqrtEpsilonptr = soa.template extraBegin<ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr = soa.template extraBegin<ExtraAttr::halfSigma>();
     }
 
     const auto *const __restrict ownedStatePtr = soa.template begin<Particle_T::AttributeNames::ownershipState>();
