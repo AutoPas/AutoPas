@@ -150,6 +150,25 @@ Otherwise, specify the full path e.g. `/usr/bin/clang` or wherever your clang is
 
 Explicitly selecting the compiler is very often especially important when compiling on a cluster!
 
+### Target Architecture and Vectorization
+The CMake option `AUTOPAS_TARGET_ARCH` sets the `-march=<arch>` flag that AutoPas adds to the `autopas` target.
+The flag is `PUBLIC`, so it also applies to all code that links against AutoPas, because most kernels are header-only and the whole build must target one instruction set.
+
+* Default for standalone builds that are not cross-compiled: `native`, i.e. the CPU of the build machine.
+* Default when AutoPas is embedded in another project (`add_subdirectory` / `FetchContent`) or cross-compiled: empty.
+* Empty: AutoPas adds no `-march` flag. The architecture is decided by the toolchain file or `CMAKE_CXX_FLAGS`.
+* Any other value is passed on as is, e.g.:
+```bash
+cmake -DAUTOPAS_TARGET_ARCH=x86-64-v3 ..                    # portable binary for Haswell and newer
+CXXFLAGS="-mavx2 -mfma" cmake -DAUTOPAS_TARGET_ARCH= ..     # flags only from CXXFLAGS
+```
+
+Use an explicit value or the empty value when the build machine differs from the machine that runs the code, e.g. when compiling on a cluster login node.
+Applications that embed AutoPas and want the old behavior can set `-DAUTOPAS_TARGET_ARCH=native`.
+
+`AUTOPAS_TARGET_ARCH` only has an effect if `AUTOPAS_USE_AUTOVEC=ON` (default).
+`AUTOPAS_USE_AUTOVEC=OFF` disables auto-vectorization (`-fno-tree-vectorize` / `-fno-vectorize` / `-no-vec`) for AutoPas and all code that links against it.
+
 ## Profiling Compilation Time 
 
 AutoPas offers easy access to compiler-based compile-time profiling for GCC and Clang via the CMake option `AUTOPAS_COMPILE_TIME_PROFILING`.
