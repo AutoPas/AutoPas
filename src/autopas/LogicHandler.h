@@ -248,9 +248,9 @@ class LogicHandler {
       _stepsSinceLastListRebuild = 0;
       _isRebuildIteration = true;
     } else {
-      ++_stepsSinceLastListRebuild;
       _isRebuildIteration = false;
     }
+    ++_stepsSinceLastListRebuild;
 
     // The next call also adds particles to the container if doDataStructureUpdate is true.
     auto leavingBufferParticles = collectLeavingParticlesFromBuffer(doDataStructureUpdate);
