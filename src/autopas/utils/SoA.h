@@ -199,8 +199,8 @@ class SoA {
    * @param other Other buffer.
    */
   template <size_t... attributes, class SoASource_T>
-    requires(std::same_as<SoASource_T, SoA<SoAArraysType>> or std::same_as<SoASource_T, SoAView<SoAArraysType>>)
-  void append(const SoASource_T &other) {
+  requires(std::same_as<SoASource_T, SoA<SoAArraysType>> or
+           std::same_as<SoASource_T, SoAView<SoAArraysType>>) void append(const SoASource_T &other) {
     const size_t otherSize = other.size();
     if (otherSize > 0) {
       const size_t oldSize = _size;

@@ -173,9 +173,9 @@ class SortedSoAView {
   template <size_t... BaseNeededI, size_t... ExtraI, size_t... ComputedI>
   void resizeArraysImpl(std::index_sequence<BaseNeededI...>, std::index_sequence<ExtraI...>,
                         std::index_sequence<ComputedI...>, size_t n) {
-    _sortedSoa.template resizeArraysForAttributes<
-        static_cast<size_t>(Functor_T::getNeededAttr(std::false_type())[BaseNeededI])...,
-        static_cast<size_t>(Functor_T::getComputedAttr()[ComputedI])...>(n);
+    _sortedSoa.template resizeArraysForAttributes<static_cast<size_t>(
+                                                      Functor_T::getNeededAttr(std::false_type())[BaseNeededI])...,
+                                                  static_cast<size_t>(Functor_T::getComputedAttr()[ComputedI])...>(n);
     if constexpr (sizeof...(ExtraI) > 0) {
       _sortedSoa.template resizeExtraColumns<typename Functor_T::template ExtraSoAAttrType<ExtraI>...>(n);
     }

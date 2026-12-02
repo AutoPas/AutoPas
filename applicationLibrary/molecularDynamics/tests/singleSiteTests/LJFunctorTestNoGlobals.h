@@ -6,10 +6,10 @@
 
 #pragma once
 
+#include <gtest/gtest.h>
+
 #include <algorithm>
 #include <cmath>
-
-#include <gtest/gtest.h>
 
 #include "LJFunctorTest.h"
 #include "autopas/utils/generators/UniformGenerator.h"

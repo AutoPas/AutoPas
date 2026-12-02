@@ -86,7 +86,8 @@ void LJFunctorTestGlobals<FuncType>::testAoSGlobals(LJFunctorTestGlobals<FuncTyp
 
   const double expectedSigma = mixing ? 0.5 * (sigma + sigma2) : sigma;
   const double expectedEpsilon = mixing ? std::sqrt(epsilon * epsilon2) : epsilon;
-  const double expectedShift = calculateLJPotential({0., 0., 0.}, {cutoff, 0., 0.}, cutoff, expectedSigma, expectedEpsilon);
+  const double expectedShift =
+      calculateLJPotential({0., 0., 0.}, {cutoff, 0., 0.}, cutoff, expectedSigma, expectedEpsilon);
   const double expectedEnergy =
       calculateLJPotential(p1Pos, p2Pos, cutoff, expectedSigma, expectedEpsilon) - expectedShift;
   const double expectedVirial = calculateLJVirialTotal(p1Pos, p2Pos, cutoff, expectedSigma, expectedEpsilon);
@@ -206,7 +207,8 @@ void LJFunctorTestGlobals<FuncType>::testSoAGlobals(LJFunctorTestGlobals<FuncTyp
   constexpr std::array<double, 3> p2Pos{p2X, p2Y, p2Z};
   const double expectedSigma = mixing ? 0.5 * (sigma + sigma2) : sigma;
   const double expectedEpsilon = mixing ? std::sqrt(epsilon * epsilon2) : epsilon;
-  const double expectedShift = calculateLJPotential({0., 0., 0.}, {cutoff, 0., 0.}, cutoff, expectedSigma, expectedEpsilon);
+  const double expectedShift =
+      calculateLJPotential({0., 0., 0.}, {cutoff, 0., 0.}, cutoff, expectedSigma, expectedEpsilon);
   const double expectedEnergy =
       calculateLJPotential(p1Pos, p2Pos, cutoff, expectedSigma, expectedEpsilon) - expectedShift;
   const double expectedVirial = calculateLJVirialTotal(p1Pos, p2Pos, cutoff, expectedSigma, expectedEpsilon);
@@ -608,8 +610,7 @@ void LJFunctorTestGlobals<FuncType>::testSoAGlobalsVsAoSReference() {
         functor.SoAExtractor(cell2, cell2._particleSoABuffer, 0);
         functor.endTraversal(newton3);
 
-        const std::string ctx =
-            "SoAFunctorPairSorted, newton3=" + std::to_string(newton3) + ", pattern=" + patternStr;
+        const std::string ctx = "SoAFunctorPairSorted, newton3=" + std::to_string(newton3) + ", pattern=" + patternStr;
         checkForces(cell1, pairRefCell1, ctx + " (cell1)");
         checkForces(cell2, pairRefCell2, ctx + " (cell2)");
         EXPECT_NEAR(functor.getPotentialEnergy(), pairRefFunctor.getPotentialEnergy(),

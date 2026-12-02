@@ -202,8 +202,7 @@ class LCC01Traversal : public C01BasedTraversal<ParticleCell, Functor, (combineS
    * @param newSize
    */
   template <std::size_t... BaseI, std::size_t... ExtraI>
-  void resizeNeeded(ParticleCell &cell, size_t newSize, std::index_sequence<BaseI...>,
-                    std::index_sequence<ExtraI...>) {
+  void resizeNeeded(ParticleCell &cell, size_t newSize, std::index_sequence<BaseI...>, std::index_sequence<ExtraI...>) {
     cell._particleSoABuffer.template resizeArraysForAttributes<static_cast<size_t>(
         std::get<BaseI>(Functor::getNeededAttr(std::false_type())))...>(newSize);
     if constexpr (sizeof...(ExtraI) > 0) {

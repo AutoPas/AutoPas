@@ -6,11 +6,11 @@
 
 #pragma once
 
+#include <gtest/gtest.h>
+
 #include <algorithm>
 #include <cmath>
 #include <functional>
-
-#include <gtest/gtest.h>
 
 #include "LJFunctorTest.h"
 #include "LJPotential.h"
