@@ -32,13 +32,27 @@ enum class FunctorN3Modes {
 
 namespace internal {
 
+/**
+ * Helper trait to deduce the tuple-like return type of F::loadExtraSoAAttributes().
+ * Evaluates to std::tuple<> when HasExtra is false (i.e. F::numExtraSoAAttrs == 0).
+ * @tparam Particle_T Particle type passed to loadExtraSoAAttributes().
+ * @tparam F Derived functor type.
+ * @tparam HasExtra True if F declares at least one extra SoA attribute.
+ */
 template <class Particle_T, class F, bool HasExtra = (F::numExtraSoAAttrs > 0)>
 struct ExtraSoAAttrsTupleHelper {
+  /// Deduced tuple-like type (empty tuple when no extra SoA attributes are declared).
   using type = std::tuple<>;
 };
 
+/**
+ * Specialization of ExtraSoAAttrsTupleHelper when F declares one or more extra SoA attributes.
+ * @tparam Particle_T Particle type passed to loadExtraSoAAttributes().
+ * @tparam F Derived functor type.
+ */
 template <class Particle_T, class F>
 struct ExtraSoAAttrsTupleHelper<Particle_T, F, true> {
+  /// Deduced tuple-like return type of F::loadExtraSoAAttributes(const Particle_T &).
   using type = std::remove_cvref_t<decltype(std::declval<const F &>().loadExtraSoAAttributes(
       std::declval<const Particle_T &>()))>;
   static_assert(std::tuple_size_v<type> == F::numExtraSoAAttrs,
