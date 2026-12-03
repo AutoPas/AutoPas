@@ -14,9 +14,7 @@
 #include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/ExceptionHandler.h"
 #include "autopas/utils/SoA.h"
-#include "autopas/utils/StaticBoolSelector.h"
 #include "autopas/utils/WrapOpenMP.h"
-#include "autopas/utils/inBox.h"
 
 namespace mdLib {
 
@@ -45,12 +43,12 @@ class LJFunctor
   /**
    * Structure of the SoAs defined by the particle.
    */
-  using SoAArraysType = typename Particle_T::SoAArraysType;
+  using SoAArraysType = Particle_T::SoAArraysType;
 
   /**
    * Precision of SoA entries.
    */
-  using SoAFloatPrecision = typename Particle_T::ParticleSoAFloatPrecision;
+  using SoAFloatPrecision = Particle_T::ParticleSoAFloatPrecision;
 
   enum ExtraAttr : size_t {
     sqrt24Epsilon = 0,
@@ -73,7 +71,7 @@ class LJFunctor
    * @param particle Particle from where derived mixing data is loaded.
    * @return {sqrt(24 * epsilon), 0.5 * sigma} for the particle's site type.
    */
-  AUTOPAS_ALWAYS_INLINE std::array<double, 2> loadExtraSoAAttributes(const Particle_T &particle) const {
+  AUTOPAS_ALWAYS_INLINE std::array<SoAFloatPrecision, 2> loadExtraSoAAttributes(const Particle_T &particle) const {
     const auto &siteData = _PPLibrary->getSiteLJData(particle.getTypeId());
     return {siteData.sqrt24Epsilon, siteData.halfSigma};
   }
@@ -85,8 +83,7 @@ class LJFunctor
    * @note param dummy is unused, only there to make the signature different from the public constructor.
    */
   explicit LJFunctor(double cutoff, void * /*dummy*/)
-      : autopas::PairwiseFunctor<Particle_T, LJFunctor<Particle_T, applyShift, useMixing, useNewton3, calculateGlobals,
-                                                       countFLOPs, relevantForTuning>>(cutoff),
+      : autopas::PairwiseFunctor<Particle_T, LJFunctor>(cutoff),
         _cutoffSquared{cutoff * cutoff},
         _invCutoffSquared{cutoff > 0.0 ? 1.0 / (cutoff * cutoff) : 0.0},
         _potentialEnergySum{0.},
@@ -695,7 +692,7 @@ class LJFunctor
    * Get the potential Energy.
    * @return the potential Energy
    */
-  double getPotentialEnergy() {
+  double getPotentialEnergy() const {
     if (not calculateGlobals) {
       throw autopas::utils::ExceptionHandler::AutoPasException(
           "Trying to get potential energy even though calculateGlobals is false. If you want this functor to calculate "
@@ -713,7 +710,7 @@ class LJFunctor
    * Get the virial.
    * @return
    */
-  double getVirial() {
+  double getVirial() const {
     if (not calculateGlobals) {
       throw autopas::utils::ExceptionHandler::AutoPasException(
           "Trying to get virial even though calculateGlobals is false. If you want this functor to calculate global "
