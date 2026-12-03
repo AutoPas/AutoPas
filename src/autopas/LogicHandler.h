@@ -193,7 +193,7 @@ class LogicHandler {
 #ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
     if (not doDataStructureUpdate) {
       // Adding fast particles, i.e. particles that have already moved more than halfSkin, to the buffer.
-      this->addFastParticlesToParticleBuffer();
+      this->addFastParticlesToBuffer();
 
       long const currentNumParticlesBuffer = getNumberOfParticlesInBuffers();
       // Updating the number of particles in the buffer in FPBRebuildDecider so that rebuild decision can be taken.
@@ -721,7 +721,7 @@ class LogicHandler {
    * Adds fast particles to the particle buffer if it has moved more than skin/2 when using dynamic rebuilding with fast
    * particles buffer (FPB). Does nothing otherwise.
    */
-  void addFastParticlesToParticleBuffer();
+  void addFastParticlesToBuffer();
 
   /**
    * Checks if any particle has moved more than skin/2.
@@ -1121,7 +1121,7 @@ bool LogicHandler<Particle_T>::neighborListsAreValid() {
 }
 
 template <typename Particle_T>
-void LogicHandler<Particle_T>::addFastParticlesToParticleBuffer() {
+void LogicHandler<Particle_T>::addFastParticlesToBuffer() {
 #ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
   const auto skin = getContainer().getVerletSkin();
   const auto halfSkinSquare = skin * skin * 0.25;
@@ -1138,12 +1138,11 @@ void LogicHandler<Particle_T>::addFastParticlesToParticleBuffer() {
     const auto distance = iter->calculateDisplacementSinceRebuild();
     const double distanceSquare = utils::ArrayMath::dot(distance, distance);
     Particle_T &particle = *iter;
-    Particle_T particleCopy = particle;
     // Position of owned particles is already updated at the time of updateContainer() call. Hence, all the particles
     // that have moved farther than halfSkin distance are moved to the fast particle buffer (instead of triggering
     // rebuild as in the standard dynamic rebuilding.)
     if (particle.isOwned() and distanceSquare >= halfSkinSquare) {
-      _particleBuffer[autopas_get_thread_num()].addParticle(particleCopy);
+      _particleBuffer[autopas_get_thread_num()].addParticle(particle);
       internal::markParticleAsDeleted(particle);
       _numParticlesFast++;
     }
@@ -1153,7 +1152,7 @@ void LogicHandler<Particle_T>::addFastParticlesToParticleBuffer() {
     // to the buffer and hence not handled by remainder traversal. To avoid this, halo particle's ID is changed to max
     // and deleted, so that it is not found when updateHaloParticle() is called and is forced into the buffer. Halo
     // particles are not added to buffer here as they will be removed later in the updateContainer() and added again
-    // when exchanging halos from neighbouring rank before computeInteraction() call.
+    // when exchanging halos from neighboring rank before computeInteraction() call.
     if (particle.isHalo() and (haloFactor * distanceSquare >= halfSkinSquare)) {
       particle.setID(std::numeric_limits<unsigned int>::max());
       internal::markParticleAsDeleted(particle);
