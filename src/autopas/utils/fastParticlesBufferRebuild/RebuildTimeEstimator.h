@@ -1,5 +1,5 @@
 /**
- * @file RebuildEstimateManager.h
+ * @file RebuildTimeEstimator.h
  * @author Manish Mishra
  * @date 25.11.2026
  */
@@ -12,19 +12,19 @@
 
 #include "autopas/utils/ExceptionHandler.h"
 
-namespace autopas::utils::DynamicRebuildDecisionWithFPB {
+namespace autopas::utils::fastParticlesBufferRebuild {
 
 /**
- * @brief Base class for managing estimation of rebuild time for dynamic rebuilding with fast particles buffer.
+ * @brief Base class for estimating the rebuild time for dynamic rebuilding with fast particles buffer.
  * The class maintains a ring buffer of the last five rebuild time samples and provides methods to add new samples and
  * predict the rebuild time based on the current samples.
  */
-class RebuildEstimateManager {
+class RebuildTimeEstimator {
  public:
   /**
    * Default constructor.
    */
-  RebuildEstimateManager() { _rebuildTimes.assign(_numMaxSamples, 0); };
+  RebuildTimeEstimator() { _rebuildTimes.assign(_numMaxSamples, 0); };
 
   /**
    * Adds a new rebuild time sample to the manager.
@@ -95,4 +95,4 @@ class RebuildEstimateManager {
    */
   const size_t _numMaxSamples{5};
 };
-}  // namespace autopas::utils::DynamicRebuildDecisionWithFPB
+}  // namespace autopas::utils::fastParticlesBufferRebuild

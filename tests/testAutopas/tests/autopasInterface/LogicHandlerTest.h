@@ -14,7 +14,7 @@
 #include "testingHelpers/commonTypedefs.h"
 
 /**
- * Enum class defining different rebuild modes.
+ * Human-readable names for different rebuild modes.
  */
 enum class rebuildMode {
   staticRebuild,

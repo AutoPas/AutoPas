@@ -1,5 +1,5 @@
 /**
- * @file RebuildDecisionContext.h
+ * @file FPBRebuildDecider.h
  * @author Manish Mishra
  * @date 25.11.2026
  */
@@ -9,40 +9,40 @@
 #include <cmath>
 #include <limits>
 
-#include "autopas/utils/DynamicRebuildDecisionWithFPB/RebuildEstimateManager.h"
-#include "autopas/utils/DynamicRebuildDecisionWithFPB/RemainderTraversalEstimateManager.h"
 #include "autopas/utils/ExceptionHandler.h"
+#include "autopas/utils/fastParticlesBufferRebuild/RebuildTimeEstimator.h"
+#include "autopas/utils/fastParticlesBufferRebuild/RemainderTimeEstimator.h"
 
-namespace autopas::utils::DynamicRebuildDecisionWithFPB {
+namespace autopas::utils::fastParticlesBufferRebuild {
 
 /**
  * Includes all methods and variables needed to make a rebuild decision by minimizing
  * the sum of rebuild and remainder traversal times over the simulation time.
  */
-class RebuildDecisionContext {
+class FPBRebuildDecider {
  public:
   /**
    * Default constructor.
    */
-  RebuildDecisionContext() : _rebuildTimeEstimator(), _remainderTraversalTimePredictor(){};
+  FPBRebuildDecider() : _rebuildTimeEstimator(), _remainderTimeEstimator(){};
 
   /**
    * Returns the estimated rebuild time based on the current samples.
-   * @return _rebuildNeighborTimeEstimate
+   * @return _rebuildTimeEstimate
    */
-  [[nodiscard]] double getRebuildNeighborTimeEstimate() const { return _rebuildNeighborTimeEstimate; }
+  [[nodiscard]] double getRebuildTimeEstimate() const { return _rebuildTimeEstimate; }
 
   /**
    * Returns the estimated remainder traversal time based on the current samples.
-   * @return _remainderTraversalTimeEstimate
+   * @return _remainderTimeEstimate
    */
-  [[nodiscard]] double getRemainderTraversalTimeEstimate() const { return _remainderTraversalTimeEstimate; }
+  [[nodiscard]] double getRemainderTimeEstimate() const { return _remainderTimeEstimate; }
 
   /**
    * Returns the estimated number of particles in buffer in the next iteration based on the current samples.
    * @return _numParticlesBufferEstimate
    */
-  [[nodiscard]] size_t getNumParticlesBufferEstimate() const { return _numParticlesBufferEstimate; }
+  [[nodiscard]] size_t getBufferSizeEstimate() const { return _numParticlesBufferEstimate; }
 
   /**
    * Called after a neighbor list rebuild to reset remainder traversal estimator state and
@@ -52,8 +52,8 @@ class RebuildDecisionContext {
    */
   void afterRebuild(const long rebuildTime) {
     _rebuildTimeEstimator.addNewPoint(rebuildTime);
-    _remainderTraversalTimePredictor.reset();
-    _remainderTraversalTimeEstimate = 0;
+    _remainderTimeEstimator.reset();
+    _remainderTimeEstimate = 0;
   }
 
   /**
@@ -62,7 +62,7 @@ class RebuildDecisionContext {
    */
   void afterConfigurationChange() {
     _rebuildTimeEstimator.reset();
-    _rebuildNeighborTimeEstimate = std::numeric_limits<double>::quiet_NaN();
+    _rebuildTimeEstimate = std::numeric_limits<double>::quiet_NaN();
   }
 
   /**
@@ -78,13 +78,13 @@ class RebuildDecisionContext {
    */
   void afterRemainderTraversal(const long remainderTraversalTime, const size_t numParticlesBuffer) {
     if (numParticlesBuffer > 0) {
-      _lastIncreaseNumParticlesBuffer = numParticlesBuffer - _afterFastAddNumParticlesBuffer;
-      if (numParticlesBuffer < _afterFastAddNumParticlesBuffer) {
+      _lastBufferIncrease = numParticlesBuffer - _bufferSizeAfterFastAdd;
+      if (numParticlesBuffer < _bufferSizeAfterFastAdd) {
         throw autopas::utils::ExceptionHandler::AutoPasException(
             "Number of particles in buffer should never decrease due to adding fast particles.");
       }
     }
-    _remainderTraversalTimePredictor.addNewPoint(static_cast<long>(numParticlesBuffer), remainderTraversalTime);
+    _remainderTimeEstimator.addNewPoint(static_cast<long>(numParticlesBuffer), remainderTraversalTime);
   }
 
   /**
@@ -93,9 +93,9 @@ class RebuildDecisionContext {
    * This is called after adding the fast particles to the buffer.
    * @param currentNumParticlesBuffer Current number of particles in the particle buffer
    */
-  void updateNumParticlesBufferEstimate(const long currentNumParticlesBuffer) {
-    _afterFastAddNumParticlesBuffer = currentNumParticlesBuffer;
-    _numParticlesBufferEstimate = _afterFastAddNumParticlesBuffer + _lastIncreaseNumParticlesBuffer;
+  void updateBufferEstimate(const long currentNumParticlesBuffer) {
+    _bufferSizeAfterFastAdd = currentNumParticlesBuffer;
+    _numParticlesBufferEstimate = _bufferSizeAfterFastAdd + _lastBufferIncrease;
   }
 
   /**
@@ -105,16 +105,15 @@ class RebuildDecisionContext {
    * @param itersSinceRebuild iteration since the last rebuild.
    * @return True if a dynamic rebuild should be triggered due to particle buffer fullness.
    */
-  bool decideToRebuildOnParticleBufferFullness(const unsigned int itersSinceRebuild) {
+  bool requiresRebuild(const unsigned int itersSinceRebuild) {
     bool doDynamicRebuild{false};
     const auto valueRebuild = _rebuildTimeEstimator.predict();
 
-    const auto valueRemainder =
-        _remainderTraversalTimePredictor.predict(static_cast<long>(_numParticlesBufferEstimate));
+    const auto valueRemainder = _remainderTimeEstimator.predict(static_cast<long>(_numParticlesBufferEstimate));
 
     // for logging and testing
-    _rebuildNeighborTimeEstimate = valueRebuild;
-    _remainderTraversalTimeEstimate = valueRemainder;
+    _rebuildTimeEstimate = valueRebuild;
+    _remainderTimeEstimate = valueRemainder;
 
     if (std::isnan(valueRebuild)) {
       throw autopas::utils::ExceptionHandler::AutoPasException("No rebuild sample is available.");
@@ -122,9 +121,8 @@ class RebuildDecisionContext {
 
     if (valueRemainder > 0) {
       // The rebuild criteria is derived in the paper "To be updated".
-      const double remainderIncline =
-          (valueRemainder * itersSinceRebuild -
-           static_cast<double>(_remainderTraversalTimePredictor.getSumRemainderTraversalTime()));
+      const double remainderIncline = (valueRemainder * itersSinceRebuild -
+                                       static_cast<double>(_remainderTimeEstimator.getSumRemainderTraversalTime()));
       if (remainderIncline >= valueRebuild) {
         doDynamicRebuild = true;
       }
@@ -137,7 +135,7 @@ class RebuildDecisionContext {
    * Handles storing past rebuild times samples and predicting next rebuild time based on simple arithmetic mean of the
    * collected samples.
    */
-  RebuildEstimateManager _rebuildTimeEstimator;
+  RebuildTimeEstimator _rebuildTimeEstimator;
 
   /**
    * Stores (numParticlesBuffer, remainderTraversalTime) pairs for each iteration.
@@ -146,16 +144,16 @@ class RebuildDecisionContext {
    * (predictor) and the remainder traversal time (response). We also keep a sum of all the remainderTraversalTime as
    * this is needed while making the rebuild decision.
    */
-  RemainderTraversalEstimateManager _remainderTraversalTimePredictor;
+  RemainderTimeEstimator _remainderTimeEstimator;
 
   /// Number of particles in the particle buffer after the fast particles have been added.
-  size_t _afterFastAddNumParticlesBuffer{0};
+  size_t _bufferSizeAfterFastAdd{0};
 
   /**
    * Stores the number of particles added to the buffer during an iteration,
    * due to migrating particles, for estimating the particle buffer filling for the next iteration.
    */
-  size_t _lastIncreaseNumParticlesBuffer{0};
+  size_t _lastBufferIncrease{0};
 
   /**
    * Estimated number of particles for the particle buffer based on the last increases
@@ -166,11 +164,11 @@ class RebuildDecisionContext {
   /**
    * Stores the estimated rebuild time for logging.
    */
-  double _rebuildNeighborTimeEstimate{std::numeric_limits<double>::quiet_NaN()};
+  double _rebuildTimeEstimate{std::numeric_limits<double>::quiet_NaN()};
 
   /**
    * Stores the estimated remainder traversal time for logging.
    */
-  double _remainderTraversalTimeEstimate{0.};
+  double _remainderTimeEstimate{0.};
 };
-}  // namespace autopas::utils::DynamicRebuildDecisionWithFPB
+}  // namespace autopas::utils::fastParticlesBufferRebuild

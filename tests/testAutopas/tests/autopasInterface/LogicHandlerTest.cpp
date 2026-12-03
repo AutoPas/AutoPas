@@ -41,9 +41,9 @@ rebuildMode LogicHandlerTest::initLogicHandler() {
       _tuningManager, logicHandlerInfo, verletRebuildFrequency, "", autoTunerInfo.aosSortingThreshold,
       autoTunerInfo.soaSortingThreshold);
   // Depending on what type of neighbor list rebuilding is used.
-#ifdef AUTOPAS_DYNAMIC_CONTAINERS_FPB
+#ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
   return rebuildMode::fastParticlesBufferRebuild;
-#elif defined(AUTOPAS_DYNAMIC_CONTAINERS_STANDARD)
+#elif defined(AUTOPAS_DYNCON_STANDARD)
   return rebuildMode::standardDynamicRebuild;
 #else
   return rebuildMode::staticRebuild;
@@ -301,8 +301,7 @@ TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryAddedt
   // The estimated number of particles in the buffer is 2 because, at the point of decision-making, the buffer contains
   // 1 particle, and we expect the buffer filling to increase by one additional particle due to migration, as observed
   // in the previous iteration.
-  EXPECT_EQ(_logicHandler->getNumParticlesBufferEstimate(), 2)
-      << "The expected estimate of particles in the buffer is 2 \n";
+  EXPECT_EQ(_logicHandler->getBufferSizeEstimate(), 2) << "The expected estimate of particles in the buffer is 2 \n";
   _logicHandler->computeInteractionsPipeline(&functor, autopas::options::InteractionTypeOption::pairwise);
 
   // Iteration 3

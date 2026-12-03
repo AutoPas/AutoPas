@@ -1,5 +1,5 @@
 /**
- * @file DynamicRebuildDecisionWithFPBTest.h
+ * @file FastParticlesBufferRebuildTest.h
  * @author Manish Mishra
  * @date 25.11.2026
  */
@@ -9,9 +9,9 @@
 #include <gtest/gtest.h>
 
 #include "AutoPasTestBase.h"
-#include "autopas/utils/DynamicRebuildDecisionWithFPB/RebuildDecisionContext.h"
+#include "autopas/utils/fastParticlesBufferRebuild/FPBRebuildDecider.h"
 
 /**
  * Testing functionalities for dynamic rebuilding with fast particles buffer (FPB)
  */
-class DynamicRebuildDecisionWithFPBTest : public AutoPasTestBase {};
+class FastParticlesBufferRebuildTest : public AutoPasTestBase {};

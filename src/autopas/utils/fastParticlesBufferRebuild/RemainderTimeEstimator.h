@@ -1,5 +1,5 @@
 /**
- * @file RemainderTraversalEstimateManager.h
+ * @file RemainderTimeEstimator.h
  * @author Manish Mishra
  * @date 25.11.2026
  */
@@ -13,17 +13,20 @@
 #include "autopas/utils/ExceptionHandler.h"
 #include "autopas/utils/Math.h"
 
-namespace autopas::utils::DynamicRebuildDecisionWithFPB {
+namespace autopas::utils::fastParticlesBufferRebuild {
 
 /**
- * Manages the estimation of the remainder traversal time based on the number of particles in the buffer.
+ * @brief Base class for estimating the remainder traversal time for dynamic rebuilding with fast particles buffer.
+ * It maintains a sum of all remainder traversal times since the last rebuild. It also stores samples of
+ * (numBufferParticles, remainderTraversalTime), provides methods to add new samples and use the samples to predict
+ * remainderTraversalTime in current iteration using linear regression.
  */
-class RemainderTraversalEstimateManager {
+class RemainderTimeEstimator {
  public:
   /**
    * Default constructor.
    */
-  RemainderTraversalEstimateManager() {
+  RemainderTimeEstimator() {
     _numParticlesInBuffer.reserve(_maxSamples);
     _remainderTraversalTime.reserve(_maxSamples);
   };
@@ -144,4 +147,4 @@ class RemainderTraversalEstimateManager {
    */
   long _currentMaxNumParticlesInBuffer{std::numeric_limits<long>::min()};
 };
-}  // namespace autopas::utils::DynamicRebuildDecisionWithFPB
+}  // namespace autopas::utils::fastParticlesBufferRebuild

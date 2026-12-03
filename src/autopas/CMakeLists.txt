@@ -15,7 +15,7 @@ file(
 # ON refers to standard dynamic rebuilding and OFF refers to the static rebuilding.
 # FPB refers to Dynamic Rebuilding with Fast Particles Buffer.
 set(AUTOPAS_ENABLE_DYNAMIC_CONTAINERS "ON"
-    CACHE STRING "Dynamic container rebuilding: OFF, ON, or FPB")
+    CACHE STRING "Dynamic container rebuilding mode: OFF, ON (Standard), or FPB (Fast Particles Buffer)")
 set_property(CACHE AUTOPAS_ENABLE_DYNAMIC_CONTAINERS PROPERTY STRINGS OFF ON FPB)
 
 
@@ -38,9 +38,9 @@ endif()
 # AUTOPAS_DYNAMIC_CONTAINERS_{STANDARD,FPB}.
 set(_dyn_defs "")   # ← base macro, added for OFF ON and FPB
 if(AUTOPAS_ENABLE_DYNAMIC_CONTAINERS STREQUAL "ON")
-  list(APPEND _dyn_defs AUTOPAS_ENABLE_DYNAMIC_CONTAINERS AUTOPAS_DYNAMIC_CONTAINERS_STANDARD)
+  list(APPEND _dyn_defs AUTOPAS_ENABLE_DYNAMIC_CONTAINERS AUTOPAS_DYNCON_STANDARD)
 elseif(AUTOPAS_ENABLE_DYNAMIC_CONTAINERS STREQUAL "FPB")
-  list(APPEND _dyn_defs AUTOPAS_ENABLE_DYNAMIC_CONTAINERS AUTOPAS_DYNAMIC_CONTAINERS_FPB)
+  list(APPEND _dyn_defs AUTOPAS_ENABLE_DYNAMIC_CONTAINERS AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER)
 endif()
 
 # If rules-based tuning and fuzzy tuning are disabled, we must remove all files which link to antlr. As this includes generated files,
