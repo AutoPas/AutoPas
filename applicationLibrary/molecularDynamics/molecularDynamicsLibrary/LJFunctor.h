@@ -14,9 +14,7 @@
 #include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/ExceptionHandler.h"
 #include "autopas/utils/SoA.h"
-#include "autopas/utils/StaticBoolSelector.h"
 #include "autopas/utils/WrapOpenMP.h"
-#include "autopas/utils/inBox.h"
 
 namespace mdLib {
 
@@ -45,18 +43,38 @@ class LJFunctor
   /**
    * Structure of the SoAs defined by the particle.
    */
-  using SoAArraysType = typename Particle_T::SoAArraysType;
+  using SoAArraysType = Particle_T::SoAArraysType;
 
   /**
    * Precision of SoA entries.
    */
-  using SoAFloatPrecision = typename Particle_T::ParticleSoAFloatPrecision;
+  using SoAFloatPrecision = Particle_T::ParticleSoAFloatPrecision;
+
+  enum ExtraAttr : size_t {
+    sqrt24Epsilon = 0,
+    halfSigma = 1,
+  };
 
  public:
   /**
    * Deleted default constructor
    */
   LJFunctor() = delete;
+
+  /**
+   * Number of functor-specific extra SoA columns (sqrt(24 * epsilon) and 0.5 * sigma when mixing is enabled).
+   */
+  static constexpr size_t numExtraSoAAttrs = useMixing ? 2 : 0;
+
+  /**
+   * Loads pre-transformed per-site Lennard-Jones mixing parameters into the extra SoA columns.
+   * @param particle Particle from where derived mixing data is loaded.
+   * @return {sqrt(24 * epsilon), 0.5 * sigma} for the particle's site type.
+   */
+  AUTOPAS_ALWAYS_INLINE std::array<SoAFloatPrecision, 2> loadExtraSoAAttributes(const Particle_T &particle) const {
+    const auto &siteData = _PPLibrary->getSiteLJData(particle.getTypeId());
+    return {siteData.sqrt24Epsilon, siteData.halfSigma};
+  }
 
  private:
   /**
@@ -65,9 +83,9 @@ class LJFunctor
    * @note param dummy is unused, only there to make the signature different from the public constructor.
    */
   explicit LJFunctor(double cutoff, void * /*dummy*/)
-      : autopas::PairwiseFunctor<Particle_T, LJFunctor<Particle_T, applyShift, useMixing, useNewton3, calculateGlobals,
-                                                       countFLOPs, relevantForTuning>>(cutoff),
+      : autopas::PairwiseFunctor<Particle_T, LJFunctor>(cutoff),
         _cutoffSquared{cutoff * cutoff},
+        _invCutoffSquared{cutoff > 0.0 ? 1.0 / (cutoff * cutoff) : 0.0},
         _potentialEnergySum{0.},
         _virialSum{0., 0., 0.},
         _postProcessed{false} {
@@ -133,21 +151,23 @@ class LJFunctor
       ++_aosThreadDataFLOPs[threadnum].numDistCalls;
     }
 
-    auto sigmaSquared = _sigmaSquared;
-    auto epsilon24 = _epsilon24;
-    auto shift6 = _shift6;
-    if constexpr (useMixing) {
-      sigmaSquared = _PPLibrary->getMixingSigmaSquared(i.getTypeId(), j.getTypeId());
-      epsilon24 = _PPLibrary->getMixing24Epsilon(i.getTypeId(), j.getTypeId());
-      if constexpr (applyShift) {
-        shift6 = _PPLibrary->getMixingShift6(i.getTypeId(), j.getTypeId());
-      }
-    }
     auto dr = i.getR() - j.getR();
     double dr2 = autopas::utils::ArrayMath::dot(dr, dr);
 
     if (dr2 > _cutoffSquared) {
       return;
+    }
+
+    auto sigmaSquared = _sigmaSquared;
+    auto epsilon24 = _epsilon24;
+    auto shift6 = _shift6;
+    if constexpr (useMixing) {
+      const auto &mixingData = _PPLibrary->getLJMixingData(i.getTypeId(), j.getTypeId());
+      sigmaSquared = mixingData.sigmaSquared;
+      epsilon24 = mixingData.epsilon24;
+      if constexpr (applyShift and calculateGlobals) {
+        shift6 = mixingData.shift6;
+      }
     }
 
     double invdr2 = 1. / dr2;
@@ -214,10 +234,15 @@ class LJFunctor
     SoAFloatPrecision *const __restrict fxptr = soa.template begin<Particle_T::AttributeNames::forceX>();
     SoAFloatPrecision *const __restrict fyptr = soa.template begin<Particle_T::AttributeNames::forceY>();
     SoAFloatPrecision *const __restrict fzptr = soa.template begin<Particle_T::AttributeNames::forceZ>();
-
-    [[maybe_unused]] auto *const __restrict typeptr = soa.template begin<Particle_T::AttributeNames::typeId>();
+    const SoAFloatPrecision *__restrict sqrtEpsilonptr = nullptr;
+    const SoAFloatPrecision *__restrict halfSigmaptr = nullptr;
+    if constexpr (useMixing) {
+      sqrtEpsilonptr = soa.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr = soa.template extraBegin<double, ExtraAttr::halfSigma>();
+    }
     // the local redeclaration of the following values helps the SoAFloatPrecision-generation of various compilers.
     const SoAFloatPrecision cutoffSquared = _cutoffSquared;
+    const SoAFloatPrecision invCutoffSquared = _invCutoffSquared;
 
     SoAFloatPrecision potentialEnergySum = 0.;  // Note: This is not the potential energy but some fixed multiple of it.
     SoAFloatPrecision virialSumX = 0.;
@@ -228,20 +253,6 @@ class LJFunctor
     size_t numKernelCallsN3Sum = 0;
     size_t numKernelCallsNoN3Sum = 0;
     size_t numGlobalCalcsSum = 0;
-
-    std::vector<SoAFloatPrecision, autopas::AlignedAllocator<SoAFloatPrecision>> sigmaSquareds;
-    std::vector<SoAFloatPrecision, autopas::AlignedAllocator<SoAFloatPrecision>> epsilon24s;
-    std::vector<SoAFloatPrecision, autopas::AlignedAllocator<SoAFloatPrecision>> shift6s;
-    if constexpr (useMixing) {
-      // Preload all sigma and epsilons for next vectorized region.
-      // Not preloading and directly using the values, will produce worse results.
-      sigmaSquareds.resize(soa.size());
-      epsilon24s.resize(soa.size());
-      // if no mixing or mixing but no shift shift6 is constant therefore we do not need this vector.
-      if constexpr (applyShift) {
-        shift6s.resize(soa.size());
-      }
-    }
 
     const SoAFloatPrecision const_shift6 = _shift6;
     const SoAFloatPrecision const_sigmaSquared = _sigmaSquared;
@@ -257,30 +268,23 @@ class LJFunctor
       SoAFloatPrecision fyacc = 0.;
       SoAFloatPrecision fzacc = 0.;
 
+      SoAFloatPrecision halfSigmaI = 0.;
+      SoAFloatPrecision sqrtEpsilonI = 0.;
       if constexpr (useMixing) {
-        for (unsigned int j = 0; j < soa.size(); ++j) {
-          auto mixingData = _PPLibrary->getLJMixingData(typeptr[i], typeptr[j]);
-          sigmaSquareds[j] = mixingData.sigmaSquared;
-          epsilon24s[j] = mixingData.epsilon24;
-          if constexpr (applyShift) {
-            shift6s[j] = mixingData.shift6;
-          }
-        }
+        halfSigmaI = halfSigmaptr[i];
+        sqrtEpsilonI = sqrtEpsilonptr[i];
       }
 
 // icpc vectorizes this.
 // g++ only with -ffast-math or -funsafe-math-optimizations
 #pragma omp simd reduction(+ : fxacc, fyacc, fzacc, potentialEnergySum, virialSumX, virialSumY, virialSumZ, numDistanceCalculationSum, numKernelCallsN3Sum, numKernelCallsNoN3Sum, numGlobalCalcsSum)
       for (unsigned int j = i + 1; j < soa.size(); ++j) {
-        SoAFloatPrecision shift6 = const_shift6;
         SoAFloatPrecision sigmaSquared = const_sigmaSquared;
         SoAFloatPrecision epsilon24 = const_epsilon24;
         if constexpr (useMixing) {
-          sigmaSquared = sigmaSquareds[j];
-          epsilon24 = epsilon24s[j];
-          if constexpr (applyShift) {
-            shift6 = shift6s[j];
-          }
+          const SoAFloatPrecision sigma = halfSigmaI + halfSigmaptr[j];
+          sigmaSquared = sigma * sigma;
+          epsilon24 = sqrtEpsilonI * sqrtEpsilonptr[j];
         }
 
         const auto ownedStateJ = ownedStatePtr[j];
@@ -324,7 +328,13 @@ class LJFunctor
           numKernelCallsN3Sum += mask;
         }
 
-        if (calculateGlobals) {
+        if constexpr (calculateGlobals) {
+          SoAFloatPrecision shift6 = const_shift6;
+          if constexpr (useMixing and applyShift) {
+            const SoAFloatPrecision tmpShift1 = sigmaSquared * invCutoffSquared;
+            const SoAFloatPrecision tmpShift2 = tmpShift1 * tmpShift1 * tmpShift1;
+            shift6 = epsilon24 * (tmpShift2 - tmpShift2 * tmpShift2);
+          }
           const SoAFloatPrecision virialx = drx * fx;
           const SoAFloatPrecision virialy = dry * fy;
           const SoAFloatPrecision virialz = drz * fz;
@@ -401,11 +411,25 @@ class LJFunctor
     auto *const __restrict fx1ptr = soa1.template begin<Particle_T::AttributeNames::forceX>();
     auto *const __restrict fy1ptr = soa1.template begin<Particle_T::AttributeNames::forceY>();
     auto *const __restrict fz1ptr = soa1.template begin<Particle_T::AttributeNames::forceZ>();
-    auto *const __restrict fx2ptr = soa2.template begin<Particle_T::AttributeNames::forceX>();
-    auto *const __restrict fy2ptr = soa2.template begin<Particle_T::AttributeNames::forceY>();
-    auto *const __restrict fz2ptr = soa2.template begin<Particle_T::AttributeNames::forceZ>();
-    [[maybe_unused]] auto *const __restrict typeptr1 = soa1.template begin<Particle_T::AttributeNames::typeId>();
-    [[maybe_unused]] auto *const __restrict typeptr2 = soa2.template begin<Particle_T::AttributeNames::typeId>();
+    // getNeededAttr(false_type) omits force columns for soa2, so only request them when newton3 is enabled.
+    SoAFloatPrecision *__restrict fx2ptr = nullptr;
+    SoAFloatPrecision *__restrict fy2ptr = nullptr;
+    SoAFloatPrecision *__restrict fz2ptr = nullptr;
+    if constexpr (newton3) {
+      fx2ptr = soa2.template begin<Particle_T::AttributeNames::forceX>();
+      fy2ptr = soa2.template begin<Particle_T::AttributeNames::forceY>();
+      fz2ptr = soa2.template begin<Particle_T::AttributeNames::forceZ>();
+    }
+    const SoAFloatPrecision *__restrict sqrtEpsilonptr1 = nullptr;
+    const SoAFloatPrecision *__restrict halfSigmaptr1 = nullptr;
+    const SoAFloatPrecision *__restrict sqrtEpsilonptr2 = nullptr;
+    const SoAFloatPrecision *__restrict halfSigmaptr2 = nullptr;
+    if constexpr (useMixing) {
+      sqrtEpsilonptr1 = soa1.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr1 = soa1.template extraBegin<double, ExtraAttr::halfSigma>();
+      sqrtEpsilonptr2 = soa2.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr2 = soa2.template extraBegin<double, ExtraAttr::halfSigma>();
+    }
 
     // Checks whether the cells are halo cells.
     SoAFloatPrecision potentialEnergySum = 0.;
@@ -420,22 +444,10 @@ class LJFunctor
     size_t numGlobalCalcsNoN3Sum = 0;
 
     const SoAFloatPrecision cutoffSquared = _cutoffSquared;
-    SoAFloatPrecision shift6 = _shift6;
-    SoAFloatPrecision sigmaSquared = _sigmaSquared;
-    SoAFloatPrecision epsilon24 = _epsilon24;
-
-    // preload all sigma and epsilons for next vectorized region
-    std::vector<SoAFloatPrecision, autopas::AlignedAllocator<SoAFloatPrecision>> sigmaSquareds;
-    std::vector<SoAFloatPrecision, autopas::AlignedAllocator<SoAFloatPrecision>> epsilon24s;
-    std::vector<SoAFloatPrecision, autopas::AlignedAllocator<SoAFloatPrecision>> shift6s;
-    if constexpr (useMixing) {
-      sigmaSquareds.resize(soa2.size());
-      epsilon24s.resize(soa2.size());
-      // if no mixing or mixing but no shift shift6 is constant therefore we do not need this vector.
-      if constexpr (applyShift) {
-        shift6s.resize(soa2.size());
-      }
-    }
+    const SoAFloatPrecision invCutoffSquared = _invCutoffSquared;
+    const SoAFloatPrecision const_shift6 = _shift6;
+    const SoAFloatPrecision const_sigmaSquared = _sigmaSquared;
+    const SoAFloatPrecision const_epsilon24 = _epsilon24;
 
     for (unsigned int i = 0; i < soa1.size(); ++i) {
       SoAFloatPrecision fxacc = 0;
@@ -447,27 +459,23 @@ class LJFunctor
         continue;
       }
 
-      // preload all sigma and epsilons for next vectorized region
+      SoAFloatPrecision halfSigmaI = 0.;
+      SoAFloatPrecision sqrtEpsilonI = 0.;
       if constexpr (useMixing) {
-        for (unsigned int j = 0; j < soa2.size(); ++j) {
-          sigmaSquareds[j] = _PPLibrary->getMixingSigmaSquared(typeptr1[i], typeptr2[j]);
-          epsilon24s[j] = _PPLibrary->getMixing24Epsilon(typeptr1[i], typeptr2[j]);
-          if constexpr (applyShift) {
-            shift6s[j] = _PPLibrary->getMixingShift6(typeptr1[i], typeptr2[j]);
-          }
-        }
+        halfSigmaI = halfSigmaptr1[i];
+        sqrtEpsilonI = sqrtEpsilonptr1[i];
       }
 
 // icpc vectorizes this.
 // g++ only with -ffast-math or -funsafe-math-optimizations
 #pragma omp simd reduction(+ : fxacc, fyacc, fzacc, potentialEnergySum, virialSumX, virialSumY, virialSumZ, numDistanceCalculationSum, numKernelCallsN3Sum, numKernelCallsNoN3Sum, numGlobalCalcsN3Sum, numGlobalCalcsNoN3Sum)
       for (unsigned int j = 0; j < soa2.size(); ++j) {
+        SoAFloatPrecision sigmaSquared = const_sigmaSquared;
+        SoAFloatPrecision epsilon24 = const_epsilon24;
         if constexpr (useMixing) {
-          sigmaSquared = sigmaSquareds[j];
-          epsilon24 = epsilon24s[j];
-          if constexpr (applyShift) {
-            shift6 = shift6s[j];
-          }
+          const SoAFloatPrecision sigma = halfSigmaI + halfSigmaptr2[j];
+          sigmaSquared = sigma * sigma;
+          epsilon24 = sqrtEpsilonI * sqrtEpsilonptr2[j];
         }
 
         const auto ownedStateJ = ownedStatePtr2[j];
@@ -516,6 +524,12 @@ class LJFunctor
         }
 
         if constexpr (calculateGlobals) {
+          SoAFloatPrecision shift6 = const_shift6;
+          if constexpr (useMixing and applyShift) {
+            const SoAFloatPrecision tmpShift1 = sigmaSquared * invCutoffSquared;
+            const SoAFloatPrecision tmpShift2 = tmpShift1 * tmpShift1 * tmpShift1;
+            shift6 = epsilon24 * (tmpShift2 - tmpShift2 * tmpShift2);
+          }
           SoAFloatPrecision virialx = drx * fx;
           SoAFloatPrecision virialy = dry * fy;
           SoAFloatPrecision virialz = drz * fz;
@@ -594,25 +608,20 @@ class LJFunctor
    * @copydoc autopas::Functor::getNeededAttr()
    */
   constexpr static auto getNeededAttr() {
-    return std::array<typename Particle_T::AttributeNames, 9>{Particle_T::AttributeNames::id,
-                                                              Particle_T::AttributeNames::posX,
-                                                              Particle_T::AttributeNames::posY,
-                                                              Particle_T::AttributeNames::posZ,
-                                                              Particle_T::AttributeNames::forceX,
-                                                              Particle_T::AttributeNames::forceY,
-                                                              Particle_T::AttributeNames::forceZ,
-                                                              Particle_T::AttributeNames::typeId,
-                                                              Particle_T::AttributeNames::ownershipState};
+    return std::array<typename Particle_T::AttributeNames, 8>{
+        Particle_T::AttributeNames::id,     Particle_T::AttributeNames::posX,
+        Particle_T::AttributeNames::posY,   Particle_T::AttributeNames::posZ,
+        Particle_T::AttributeNames::forceX, Particle_T::AttributeNames::forceY,
+        Particle_T::AttributeNames::forceZ, Particle_T::AttributeNames::ownershipState};
   }
 
   /**
    * @copydoc autopas::Functor::getNeededAttr(std::false_type)
    */
   constexpr static auto getNeededAttr(std::false_type) {
-    return std::array<typename Particle_T::AttributeNames, 6>{
-        Particle_T::AttributeNames::id,     Particle_T::AttributeNames::posX,
-        Particle_T::AttributeNames::posY,   Particle_T::AttributeNames::posZ,
-        Particle_T::AttributeNames::typeId, Particle_T::AttributeNames::ownershipState};
+    return std::array<typename Particle_T::AttributeNames, 5>{
+        Particle_T::AttributeNames::id, Particle_T::AttributeNames::posX, Particle_T::AttributeNames::posY,
+        Particle_T::AttributeNames::posZ, Particle_T::AttributeNames::ownershipState};
   }
 
   /**
@@ -683,7 +692,7 @@ class LJFunctor
    * Get the potential Energy.
    * @return the potential Energy
    */
-  double getPotentialEnergy() {
+  double getPotentialEnergy() const {
     if (not calculateGlobals) {
       throw autopas::utils::ExceptionHandler::AutoPasException(
           "Trying to get potential energy even though calculateGlobals is false. If you want this functor to calculate "
@@ -701,7 +710,7 @@ class LJFunctor
    * Get the virial.
    * @return
    */
-  double getVirial() {
+  double getVirial() const {
     if (not calculateGlobals) {
       throw autopas::utils::ExceptionHandler::AutoPasException(
           "Trying to get virial even though calculateGlobals is false. If you want this functor to calculate global "
@@ -814,15 +823,20 @@ class LJFunctor
     auto *const __restrict fxptr = soa.template begin<Particle_T::AttributeNames::forceX>();
     auto *const __restrict fyptr = soa.template begin<Particle_T::AttributeNames::forceY>();
     auto *const __restrict fzptr = soa.template begin<Particle_T::AttributeNames::forceZ>();
-    [[maybe_unused]] auto *const __restrict typeptr1 = soa.template begin<Particle_T::AttributeNames::typeId>();
-    [[maybe_unused]] auto *const __restrict typeptr2 = soa.template begin<Particle_T::AttributeNames::typeId>();
+    const SoAFloatPrecision *__restrict sqrtEpsilonptr = nullptr;
+    const SoAFloatPrecision *__restrict halfSigmaptr = nullptr;
+    if constexpr (useMixing) {
+      sqrtEpsilonptr = soa.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigmaptr = soa.template extraBegin<double, ExtraAttr::halfSigma>();
+    }
 
     const auto *const __restrict ownedStatePtr = soa.template begin<Particle_T::AttributeNames::ownershipState>();
 
     const SoAFloatPrecision cutoffSquared = _cutoffSquared;
-    SoAFloatPrecision shift6 = _shift6;
-    SoAFloatPrecision sigmaSquared = _sigmaSquared;
-    SoAFloatPrecision epsilon24 = _epsilon24;
+    const SoAFloatPrecision invCutoffSquared = _invCutoffSquared;
+    const SoAFloatPrecision const_shift6 = _shift6;
+    const SoAFloatPrecision const_sigmaSquared = _sigmaSquared;
+    const SoAFloatPrecision const_epsilon24 = _epsilon24;
 
     SoAFloatPrecision potentialEnergySum = 0.;
     SoAFloatPrecision virialSumX = 0.;
@@ -844,6 +858,13 @@ class LJFunctor
     const auto ownedStateI = ownedStatePtr[indexFirst];
     if (ownedStateI == autopas::OwnershipState::dummy) {
       return;
+    }
+
+    SoAFloatPrecision halfSigmaI = 0.;
+    SoAFloatPrecision sqrtEpsilonI = 0.;
+    if constexpr (useMixing) {
+      halfSigmaI = halfSigmaptr[indexFirst];
+      sqrtEpsilonI = sqrtEpsilonptr[indexFirst];
     }
 
     const auto threadnum = autopas::autopas_get_thread_num();
@@ -869,6 +890,8 @@ class LJFunctor
     const size_t neighborListSize = neighborList.size();
     if (neighborListSize >= vecsize) {
       alignas(64) std::array<SoAFloatPrecision, vecsize> xtmp, ytmp, ztmp, xArr, yArr, zArr, fxArr, fyArr, fzArr;
+      [[maybe_unused]] alignas(autopas::DEFAULT_CACHE_LINE_SIZE) std::array<SoAFloatPrecision, vecsize> halfSigmaArr;
+      [[maybe_unused]] alignas(autopas::DEFAULT_CACHE_LINE_SIZE) std::array<SoAFloatPrecision, vecsize> sqrtEpsilonArr;
       alignas(64) std::array<autopas::OwnershipState, vecsize> ownedStateArr{};
       // broadcast of the position of particle i
       for (size_t tmpj = 0; tmpj < vecsize; tmpj++) {
@@ -882,37 +905,28 @@ class LJFunctor
         // vecsize particles in the neighborlist of particle i starting at
         // particle joff
 
-        [[maybe_unused]] alignas(autopas::DEFAULT_CACHE_LINE_SIZE) std::array<SoAFloatPrecision, vecsize> sigmaSquareds;
-        [[maybe_unused]] alignas(autopas::DEFAULT_CACHE_LINE_SIZE) std::array<SoAFloatPrecision, vecsize> epsilon24s;
-        [[maybe_unused]] alignas(autopas::DEFAULT_CACHE_LINE_SIZE) std::array<SoAFloatPrecision, vecsize> shift6s;
-        if constexpr (useMixing) {
-          for (size_t j = 0; j < vecsize; j++) {
-            sigmaSquareds[j] =
-                _PPLibrary->getMixingSigmaSquared(typeptr1[indexFirst], typeptr2[neighborList[joff + j]]);
-            epsilon24s[j] = _PPLibrary->getMixing24Epsilon(typeptr1[indexFirst], typeptr2[neighborList[joff + j]]);
-            if constexpr (applyShift) {
-              shift6s[j] = _PPLibrary->getMixingShift6(typeptr1[indexFirst], typeptr2[neighborList[joff + j]]);
-            }
-          }
-        }
-
-        // gather position of particle j
+        // gather position, ownership state, and mixing attributes of particle j in a single pass
 #pragma omp simd safelen(vecsize)
         for (size_t tmpj = 0; tmpj < vecsize; tmpj++) {
-          xArr[tmpj] = xptr[neighborList[joff + tmpj]];
-          yArr[tmpj] = yptr[neighborList[joff + tmpj]];
-          zArr[tmpj] = zptr[neighborList[joff + tmpj]];
-          ownedStateArr[tmpj] = ownedStatePtr[neighborList[joff + tmpj]];
+          const size_t j = neighborList[joff + tmpj];
+          xArr[tmpj] = xptr[j];
+          yArr[tmpj] = yptr[j];
+          zArr[tmpj] = zptr[j];
+          ownedStateArr[tmpj] = ownedStatePtr[j];
+          if constexpr (useMixing) {
+            halfSigmaArr[tmpj] = halfSigmaptr[j];
+            sqrtEpsilonArr[tmpj] = sqrtEpsilonptr[j];
+          }
         }
         // do omp simd with reduction of the interaction
 #pragma omp simd reduction(+ : fxacc, fyacc, fzacc, potentialEnergySum, virialSumX, virialSumY, virialSumZ, numDistanceCalculationSum, numKernelCallsN3Sum, numKernelCallsNoN3Sum, numGlobalCalcsN3Sum, numGlobalCalcsNoN3Sum) safelen(vecsize)
         for (size_t j = 0; j < vecsize; j++) {
+          SoAFloatPrecision sigmaSquared = const_sigmaSquared;
+          SoAFloatPrecision epsilon24 = const_epsilon24;
           if constexpr (useMixing) {
-            sigmaSquared = sigmaSquareds[j];
-            epsilon24 = epsilon24s[j];
-            if constexpr (applyShift) {
-              shift6 = shift6s[j];
-            }
+            const SoAFloatPrecision sigma = halfSigmaI + halfSigmaArr[j];
+            sigmaSquared = sigma * sigma;
+            epsilon24 = sqrtEpsilonI * sqrtEpsilonArr[j];
           }
           // const size_t j = currentList[jNeighIndex];
 
@@ -961,7 +975,13 @@ class LJFunctor
             }
           }
 
-          if (calculateGlobals) {
+          if constexpr (calculateGlobals) {
+            SoAFloatPrecision shift6 = const_shift6;
+            if constexpr (useMixing and applyShift) {
+              const SoAFloatPrecision tmpShift1 = sigmaSquared * invCutoffSquared;
+              const SoAFloatPrecision tmpShift2 = tmpShift1 * tmpShift1 * tmpShift1;
+              shift6 = epsilon24 * (tmpShift2 - tmpShift2 * tmpShift2);
+            }
             SoAFloatPrecision virialx = drx * fx;
             SoAFloatPrecision virialy = dry * fy;
             SoAFloatPrecision virialz = drz * fz;
@@ -1002,13 +1022,6 @@ class LJFunctor
     for (size_t jNeighIndex = joff; jNeighIndex < neighborListSize; ++jNeighIndex) {
       size_t j = neighborList[jNeighIndex];
       if (indexFirst == j) continue;
-      if constexpr (useMixing) {
-        sigmaSquared = _PPLibrary->getMixingSigmaSquared(typeptr1[indexFirst], typeptr2[j]);
-        epsilon24 = _PPLibrary->getMixing24Epsilon(typeptr1[indexFirst], typeptr2[j]);
-        if constexpr (applyShift) {
-          shift6 = _PPLibrary->getMixingShift6(typeptr1[indexFirst], typeptr2[j]);
-        }
-      }
 
       const auto ownedStateJ = ownedStatePtr[j];
       if (ownedStateJ == autopas::OwnershipState::dummy) {
@@ -1031,6 +1044,20 @@ class LJFunctor
 
       if (dr2 > cutoffSquared) {
         continue;
+      }
+
+      SoAFloatPrecision sigmaSquared = const_sigmaSquared;
+      SoAFloatPrecision epsilon24 = const_epsilon24;
+      SoAFloatPrecision shift6 = const_shift6;
+      if constexpr (useMixing) {
+        const SoAFloatPrecision sigma = halfSigmaI + halfSigmaptr[j];
+        sigmaSquared = sigma * sigma;
+        epsilon24 = sqrtEpsilonI * sqrtEpsilonptr[j];
+        if constexpr (applyShift and calculateGlobals) {
+          const SoAFloatPrecision tmpShift1 = sigmaSquared * invCutoffSquared;
+          const SoAFloatPrecision tmpShift2 = tmpShift1 * tmpShift1 * tmpShift1;
+          shift6 = epsilon24 * (tmpShift2 - tmpShift2 * tmpShift2);
+        }
       }
 
       const SoAFloatPrecision invdr2 = 1. / dr2;
@@ -1193,9 +1220,12 @@ class LJFunctor
   static_assert(sizeof(AoSThreadDataFLOPs) % 64 == 0, "AoSThreadDataFLOPs has wrong size");
 
   const double _cutoffSquared;
+  const double _invCutoffSquared;
   // not const because they might be reset through PPL
   double _epsilon24, _sigmaSquared, _shift6 = 0;
 
+  // Particle properties library used when useMixing == true (by loadExtraSoAAttributes for per-site SoA columns and
+  // by AoSFunctor for pairwise mixing lookups).
   ParticlePropertiesLibrary<SoAFloatPrecision, size_t> *_PPLibrary = nullptr;
 
   // sum of the potential energy, only calculated if calculateGlobals is true

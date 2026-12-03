@@ -78,6 +78,9 @@ struct LJFunAVXShiftMixGlob : public LJFunAVXMol<true, true, true> {
 struct LJFunAVXShiftNoMixGlob : public LJFunAVXMol<true, false, true> {
   using LJFunAVXMol<true, false, true>::LJFunctorAVX;
 };
+struct LJFunHWYShiftMixGlob : public LJFunHWYMol<true, true, true> {
+  using LJFunHWYMol<true, true, true>::LJFunctorHWY;
+};
 struct LJFunHWYShiftNoMixGlob : public LJFunHWYMol<true, false, true> {
   using LJFunHWYMol<true, false, true>::LJFunctorHWY;
 };

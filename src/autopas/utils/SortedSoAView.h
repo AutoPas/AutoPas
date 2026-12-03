@@ -49,7 +49,10 @@ class SortedSoAView {
       : _source(source), _sortedSoa(cachedSoa), _projIdx(cachedProjIdx) {
     const size_t n = source.size();
     if (n == 0) {
-      _sortedSoa.resizeArrays(0);
+      resizeArraysImpl(std::make_index_sequence<Functor_T::getNeededAttr(std::false_type()).size()>{},
+                       std::make_index_sequence<Functor_T::numExtraSoAAttrs>{},
+                       std::make_index_sequence<Functor_T::getComputedAttr().size()>{}, 0);
+      _projIdx.clear();
       return;
     }
 
@@ -63,13 +66,15 @@ class SortedSoAView {
     }
     std::sort(_projIdx.begin(), _projIdx.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
 
-    // Step 2: resize all arrays (value-initializes to 0, covering the computed attributes).
-    _sortedSoa.resizeArrays(n);
+    // Step 2: resize arrays for needed (base + extra) and computed attributes.
+    resizeArraysImpl(std::make_index_sequence<Functor_T::getNeededAttr(std::false_type()).size()>{},
+                     std::make_index_sequence<Functor_T::numExtraSoAAttrs>{},
+                     std::make_index_sequence<Functor_T::getComputedAttr().size()>{}, n);
 
-    // Step 3: pack getNeededAttr(std::false_type) attributes from source in sorted order.
-    // std::false_type as this variant of getNeededAttr includes only the read only attributes, preventing race
-    // conditions.
-    packNeededImpl(std::make_index_sequence<Functor_T::getNeededAttr(std::false_type()).size()>{}, n);
+    // Step 3: pack needed base and extra attributes from source in sorted order.
+    // std::false_type as this variant includes only the read-only attributes, preventing race conditions.
+    packNeededImpl(std::make_index_sequence<Functor_T::getNeededAttr(std::false_type()).size()>{},
+                   std::make_index_sequence<Functor_T::numExtraSoAAttrs>{}, n);
 
     // Step 4: zero getComputedAttr() attributes so the functor accumulates from 0.
     zeroComputedImpl(std::make_index_sequence<Functor_T::getComputedAttr().size()>{}, n);
@@ -86,20 +91,22 @@ class SortedSoAView {
    * via +=. Must be called after the functor to commit writes.
    */
   void scatterBack() {
+    if (_projIdx.empty()) {
+      return;
+    }
     scatterBackImpl(std::make_index_sequence<Functor_T::getComputedAttr().size()>{}, _projIdx.size());
   }
 
  private:
   /**
-   * Copies the attribute at compile-time index AttrIdx from _source into _sortedSoa in sorted order.
-   * @tparam AttrIdx Index into Functor_T::getNeededAttr(std::false_type).
+   * Copies the base attribute at compile-time index attribute from _source into _sortedSoa in sorted order.
+   * @tparam attribute Index into Functor_T::getNeededAttr(std::false_type).
    * @param n Number of particles.
    */
-  template <size_t AttrIdx>
-  void packAttr(size_t n) {
-    // std::false_type as this variant of getNeededAttr includes only the read only attributes, preventing race
-    // conditions.
-    constexpr size_t attr = static_cast<size_t>(Functor_T::getNeededAttr(std::false_type())[AttrIdx]);
+  template <size_t attribute>
+  void packBaseAttr(size_t n) {
+    // std::false_type as this variant includes only the read-only attributes, preventing race conditions.
+    constexpr auto attr = static_cast<size_t>(Functor_T::getNeededAttr(std::false_type())[attribute]);
     auto *dst = _sortedSoa.template begin<attr>();
     const auto *src = _source.template begin<attr>();
     for (size_t i = 0; i < n; ++i) {
@@ -108,46 +115,81 @@ class SortedSoAView {
   }
 
   /**
-   * Expands the index sequence and calls packAttr for each needed attribute.
-   * @tparam AttrIdxs Indices into Functor_T::getNeededAttr(std::false_type).
+   * Copies the functor-specific extra column at 0-based index extraIdx from _source into _sortedSoa in sorted order.
+   * @tparam extraIdx 0-based extra column index.
    * @param n Number of particles.
    */
-  template <size_t... AttrIdxs>
-  void packNeededImpl(std::index_sequence<AttrIdxs...>, size_t n) {
-    (packAttr<AttrIdxs>(n), ...);
+  template <size_t extraIdx>
+  void packExtraAttr(size_t n) {
+    using ExtraT = typename Functor_T::template ExtraSoAAttrType<extraIdx>;
+    auto *dst = _sortedSoa.template extraBegin<ExtraT, extraIdx>();
+    const auto *src = _source.template extraBegin<ExtraT, extraIdx>();
+    for (size_t i = 0; i < n; ++i) {
+      dst[i] = src[_projIdx[i].second];
+    }
   }
 
   /**
-   * Zeroes the computed attribute at compile-time index AttrIdx in _sortedSoa.
-   * @tparam AttrIdx Index into Functor_T::getComputedAttr().
+   * Expands the index sequences and packs each needed base and extra attribute.
+   * @tparam BaseI Indices into Functor_T::getNeededAttr(std::false_type).
+   * @tparam ExtraI 0-based indices into functor-specific extra columns.
    * @param n Number of particles.
    */
-  template <size_t AttrIdx>
+  template <size_t... BaseI, size_t... ExtraI>
+  void packNeededImpl(std::index_sequence<BaseI...>, std::index_sequence<ExtraI...>, size_t n) {
+    (packBaseAttr<BaseI>(n), ...);
+    (packExtraAttr<ExtraI>(n), ...);
+  }
+
+  /**
+   * Zeroes the computed attribute at compile-time index attribute in _sortedSoa.
+   * @tparam attribute Index into Functor_T::getComputedAttr().
+   * @param n Number of particles.
+   */
+  template <size_t attribute>
   void zeroAttr(size_t n) {
-    constexpr size_t attr = static_cast<size_t>(Functor_T::getComputedAttr()[AttrIdx]);
+    constexpr auto attr = static_cast<size_t>(Functor_T::getComputedAttr()[attribute]);
     auto *ptr = _sortedSoa.template begin<attr>();
     std::fill(ptr, ptr + n, 0);
   }
 
   /**
    * Expands the index sequence and calls zeroAttr for each computed attribute.
-   * @tparam AttrIdxs Indices into Functor_T::getComputedAttr().
+   * @tparam attributes Indices into Functor_T::getComputedAttr().
    * @param n Number of particles.
    */
-  template <size_t... AttrIdxs>
-  void zeroComputedImpl(std::index_sequence<AttrIdxs...>, size_t n) {
-    (zeroAttr<AttrIdxs>(n), ...);
+  template <size_t... attributes>
+  void zeroComputedImpl(std::index_sequence<attributes...>, size_t n) {
+    (zeroAttr<attributes>(n), ...);
   }
 
   /**
-   * Adds the computed attribute at compile-time index AttrIdx from _sortedSoa back to _source
-   * using the original-index mapping in projIdx.
-   * @tparam AttrIdx Index into Functor_T::getComputedAttr().
+   * Resizes _sortedSoa for all needed (base + typed extra) and computed attributes of Functor_T.
+   * @tparam BaseNeededI Indices into Functor_T::getNeededAttr(std::false_type()).
+   * @tparam ExtraI 0-based indices into functor-specific extra columns.
+   * @tparam ComputedI Indices into Functor_T::getComputedAttr().
    * @param n Number of particles.
    */
-  template <size_t AttrIdx>
+  template <size_t... BaseNeededI, size_t... ExtraI, size_t... ComputedI>
+  void resizeArraysImpl(std::index_sequence<BaseNeededI...>, std::index_sequence<ExtraI...>,
+                        std::index_sequence<ComputedI...>, size_t n) {
+    _sortedSoa.template resizeArraysForAttributes<static_cast<size_t>(
+                                                      Functor_T::getNeededAttr(std::false_type())[BaseNeededI])...,
+                                                  static_cast<size_t>(Functor_T::getComputedAttr()[ComputedI])...>(n);
+    if constexpr (sizeof...(ExtraI) > 0) {
+      _sortedSoa.template resizeExtraColumns<typename Functor_T::template ExtraSoAAttrType<ExtraI>...>(n);
+    }
+  }
+
+  /**
+   * Adds the computed attribute at compile-time index attribute from _sortedSoa back to _source
+   * using the original-index mapping in projIdx.
+   * @tparam attribute Index into Functor_T::getComputedAttr().
+   * @param n Number of particles.
+   */
+  template <size_t attribute>
   void scatterAttr(size_t n) {
-    constexpr size_t attr = static_cast<size_t>(Functor_T::getComputedAttr()[AttrIdx]);
+    constexpr auto attr = static_cast<size_t>(Functor_T::getComputedAttr()[attribute]);
     auto *orig = _source.template begin<attr>();
     const auto *sorted = _sortedSoa.template begin<attr>();
     for (size_t i = 0; i < n; ++i) {
@@ -157,12 +199,12 @@ class SortedSoAView {
 
   /**
    * Expands the index sequence and calls scatterAttr for each computed attribute.
-   * @tparam AttrIdxs Indices into Functor_T::getComputedAttr().
+   * @tparam attributes Indices into Functor_T::getComputedAttr().
    * @param n Number of particles.
    */
-  template <size_t... AttrIdxs>
-  void scatterBackImpl(std::index_sequence<AttrIdxs...>, size_t n) {
-    (scatterAttr<AttrIdxs>(n), ...);
+  template <size_t... attributes>
+  void scatterBackImpl(std::index_sequence<attributes...>, size_t n) {
+    (scatterAttr<attributes>(n), ...);
   }
 
   SoAView<SoAArraysType> _source;

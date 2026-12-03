@@ -7,11 +7,15 @@
 
 #pragma once
 
+#include <array>
+#include <tuple>
 #include <type_traits>
+#include <utility>
 
 #include "autopas/options/DataLayoutOption.h"
 #include "autopas/options/VectorizationPatternOption.h"
 #include "autopas/utils/AlignedAllocator.h"
+#include "autopas/utils/AutoPasMacros.h"
 #include "autopas/utils/SoAView.h"
 #include "autopas/utils/logging/FLOPLogger.h"
 
@@ -25,6 +29,37 @@ enum class FunctorN3Modes {
   Newton3Off,
   Both,
 };
+
+namespace internal {
+
+/**
+ * Helper trait to deduce the tuple-like return type of F::loadExtraSoAAttributes().
+ * Evaluates to std::tuple<> when HasExtra is false (i.e. F::numExtraSoAAttrs == 0).
+ * @tparam Particle_T Particle type passed to loadExtraSoAAttributes().
+ * @tparam F Derived functor type.
+ * @tparam HasExtra True if F declares at least one extra SoA attribute.
+ */
+template <class Particle_T, class F, bool HasExtra = (F::numExtraSoAAttrs > 0)>
+struct ExtraSoAAttrsTupleHelper {
+  /// Deduced tuple-like type (empty tuple when no extra SoA attributes are declared).
+  using type = std::tuple<>;
+};
+
+/**
+ * Specialization of ExtraSoAAttrsTupleHelper when F declares one or more extra SoA attributes.
+ * @tparam Particle_T Particle type passed to loadExtraSoAAttributes().
+ * @tparam F Derived functor type.
+ */
+template <class Particle_T, class F>
+struct ExtraSoAAttrsTupleHelper<Particle_T, F, true> {
+  /// Deduced tuple-like return type of F::loadExtraSoAAttributes(const Particle_T &).
+  using type = std::remove_cvref_t<decltype(std::declval<const F &>().loadExtraSoAAttributes(
+      std::declval<const Particle_T &>()))>;
+  static_assert(std::tuple_size_v<type> == F::numExtraSoAAttrs,
+                "loadExtraSoAAttributes() must return an array/tuple of size numExtraSoAAttrs.");
+};
+
+}  // namespace internal
 
 /**
  * Functor base class.
@@ -71,6 +106,42 @@ class Functor {
   virtual void endTraversal(bool newton3){};
 
   /**
+   * Number of base attributes defined in SoAArraysType.
+   */
+  static constexpr size_t NumBaseAttrs = std::tuple_size_v<SoAArraysType>;
+
+  /**
+   * SoA attribute index for a functor-specific extra column (0-based).
+   * @tparam extraIndex 0-based index of the extra column.
+   */
+  template <size_t extraIndex>
+  static constexpr size_t extraAttr = NumBaseAttrs + extraIndex;
+
+  /**
+   * Number of functor-specific extra SoA columns loaded per particle.
+   * Derived functors that override this to a non-zero value must also implement a public
+   * `loadExtraSoAAttributes(const Particle_T &) const` returning a tuple-like object (e.g. `std::array`, `std::tuple`,
+   * or `std::pair`) of size `numExtraSoAAttrs` with arbitrary non-bool element types.
+   */
+  static constexpr size_t numExtraSoAAttrs = 0;
+
+  /**
+   * Tuple-like return type of Functor_T::loadExtraSoAAttributes(), or std::tuple<> when numExtraSoAAttrs == 0.
+   * @tparam F Functor type (defaults to CRTP Functor_T; defaulted so it is evaluated lazily once Functor_T is
+   * complete).
+   */
+  template <typename F = Functor_T>
+  using ExtraSoAAttrsTuple = typename internal::ExtraSoAAttrsTupleHelper<Particle_T, F>::type;
+
+  /**
+   * Element type of the extra SoA column at 0-based index extraIndex.
+   * @tparam extraIndex 0-based index of the extra column.
+   * @tparam F Functor type (defaults to CRTP Functor_T).
+   */
+  template <size_t extraIndex, typename F = Functor_T>
+  using ExtraSoAAttrType = std::remove_cvref_t<std::tuple_element_t<extraIndex, ExtraSoAAttrsTuple<F>>>;
+
+  /**
    * Get attributes needed for computation.
    * @return Attributes needed for computation.
    * @todo C++20: make this function virtual
@@ -84,8 +155,21 @@ class Functor {
    * @return Attributes needed for computation.
    * @todo C++20: make this function virtual
    */
-  constexpr static std::array<typename Particle_T::AttributeNames, 0> getNeededAttr(std::false_type) {
-    return Functor_T::getNeededAttr();
+  constexpr static auto getNeededAttr(std::false_type) { return Functor_T::getNeededAttr(); }
+
+  /**
+   * Get all SoA attribute indices needed for computation (base getNeededAttr() plus functor-specific extra columns).
+   * @return Array of size_t SoA attribute indices.
+   */
+  constexpr static auto getAllNeededAttr() { return concatWithExtraAttrs(Functor_T::getNeededAttr()); }
+
+  /**
+   * Get all read-only SoA attribute indices needed without N3 optimization (base getNeededAttr(std::false_type) plus
+   * functor-specific extra columns).
+   * @return Array of size_t SoA attribute indices.
+   */
+  constexpr static auto getAllNeededAttr(std::false_type) {
+    return concatWithExtraAttrs(Functor_T::getNeededAttr(std::false_type{}));
   }
 
   /**
@@ -125,7 +209,18 @@ class Functor {
    */
   template <class ParticleCell>
   void SoALoader(ParticleCell &cell, SoA<SoAArraysType> &soa, size_t offset, bool skipSoAResize) {
-    SoALoaderImpl(cell, soa, offset, skipSoAResize, std::make_index_sequence<Functor_T::getNeededAttr().size()>{});
+    SoALoaderImpl(cell, soa, offset, skipSoAResize, std::make_index_sequence<Functor_T::getNeededAttr().size()>{},
+                  std::make_index_sequence<Functor_T::numExtraSoAAttrs>{});
+  }
+
+  /**
+   * Resizes the SoA buffer for all needed attributes (including functor-specific extra columns) of this functor.
+   * @param soa Structure of arrays to resize.
+   * @param length New size of the SoA buffer.
+   */
+  void resizeSoA(::autopas::SoA<SoAArraysType> &soa, size_t length) {
+    resizeSoAImpl(soa, length, std::make_index_sequence<Functor_T::getNeededAttr().size()>{},
+                  std::make_index_sequence<Functor_T::numExtraSoAAttrs>{});
   }
 
   /**
@@ -219,44 +314,79 @@ class Functor {
 
  private:
   /**
-   * Implements loading of SoA buffers.
+   * Concatenates base attribute indices with functor-specific extra column indices.
+   */
+  template <class AttrArray_T>
+  constexpr static auto concatWithExtraAttrs(const AttrArray_T &baseAttrs) {
+    constexpr size_t numBase = std::tuple_size_v<AttrArray_T>;
+    constexpr size_t numExtra = Functor_T::numExtraSoAAttrs;
+    std::array<size_t, numBase + numExtra> result{};
+    for (size_t i = 0; i < numBase; ++i) {
+      result[i] = static_cast<size_t>(baseAttrs[i]);
+    }
+    for (size_t i = 0; i < numExtra; ++i) {
+      result[numBase + i] = NumBaseAttrs + i;
+    }
+    return result;
+  }
+
+  /**
+   * Helper to resize SoA buffer for all needed attributes (base + typed extra columns).
+   */
+  template <std::size_t... BaseI, std::size_t... ExtraI>
+  void resizeSoAImpl(::autopas::SoA<SoAArraysType> &soa, size_t length, std::index_sequence<BaseI...>,
+                     std::index_sequence<ExtraI...>) {
+    soa.template resizeArraysForAttributes<static_cast<std::size_t>(Functor_T::getNeededAttr()[BaseI])...>(length);
+    if constexpr (sizeof...(ExtraI) > 0) {
+      soa.template resizeExtraColumns<ExtraSoAAttrType<ExtraI>...>(length);
+    }
+  }
+
+  /**
+   * Implements loading of SoA buffers (base particle attributes and any functor-specific extra columns) in a single
+   * pass over the cell.
    * @tparam cell_t Cell type.
-   * @tparam I Attribute.
+   * @tparam BaseI Indices into Functor_T::getNeededAttr().
+   * @tparam ExtraI Indices into functor-specific extra SoA columns (0..numExtraSoAAttrs-1).
    * @param cell Cell from where the data is loaded.
    * @param soa  Structure of arrays where the data is copied to.
-   * @param offset Offset within the SoA. The data of the cell should be added
+   * @param offset Offset within the SoA. The data of the cell should be added to the SoA with the specified offset.
    * @param skipSoAResize If resizing of the SoA buffers should be skipped or not. If this is called with true, it must
    * be ensured before the call that there is sufficient capacity in the SoA.
-   * to the SoA with the specified offset.
    */
-
-  template <typename cell_t, std::size_t... I>
+  template <typename cell_t, std::size_t... BaseI, std::size_t... ExtraI>
   void SoALoaderImpl(cell_t &cell, ::autopas::SoA<SoAArraysType> &soa, size_t offset, bool skipSoAResize,
-                     std::index_sequence<I...>) {
+                     std::index_sequence<BaseI...>, std::index_sequence<ExtraI...>) {
     if (not skipSoAResize) {
-      soa.resizeArrays(offset + cell.size());
+      soa.template resizeArraysForAttributes<static_cast<std::size_t>(Functor_T::getNeededAttr()[BaseI])...>(
+          offset + cell.size());
+      if constexpr (sizeof...(ExtraI) > 0) {
+        soa.template resizeExtraColumns<ExtraSoAAttrType<ExtraI>...>(offset + cell.size());
+      }
     }
 
     if (cell.isEmpty()) return;
 
     /**
-     * Store the start address of all needed arrays inside the SoA buffer in a tuple. This avoids unnecessary look ups
+     * Store the start address of all needed arrays inside the SoA buffer in tuples. This avoids unnecessary look ups
      * in the following loop.
      */
     // maybe_unused necessary because gcc doesn't understand that pointer is used later
-    [[maybe_unused]] auto const pointer = std::make_tuple(soa.template begin<Functor_T::getNeededAttr()[I]>()...);
+    [[maybe_unused]] auto const basePointers =
+        std::make_tuple(soa.template begin<static_cast<std::size_t>(Functor_T::getNeededAttr()[BaseI])>()...);
+    [[maybe_unused]] auto const extraPointers =
+        std::make_tuple(soa.template extraBegin<ExtraSoAAttrType<ExtraI>, ExtraI>()...);
 
     auto cellIter = cell.begin();
     // load particles in SoAs
     for (size_t i = offset; cellIter != cell.end(); ++cellIter, ++i) {
-      /**
-       * The following statement writes the values of all attributes defined in neededAttr into the respective position
-       * inside the SoA buffer. I represents the index inside neededAttr. The whole expression is folded sizeof...(I)
-       * times over the comma operator. E.g. like this (std::index_sequence<I...> = 0, 1):
-       * ((std::get<0>(pointer)[i] = cellIter->template get<Functor_T::getNeededAttr()[0]>()),
-       * (std::get<1>(pointer)[i] = cellIter->template get<Functor_T::getNeededAttr()[1]>()))
-       */
-      ((std::get<I>(pointer)[i] = cellIter->template get<Functor_T::getNeededAttr()[I]>()), ...);
+      ((std::get<BaseI>(basePointers)[i] = cellIter->template get<Functor_T::getNeededAttr()[BaseI]>()), ...);
+      if constexpr (Functor_T::numExtraSoAAttrs > 0) {
+        const auto extraVals = static_cast<const Functor_T *>(this)->loadExtraSoAAttributes(*cellIter);
+        static_assert(std::tuple_size_v<std::remove_cvref_t<decltype(extraVals)>> == Functor_T::numExtraSoAAttrs,
+                      "loadExtraSoAAttributes() must return an array/tuple of size numExtraSoAAttrs.");
+        ((std::get<ExtraI>(extraPointers)[i] = std::get<ExtraI>(extraVals)), ...);
+      }
     }
   }
 
