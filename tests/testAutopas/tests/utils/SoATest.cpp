@@ -532,28 +532,29 @@ TEST_F(SoATest, SoATestSelectiveResizingAndViewAppend) {
 }
 
 /**
- * Verifies that extraRead() and extraWrite() throw std::out_of_range for unallocated or untyped extra columns.
+ * Verifies that extraRead() and extraWrite() throw AutoPasException for unallocated or untyped extra columns.
  */
 TEST_F(SoATest, SoATestUnallocatedExtraColumnAccessThrows) {
   using autopas::ParticleBaseFP64;
+  using AutoPasException = autopas::utils::ExceptionHandler::AutoPasException;
   using SoAType = autopas::SoA<ParticleBaseFP64::SoAArraysType>;
 
   SoAType soa;
   soa.resizeArrays(2);
 
-  // Extra columns were not allocated, extraRead and extraWrite must throw std::out_of_range
-  EXPECT_THROW((void)soa.extraRead<double>(0, 0), std::out_of_range);
-  EXPECT_THROW(soa.extraWrite<double>(0, 0, 1.0), std::out_of_range);
+  // Extra columns were not allocated, extraRead and extraWrite must throw AutoPasException
+  EXPECT_THROW((void)soa.extraRead<double>(0, 0), AutoPasException);
+  EXPECT_THROW(soa.extraWrite<double>(0, 0, 1.0), AutoPasException);
 
   // Allocating column 1 leaves column 0 untyped (gap) and column 2 out of range.
   soa.resizeExtraColumn<double>(1, 2);
   EXPECT_NO_THROW(soa.extraWrite<double>(1, 0, 2.5));
   EXPECT_DOUBLE_EQ(soa.extraRead<double>(1, 0), 2.5);
 
-  EXPECT_THROW((void)soa.extraRead<double>(0, 0), std::out_of_range);
-  EXPECT_THROW(soa.extraWrite<double>(0, 0, 1.5), std::out_of_range);
-  EXPECT_THROW((void)soa.extraRead<double>(2, 0), std::out_of_range);
-  EXPECT_THROW(soa.extraWrite<double>(2, 0, 3.5), std::out_of_range);
+  EXPECT_THROW((void)soa.extraRead<double>(0, 0), AutoPasException);
+  EXPECT_THROW(soa.extraWrite<double>(0, 0, 1.5), AutoPasException);
+  EXPECT_THROW((void)soa.extraRead<double>(2, 0), AutoPasException);
+  EXPECT_THROW(soa.extraWrite<double>(2, 0, 3.5), AutoPasException);
 }
 
 /**
@@ -825,10 +826,11 @@ TEST_F(SoATest, SoATestStaleColumnTailClamping) {
   EXPECT_EQ(soa.extraColumn<double>(0).size(), 2);
 
   // Access past logical size() must throw even on columns that retained a larger backing vector.
-  EXPECT_THROW(soa.read<ParticleBaseFP64::AttributeNames::forceX>(2), std::out_of_range);
-  EXPECT_THROW((void)soa.extraRead<double>(0, 2), std::out_of_range);
-  EXPECT_THROW(soa.write<ParticleBaseFP64::AttributeNames::forceX>(2, 0.0), std::out_of_range);
-  EXPECT_THROW(soa.extraWrite<double>(0, 2, 0.0), std::out_of_range);
+  using AutoPasException = autopas::utils::ExceptionHandler::AutoPasException;
+  EXPECT_THROW(soa.read<ParticleBaseFP64::AttributeNames::forceX>(2), AutoPasException);
+  EXPECT_THROW((void)soa.extraRead<double>(0, 2), AutoPasException);
+  EXPECT_THROW(soa.write<ParticleBaseFP64::AttributeNames::forceX>(2, 0.0), AutoPasException);
+  EXPECT_THROW(soa.extraWrite<double>(0, 2, 0.0), AutoPasException);
 
   // Appending soa into a destination must copy only the logical 2 particles, not the 5-element stale tail.
   SoAType dst;

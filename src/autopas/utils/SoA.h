@@ -10,7 +10,6 @@
 #include <cassert>
 #include <concepts>
 #include <span>
-#include <stdexcept>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -157,9 +156,18 @@ class SoA {
   void write(size_t particleId, const ValueType &value) {
     static_assert(attribute < NumBaseAttrs, "Use extraWrite<T>(col, particleId, value) for extra columns.");
     if (particleId >= _size) {
-      throw std::out_of_range("SoA::write: particleId out of range.");
+      utils::ExceptionHandler::exception("SoA::write: requested particle id ({}) is out of range for SoA size ({}).",
+                                         particleId, _size);
+      return;
     }
-    soaStorage.template get<attribute>().at(particleId) = value;
+    auto &column = soaStorage.template get<attribute>();
+    if (particleId >= column.size()) {
+      utils::ExceptionHandler::exception(
+          "SoA::write: requested particle id ({}) is out of range for attribute array size ({}).", particleId,
+          column.size());
+      return;
+    }
+    column[particleId] = value;
   }
 
   /**
@@ -172,9 +180,16 @@ class SoA {
   template <typename T>
   void extraWrite(size_t col, size_t particleId, const T &value) {
     if (particleId >= _size) {
-      throw std::out_of_range("SoA::extraWrite: particleId out of range.");
+      utils::ExceptionHandler::exception(
+          "SoA::extraWrite: requested particle id ({}) is out of range for SoA size ({}).", particleId, _size);
+      return;
     }
-    _extraColumns.at(col).template write<T>(particleId, value);
+    if (col >= _extraColumns.size()) {
+      utils::ExceptionHandler::exception("SoA::extraWrite: requested extra column ({}) is out of range ({} allocated).",
+                                         col, _extraColumns.size());
+      return;
+    }
+    _extraColumns[col].template write<T>(particleId, value);
   }
 
   /**
@@ -219,7 +234,9 @@ class SoA {
   template <size_t... attributes, class ValueArrayType>
   void writeMultiple(size_t particleId, const ValueArrayType &values) {
     if (particleId >= _size) {
-      throw std::out_of_range("SoA::writeMultiple: particleId out of range.");
+      utils::ExceptionHandler::exception(
+          "SoA::writeMultiple: requested particle id ({}) is out of range for SoA size ({}).", particleId, _size);
+      return;
     }
     write_impl<attributes...>(particleId, values);
   }
@@ -234,7 +251,9 @@ class SoA {
   template <size_t... attributes, size_t N = sizeof...(attributes)>
   void writeMultiple(size_t particleId, const std::array<double, N> &values) {
     if (particleId >= _size) {
-      throw std::out_of_range("SoA::writeMultiple: particleId out of range.");
+      utils::ExceptionHandler::exception(
+          "SoA::writeMultiple: requested particle id ({}) is out of range for SoA size ({}).", particleId, _size);
+      return;
     }
     write_impl<attributes...>(particleId, values);
   }
@@ -266,10 +285,20 @@ class SoA {
   template <size_t attribute>
   auto read(size_t particleId) const {
     static_assert(attribute < NumBaseAttrs, "Use extraRead<T>(col, particleId) for extra columns.");
+    const auto &column = soaStorage.template get<attribute>();
+    using ValueT = typename std::remove_cvref_t<decltype(column)>::value_type;
     if (particleId >= _size) {
-      throw std::out_of_range("SoA::read: particleId out of range.");
+      utils::ExceptionHandler::exception("SoA::read: requested particle id ({}) is out of range for SoA size ({}).",
+                                         particleId, _size);
+      return ValueT{};
     }
-    return soaStorage.template get<attribute>().at(particleId);
+    if (particleId >= column.size()) {
+      utils::ExceptionHandler::exception(
+          "SoA::read: requested particle id ({}) is out of range for attribute array size ({}).", particleId,
+          column.size());
+      return ValueT{};
+    }
+    return column[particleId];
   }
 
   /**
@@ -282,9 +311,16 @@ class SoA {
   template <typename T>
   [[nodiscard]] T extraRead(size_t col, size_t particleId) const {
     if (particleId >= _size) {
-      throw std::out_of_range("SoA::extraRead: particleId out of range.");
+      utils::ExceptionHandler::exception(
+          "SoA::extraRead: requested particle id ({}) is out of range for SoA size ({}).", particleId, _size);
+      return T{};
     }
-    return _extraColumns.at(col).template read<T>(particleId);
+    if (col >= _extraColumns.size()) {
+      utils::ExceptionHandler::exception("SoA::extraRead: requested extra column ({}) is out of range ({} allocated).",
+                                         col, _extraColumns.size());
+      return T{};
+    }
+    return _extraColumns[col].template read<T>(particleId);
   }
 
   /**
@@ -458,7 +494,14 @@ class SoA {
   template <size_t attribute, size_t... attributes, class ValueArrayType>
   void read_impl(size_t particleId, ValueArrayType &values, int _current = 0) const {
     static_assert(attribute < NumBaseAttrs, "SoA::readMultiple only accepts base attributes.");
-    values[_current] = soaStorage.template get<attribute>().at(particleId);
+    const auto &column = soaStorage.template get<attribute>();
+    if (particleId >= column.size()) {
+      utils::ExceptionHandler::exception(
+          "SoA::readMultiple: requested particle id ({}) is out of range for attribute array size ({}).", particleId,
+          column.size());
+      return;
+    }
+    values[_current] = column[particleId];
     read_impl<attributes...>(particleId, values, _current + 1);
   }
 
@@ -471,7 +514,14 @@ class SoA {
   template <size_t attribute, size_t... attributes, class ValueArrayType>
   void write_impl(size_t particleId, const ValueArrayType &values, int _current = 0) {
     static_assert(attribute < NumBaseAttrs, "SoA::writeMultiple only accepts base attributes.");
-    soaStorage.template get<attribute>().at(particleId) = values[_current];
+    auto &column = soaStorage.template get<attribute>();
+    if (particleId >= column.size()) {
+      utils::ExceptionHandler::exception(
+          "SoA::writeMultiple: requested particle id ({}) is out of range for attribute array size ({}).", particleId,
+          column.size());
+      return;
+    }
+    column[particleId] = values[_current];
     write_impl<attributes...>(particleId, values, _current + 1);
   }
 

@@ -10,7 +10,6 @@
 #include <cstddef>
 #include <new>
 #include <span>
-#include <stdexcept>
 #include <type_traits>
 #include <typeinfo>
 #include <utility>
@@ -25,34 +24,46 @@ namespace autopas::internal {
 /**
  * Type-erased, cache-line-aligned column for dynamically allocated extra SoA attributes.
  *
- * Stores a `std::vector<T, AlignedAllocator<T>>` inline in a fixed-size aligned buffer alongside a static operations
- * table, giving:
- * - Zero extra heap allocations (only the aligned backing array of the vector itself).
- * - Single-load pointer access via data<T>() on the hot path.
+ * A `SoA<SoAArraysType>` does not know at compile time which functor (or element types) will use its extra columns.
+ * This class stores a real `std::vector<T, AlignedAllocator<T>>` directly inside a fixed-size inline byte buffer
+ * alongside a static operations table for `T`:
+ *
+ *   +------------------------------------------+------------------------+
+ *   | _storage (sizeof(AlignedVec<double>))    | _typeOps (const TypeOps *)     |
+ *   | inline AlignedVec<T> via placement-new   | static vtable for T    |
+ *   +------------------------------------------+------------------------+
+ *
+ * This gives:
+ * - Zero extra heap allocations (only the vector's own 64-byte-aligned data array).
+ * - Single-load hot-path access via data<T>() (compiles to a direct pointer read in Release builds).
  * - Full C++20 type safety for any non-bool value type T with alignof(T) <= DEFAULT_CACHE_LINE_SIZE.
- * - Type-agnostic lifecycle and container operations (copy, move, resize, clear, swap, popBackTo, appendFrom).
+ * - Type-agnostic SoA operations (copy, move, resize, clear, swap, popBackTo, appendFrom) via `_ops`.
  */
 class ExtraSoAColumn {
   template <typename T>
   using AlignedVec = std::vector<T, AlignedAllocator<T>>;
 
+  // A std::vector<T, AlignedAllocator<T>> only stores pointers to heap data (AlignedAllocator is stateless), so its
+  // size and alignment are identical for every non-bool T. AlignedVec<double> is used as a representative stand-in
+  // (automatically accounting for debug STL builds) and verified for each T in validateType<T>().
   static constexpr size_t StorageSize = sizeof(AlignedVec<double>);
   static constexpr size_t StorageAlign = alignof(AlignedVec<double>);
 
-  struct Ops {
-    const std::type_info *type;
+  // Static per-type operations table (manual vtable) used only by type-agnostic operations (copy/move/destroy,
+  // resize, swap, append). Hot-path data<T>() access bypasses this table completely.
+  struct TypeOps {
+    const std::type_info *elementTypeInfo;
     void (*defaultConstruct)(void *dst) noexcept;
     void (*destroy)(void *ptr) noexcept;
     void (*copyConstruct)(void *dst, const void *src);
     void (*moveConstruct)(void *dst, void *src) noexcept;
     size_t (*size)(const void *ptr) noexcept;
-    void (*clear)(void *ptr) noexcept;
     void (*resize)(void *ptr, size_t newSize);
-    void (*popBackTo)(void *ptr, size_t newSize);
     void (*swapElements)(void *ptr, size_t a, size_t b);
     void (*appendRange)(void *dst, const void *src, size_t startIndex, size_t count, size_t oldSize, bool selfAlias);
   };
 
+  // Enforces compile-time requirements on T before constructing or accessing an AlignedVec<T> in `_storage`.
   template <typename T>
   static constexpr void validateType() {
     static_assert(std::is_same_v<T, std::remove_cvref_t<T>>,
@@ -67,49 +78,40 @@ class ExtraSoAColumn {
                   "AlignedVec<T> must be nothrow move-constructible.");
   }
 
+  // Reinterprets the raw `_storage` bytes as the live AlignedVec<T> constructed via placement-new.
+  // std::launder informs the C++ object model that an AlignedVec<T> now lives at that address (zero runtime cost).
   template <typename T>
-  static const Ops &opsFor() noexcept {
+  [[nodiscard]] static AUTOPAS_ALWAYS_INLINE AlignedVec<T> &vectorAs(void *rawStorage) noexcept {
+    return *std::launder(static_cast<AlignedVec<T> *>(rawStorage));
+  }
+
+  template <typename T>
+  [[nodiscard]] static AUTOPAS_ALWAYS_INLINE const AlignedVec<T> &vectorAs(const void *rawStorage) noexcept {
+    return *std::launder(static_cast<const AlignedVec<T> *>(rawStorage));
+  }
+
+  // Returns the singleton TypeOps table for element type T (instantiated lazily only for types actually used).
+  template <typename T>
+  static const TypeOps &typeOpsFor() noexcept {
     validateType<T>();
-    static constexpr Ops ops{
+    static constexpr TypeOps typeOps{
         &typeid(T),
-        // defaultConstruct
         [](void *dst) noexcept { ::new (dst) AlignedVec<T>(); },
-        // destroy
-        [](void *ptr) noexcept { std::launder(static_cast<AlignedVec<T> *>(ptr))->~AlignedVec<T>(); },
-        // copyConstruct
-        [](void *dst, const void *src) {
-          ::new (dst) AlignedVec<T>(*std::launder(static_cast<const AlignedVec<T> *>(src)));
-        },
-        // moveConstruct
-        [](void *dst, void *src) noexcept {
-          ::new (dst) AlignedVec<T>(std::move(*std::launder(static_cast<AlignedVec<T> *>(src))));
-        },
-        // size
-        [](const void *ptr) noexcept -> size_t {
-          return std::launder(static_cast<const AlignedVec<T> *>(ptr))->size();
-        },
-        // clear
-        [](void *ptr) noexcept { std::launder(static_cast<AlignedVec<T> *>(ptr))->clear(); },
-        // resize
-        [](void *ptr, size_t newSize) { std::launder(static_cast<AlignedVec<T> *>(ptr))->resize(newSize); },
-        // popBackTo
-        [](void *ptr, size_t newSize) {
-          auto &vec = *std::launder(static_cast<AlignedVec<T> *>(ptr));
-          if (vec.size() > newSize) {
-            vec.resize(newSize);
-          }
-        },
-        // swapElements
+        [](void *ptr) noexcept { vectorAs<T>(ptr).~AlignedVec<T>(); },
+        [](void *dst, const void *src) { ::new (dst) AlignedVec<T>(vectorAs<T>(src)); },
+        [](void *dst, void *src) noexcept { ::new (dst) AlignedVec<T>(std::move(vectorAs<T>(src))); },
+        [](const void *ptr) noexcept -> size_t { return vectorAs<T>(ptr).size(); },
+        [](void *ptr, size_t newSize) { vectorAs<T>(ptr).resize(newSize); },
         [](void *ptr, size_t a, size_t b) {
-          auto &vec = *std::launder(static_cast<AlignedVec<T> *>(ptr));
-          if (a < vec.size() and b < vec.size()) {
-            std::swap(vec[a], vec[b]);
+          auto &typedVector = vectorAs<T>(ptr);
+          if (a < typedVector.size() and b < typedVector.size()) {
+            std::swap(typedVector[a], typedVector[b]);
           }
         },
-        // appendRange
         [](void *dst, const void *src, size_t startIndex, size_t count, size_t oldSize, bool selfAlias) {
-          auto &dstVec = *std::launder(static_cast<AlignedVec<T> *>(dst));
-          const auto &srcVec = *std::launder(static_cast<const AlignedVec<T> *>(src));
+          auto &dstVec = vectorAs<T>(dst);
+          const auto &srcVec = vectorAs<T>(src);
+          // Align destination length to SoA::_size before appending so heterogeneous columns stay index-aligned.
           if (dstVec.size() != oldSize) {
             dstVec.resize(oldSize);
           }
@@ -121,21 +123,41 @@ class ExtraSoAColumn {
           }
         },
     };
-    return ops;
+    return typeOps;
   }
 
-  [[nodiscard]] static bool sameType(const Ops *a, const Ops *b) noexcept {
-    return a == b or (a != nullptr and b != nullptr and *a->type == *b->type);
+  // Fast pointer compare in the common single-binary case, with std::type_info fallback across shared-library
+  // boundaries.
+  [[nodiscard]] static bool sameElementType(const TypeOps *a, const TypeOps *b) noexcept {
+    return a == b or (a != nullptr and b != nullptr and *a->elementTypeInfo == *b->elementTypeInfo);
   }
 
+  // Constructs an empty AlignedVec<T> into `_storage` (caller must ensure `_ops == nullptr`).
   template <typename T>
-  [[nodiscard]] AUTOPAS_ALWAYS_INLINE AlignedVec<T> &asVectorUnchecked() noexcept {
-    return *std::launder(reinterpret_cast<AlignedVec<T> *>(_storage));
+  void constructEmptyVector() noexcept {
+    ::new (_storage) AlignedVec<T>();
+    _typeOps = &typeOpsFor<T>();
   }
 
+  // Moves the active vector out of `other` into empty `_storage`, leaving `other` untyped.
+  void moveFrom(ExtraSoAColumn &&other) noexcept {
+    if (other._typeOps != nullptr) {
+      other._typeOps->moveConstruct(_storage, other._storage);
+      _typeOps = other._typeOps;
+      other.reset();
+    }
+  }
+
+  // Verifies that this non-empty column holds elements of type T; otherwise calls ExceptionHandler::exception and
+  // returns false (so callers return safely even if ExceptionBehavior::ignore is configured).
   template <typename T>
-  [[nodiscard]] AUTOPAS_ALWAYS_INLINE const AlignedVec<T> &asVectorUnchecked() const noexcept {
-    return *std::launder(reinterpret_cast<const AlignedVec<T> *>(_storage));
+  [[nodiscard]] bool verifyElementType(const char *callerName) const {
+    if (not isType<T>()) {
+      utils::ExceptionHandler::exception("{}: Type mismatch (column holds '{}', requested '{}').", callerName,
+                                         _typeOps->elementTypeInfo->name(), typeid(T).name());
+      return false;
+    }
+    return true;
   }
 
  public:
@@ -154,26 +176,21 @@ class ExtraSoAColumn {
    * @param other Column to copy.
    */
   ExtraSoAColumn(const ExtraSoAColumn &other) {
-    if (other._ops != nullptr) {
-      other._ops->copyConstruct(_storage, other._storage);
-      _ops = other._ops;
+    if (other._typeOps != nullptr) {
+      other._typeOps->copyConstruct(_storage, other._storage);
+      _typeOps = other._typeOps;
     }
   }
 
   /**
-   * Copy assignment operator (strong exception guarantee).
+   * Copy assignment operator (strong exception guarantee via copy-and-move).
    * @param other Column to copy.
    * @return *this
    */
   ExtraSoAColumn &operator=(const ExtraSoAColumn &other) {
     if (this != &other) {
       ExtraSoAColumn tmp(other);
-      reset();
-      if (tmp._ops != nullptr) {
-        tmp._ops->moveConstruct(_storage, tmp._storage);
-        _ops = tmp._ops;
-        tmp.reset();
-      }
+      *this = std::move(tmp);
     }
     return *this;
   }
@@ -182,13 +199,7 @@ class ExtraSoAColumn {
    * Move constructor.
    * @param other Column to move from (left in empty/untyped state).
    */
-  ExtraSoAColumn(ExtraSoAColumn &&other) noexcept {
-    if (other._ops != nullptr) {
-      other._ops->moveConstruct(_storage, other._storage);
-      _ops = other._ops;
-      other.reset();
-    }
-  }
+  ExtraSoAColumn(ExtraSoAColumn &&other) noexcept { moveFrom(std::move(other)); }
 
   /**
    * Move assignment operator.
@@ -198,11 +209,7 @@ class ExtraSoAColumn {
   ExtraSoAColumn &operator=(ExtraSoAColumn &&other) noexcept {
     if (this != &other) {
       reset();
-      if (other._ops != nullptr) {
-        other._ops->moveConstruct(_storage, other._storage);
-        _ops = other._ops;
-        other.reset();
-      }
+      moveFrom(std::move(other));
     }
     return *this;
   }
@@ -211,9 +218,9 @@ class ExtraSoAColumn {
    * Destroys the active vector and resets this column to the empty/untyped state.
    */
   void reset() noexcept {
-    if (_ops != nullptr) {
-      _ops->destroy(_storage);
-      _ops = nullptr;
+    if (_typeOps != nullptr) {
+      _typeOps->destroy(_storage);
+      _typeOps = nullptr;
     }
   }
 
@@ -225,17 +232,11 @@ class ExtraSoAColumn {
   template <typename T>
   [[nodiscard]] bool isType() const noexcept {
     validateType<T>();
-    return sameType(_ops, &opsFor<T>());
+    return sameElementType(_typeOps, &typeOpsFor<T>());
   }
 
   /**
-   * Returns true if this column has been bound to any type.
-   * @return True if typed.
-   */
-  [[nodiscard]] bool hasType() const noexcept { return _ops != nullptr; }
-
-  /**
-   * Binds this column to type T (rebinding if previously untyped or a different type) and resizes it to length.
+   * Binds this column to type T (rebinding if previously untyped or bound to a different type) and resizes it.
    * @tparam T Element type.
    * @param length New element count.
    */
@@ -244,10 +245,9 @@ class ExtraSoAColumn {
     validateType<T>();
     if (not isType<T>()) {
       reset();
-      ::new (_storage) AlignedVec<T>();
-      _ops = &opsFor<T>();
+      constructEmptyVector<T>();
     }
-    asVectorUnchecked<T>().resize(length);
+    vectorAs<T>(_storage).resize(length);
   }
 
   /**
@@ -255,8 +255,8 @@ class ExtraSoAColumn {
    * @param length New element count.
    */
   void resize(size_t length) {
-    if (_ops != nullptr) {
-      _ops->resize(_storage, length);
+    if (_typeOps != nullptr) {
+      _typeOps->resize(_storage, length);
     }
   }
 
@@ -264,24 +264,20 @@ class ExtraSoAColumn {
    * Returns the raw element count of the underlying vector (0 if untyped).
    * @return Element count.
    */
-  [[nodiscard]] size_t size() const noexcept { return _ops != nullptr ? _ops->size(_storage) : 0; }
+  [[nodiscard]] size_t size() const noexcept { return _typeOps != nullptr ? _typeOps->size(_storage) : 0; }
 
   /**
    * Clears all elements while preserving the bound type and allocated capacity.
    */
-  void clear() noexcept {
-    if (_ops != nullptr) {
-      _ops->clear(_storage);
-    }
-  }
+  void clear() { resize(0); }
 
   /**
    * Shrinks the column to newSize if it currently holds more than newSize elements.
    * @param newSize Maximum allowed size.
    */
   void popBackTo(size_t newSize) {
-    if (_ops != nullptr) {
-      _ops->popBackTo(_storage, newSize);
+    if (size() > newSize) {
+      resize(newSize);
     }
   }
 
@@ -291,8 +287,8 @@ class ExtraSoAColumn {
    * @param b Second index.
    */
   void swapElements(size_t a, size_t b) {
-    if (_ops != nullptr) {
-      _ops->swapElements(_storage, a, b);
+    if (_typeOps != nullptr) {
+      _typeOps->swapElements(_storage, a, b);
     }
   }
 
@@ -306,24 +302,26 @@ class ExtraSoAColumn {
    * @param selfAlias True if other is backed by the same SoA as this column.
    */
   void appendFrom(const ExtraSoAColumn &other, size_t startIndex, size_t count, size_t oldSize, bool selfAlias) {
-    if (count == 0 or other._ops == nullptr) {
+    if (count == 0 or other._typeOps == nullptr) {
       return;
     }
-    if (_ops == nullptr) {
-      other._ops->defaultConstruct(_storage);
-      _ops = other._ops;
-    } else if (not sameType(_ops, other._ops)) {
+    if (_typeOps == nullptr) {
+      other._typeOps->defaultConstruct(_storage);
+      _typeOps = other._typeOps;
+    } else if (not sameElementType(_typeOps, other._typeOps)) {
       if (oldSize == 0) {
+        // Rebind empty column to source's type (e.g. after clear() when switching functors).
         reset();
-        other._ops->defaultConstruct(_storage);
-        _ops = other._ops;
+        other._typeOps->defaultConstruct(_storage);
+        _typeOps = other._typeOps;
       } else {
         utils::ExceptionHandler::exception(
             "SoA::append: Cannot append extra column of type '{}' into extra column of type '{}'.",
-            other._ops->type->name(), _ops->type->name());
+            other._typeOps->elementTypeInfo->name(), _typeOps->elementTypeInfo->name());
+        return;
       }
     }
-    _ops->appendRange(_storage, other._storage, startIndex, count, oldSize, selfAlias);
+    _typeOps->appendRange(_storage, other._storage, startIndex, count, oldSize, selfAlias);
   }
 
   /**
@@ -336,16 +334,14 @@ class ExtraSoAColumn {
   template <typename T>
   size_t push(const T &value) {
     validateType<T>();
-    if (_ops == nullptr) {
-      ::new (_storage) AlignedVec<T>();
-      _ops = &opsFor<T>();
-    } else if (not isType<T>()) {
-      utils::ExceptionHandler::exception("SoA::extraPush: Type mismatch (column holds '{}', attempted to push '{}').",
-                                         _ops->type->name(), typeid(T).name());
+    if (_typeOps == nullptr) {
+      constructEmptyVector<T>();
+    } else if (not verifyElementType<T>("SoA::extraPush")) {
+      return size();
     }
-    auto &vec = asVectorUnchecked<T>();
-    vec.push_back(value);
-    return vec.size();
+    auto &typedVector = vectorAs<T>(_storage);
+    typedVector.push_back(value);
+    return typedVector.size();
   }
 
   /**
@@ -358,7 +354,7 @@ class ExtraSoAColumn {
   [[nodiscard]] AUTOPAS_ALWAYS_INLINE T *data() {
     validateType<T>();
     assert(isType<T>());
-    return asVectorUnchecked<T>().data();
+    return vectorAs<T>(_storage).data();
   }
 
   /**
@@ -371,7 +367,7 @@ class ExtraSoAColumn {
   [[nodiscard]] AUTOPAS_ALWAYS_INLINE const T *data() const {
     validateType<T>();
     assert(isType<T>());
-    return asVectorUnchecked<T>().data();
+    return vectorAs<T>(_storage).data();
   }
 
   /**
@@ -384,15 +380,11 @@ class ExtraSoAColumn {
   template <typename T>
   [[nodiscard]] std::span<const T> span(size_t maxCount) const {
     validateType<T>();
-    if (_ops == nullptr) {
+    if (_typeOps == nullptr or not verifyElementType<T>("SoA::extraColumn")) {
       return {};
     }
-    if (not isType<T>()) {
-      utils::ExceptionHandler::exception("SoA::extraColumn: Type mismatch (column holds '{}', requested '{}').",
-                                         _ops->type->name(), typeid(T).name());
-    }
-    const auto &vec = asVectorUnchecked<T>();
-    return {vec.data(), std::min(vec.size(), maxCount)};
+    const auto &typedVector = vectorAs<T>(_storage);
+    return {typedVector.data(), std::min(typedVector.size(), maxCount)};
   }
 
   /**
@@ -404,14 +396,20 @@ class ExtraSoAColumn {
   template <typename T>
   [[nodiscard]] T read(size_t index) const {
     validateType<T>();
-    if (_ops == nullptr) {
-      throw std::out_of_range("SoA::extraRead: extra column is not allocated.");
+    if (_typeOps == nullptr) {
+      utils::ExceptionHandler::exception("SoA::extraRead: extra column is not allocated.");
+      return T{};
     }
-    if (not isType<T>()) {
-      utils::ExceptionHandler::exception("SoA::extraRead: Type mismatch (column holds '{}', requested '{}').",
-                                         _ops->type->name(), typeid(T).name());
+    if (not verifyElementType<T>("SoA::extraRead")) {
+      return T{};
     }
-    return asVectorUnchecked<T>().at(index);
+    const auto &typedVector = vectorAs<T>(_storage);
+    if (index >= typedVector.size()) {
+      utils::ExceptionHandler::exception("SoA::extraRead: index ({}) out of range for column size ({}).", index,
+                                         typedVector.size());
+      return T{};
+    }
+    return typedVector[index];
   }
 
   /**
@@ -423,19 +421,28 @@ class ExtraSoAColumn {
   template <typename T>
   void write(size_t index, const T &value) {
     validateType<T>();
-    if (_ops == nullptr) {
-      throw std::out_of_range("SoA::extraWrite: extra column is not allocated.");
+    if (_typeOps == nullptr) {
+      utils::ExceptionHandler::exception("SoA::extraWrite: extra column is not allocated.");
+      return;
     }
-    if (not isType<T>()) {
-      utils::ExceptionHandler::exception("SoA::extraWrite: Type mismatch (column holds '{}', attempted to write '{}').",
-                                         _ops->type->name(), typeid(T).name());
+    if (not verifyElementType<T>("SoA::extraWrite")) {
+      return;
     }
-    asVectorUnchecked<T>().at(index) = value;
+    auto &typedVector = vectorAs<T>(_storage);
+    if (index >= typedVector.size()) {
+      utils::ExceptionHandler::exception("SoA::extraWrite: index ({}) out of range for column size ({}).", index,
+                                         typedVector.size());
+      return;
+    }
+    typedVector[index] = value;
   }
 
  private:
+  // Inline raw buffer holding the live AlignedVec<T> when _typeOps != nullptr (uninitialized/unused when _typeOps ==
+  // nullptr).
   alignas(StorageAlign) std::byte _storage[StorageSize]{};
-  const Ops *_ops{nullptr};
+  // Points to typeOpsFor<T>() for the active element type T, or nullptr if this column is currently untyped.
+  const TypeOps *_typeOps{nullptr};
 };
 
 }  // namespace autopas::internal
