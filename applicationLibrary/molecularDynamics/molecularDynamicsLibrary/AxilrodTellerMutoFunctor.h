@@ -106,7 +106,7 @@ class AxilrodTellerMutoFunctor
   /**
    * Structure of the SoAs defined by the particle.
    */
-  using SoAArraysType = typename Particle_T::SoAArraysType;
+  using SoAArraysType = typename Particle_T::template SoAArraysType<Particle_T>;
 
   /**
    * Precision of SoA entries.

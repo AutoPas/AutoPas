@@ -36,9 +36,9 @@ std::string MultisiteMoleculeLJ::toString() const {
   // clang-format off
       text << "MultisiteMoleculeLJ"
          << "\nID                 : " << _id
-         << "\nPosition           : " << _r
-         << "\nVelocity           : " << _v
-         << "\nForce              : " << _f
+         << "\nPosition           : " << getR()
+         << "\nVelocity           : " << getV()
+         << "\nForce              : " << getF()
          << "\nOld Force          : " << _oldF
          << "\nQuaternion         : " << _q
          << "\nRotational Velocity: " << _angularVel

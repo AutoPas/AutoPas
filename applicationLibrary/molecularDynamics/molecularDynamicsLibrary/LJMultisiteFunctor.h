@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include "autopas/particles/ParticleBase.h"
+
 #include "MoleculeLJ.h"
 #include "MultisiteMoleculeLJ.h"
 #include "ParticlePropertiesLibrary.h"
@@ -50,7 +52,7 @@ class LJMultisiteFunctor
   /**
    * Structure of the SoAs defined by the particle.
    */
-  using SoAArraysType = typename Particle_T::SoAArraysType;
+  using SoAArraysType = autopas::ParticleSoAArraysType<Particle_T>;
 
   /**
    * Precision of SoA entries

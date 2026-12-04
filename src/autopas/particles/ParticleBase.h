@@ -1,25 +1,34 @@
 /**
- * @file ParticleBase.h
- *
- * @date 17 Jan 2018
- * @author tchipevn
+ * @file KokkosParticleBase.h
+ * @date 28.10.2026
+ * @author Luis Gall
  */
 
 #pragma once
 
-#include <array>
-#include <sstream>
-#include <tuple>
+#include <type_traits>
+
+#ifdef AUTOPAS_ENABLE_KOKKOS
+#include "Kokkos_Core.hpp"
+#include "autopas/utils/kokkos/KokkosSoA.h"
+#endif
 
 #include "autopas/particles/OwnershipState.h"
 #include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/ArrayUtils.h"
 #include "autopas/utils/ExceptionHandler.h"
-#include "autopas/utils/SoAStorage.h"
 #include "autopas/utils/SoAType.h"
 #include "autopas/utils/markParticleAsDeleted.h"
 
 namespace autopas {
+
+/**
+ * Convenience alias uniformly retrieving the SoA storage type of any particle class. Every particle class must provide
+ * the alias template SoAArraysType (either directly or inherited from ParticleBase).
+ * @tparam Particle_T type of the concrete particle class
+ */
+template <class Particle_T>
+using ParticleSoAArraysType = typename Particle_T::template SoAArraysType<Particle_T>;
 
 /**
  * Minimal definition of a basic particle.
@@ -31,6 +40,13 @@ namespace autopas {
  */
 template <typename floatType, typename idType>
 class ParticleBase {
+
+#ifdef AUTOPAS_ENABLE_KOKKOS
+  using ArrayType = Kokkos::Array<floatType, 3>;
+#else
+  using ArrayType = std::array<floatType, 3>;
+#endif
+
  public:
   ParticleBase()
       : _r({0.0, 0.0, 0.0}),
@@ -52,47 +68,53 @@ class ParticleBase {
    * @param id Id of the particle.
    * @param ownershipState OwnershipState of the particle (can be either owned, halo, or dummy)
    */
-  ParticleBase(const std::array<double, 3> &r, const std::array<double, 3> &v, idType id,
-               OwnershipState ownershipState = OwnershipState::owned)
-      : _r(r),
-        _v(v),
+  ParticleBase(const std::array<floatType, 3> &r, const std::array<floatType, 3> &v, idType id,
+                     OwnershipState ownershipState = OwnershipState::owned)
+      : _r{r.at(0), r.at(1), r.at(2)},
+        _v{v.at(0), v.at(1), v.at(2)},
         _f({0.0, 0.0, 0.0}),
         _id(id),
         _ownershipState(ownershipState)
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
         ,
-        _rAtRebuild(r)
+        _rAtRebuild{r.at(0), r.at(1), r.at(2)}
 #endif
   {
   }
 
   /**
-   * Destructor of ParticleBase class
+   * Destructor of ParticleBase class.
+   * @note Non-virtual when Kokkos is enabled: KokkosAoS requires trivially copyable particles and a virtual
+   * destructor is never trivial. Particles are stored by value, so polymorphic deletion is not needed.
    */
+#ifdef AUTOPAS_ENABLE_KOKKOS
+  ~ParticleBase() = default;
+#else
   virtual ~ParticleBase() = default;
+#endif
 
  protected:
   /**
    * Particle position as 3D coordinates.
    */
-  std::array<floatType, 3> _r;
+  ArrayType _r;
 
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
   /**
    * Particle position during last rebuild as 3D coordinates.
    */
-  std::array<floatType, 3> _rAtRebuild;
+  ArrayType _rAtRebuild;
 #endif
 
   /**
    * Particle velocity as 3D vector.
    */
-  std::array<floatType, 3> _v;
+  ArrayType _v;
 
   /**
    * Force the particle experiences as 3D vector.
    */
-  std::array<floatType, 3> _f;
+  ArrayType _f;
 
   /**
    * Particle id.
@@ -110,36 +132,42 @@ class ParticleBase {
    * @return String representation.
    */
   template <typename T, typename P>
-  friend std::ostream &operator<<(std::ostream &os, const autopas::ParticleBase<T, P> &D);
+  friend std::ostream &operator<<(std::ostream &os, const ParticleBase<T, P> &D);
 
   /**
    * get the force acting on the particle
    * @return force
    */
-  [[nodiscard]] const std::array<double, 3> &getF() const { return _f; }
+  [[nodiscard]] std::array<floatType, 3> getF() const { return {_f[0], _f[1], _f[2]}; }
 
   /**
    * Set the force acting on the particle
    * @param f force
    */
-  void setF(const std::array<double, 3> &f) { _f = f; }
+  void setF(const std::array<floatType, 3> &f) {
+    _f[0] = f[0];
+    _f[1] = f[1];
+    _f[2] = f[2];
+  }
 
   /**
    * Add a partial force to the force acting on the particle
    * @param f partial force to be added
    */
-  void addF(const std::array<double, 3> &f) {
-    using namespace autopas::utils::ArrayMath::literals;
-    _f += f;
+  void addF(const std::array<floatType, 3> &f) {
+    _f[0] += f[0];
+    _f[1] += f[1];
+    _f[2] += f[2];
   }
 
   /**
-   * Substract a partial force from the force acting on the particle
-   * @param f partial force to be substracted
+   * Subtract a partial force from the force acting on the particle
+   * @param f partial force to be subtracted
    */
-  void subF(const std::array<double, 3> &f) {
-    using namespace autopas::utils::ArrayMath::literals;
-    _f -= f;
+  void subF(const std::array<floatType, 3> &f) {
+    _f[0] -= f[0];
+    _f[1] -= f[1];
+    _f[2] -= f[2];
   }
 
   /**
@@ -158,38 +186,48 @@ class ParticleBase {
    * Get the position of the particle
    * @return current position
    */
-  [[nodiscard]] const std::array<double, 3> &getR() const { return _r; }
+  [[nodiscard]] std::array<floatType, 3> getR() const { return {_r[0], _r[1], _r[2]}; }
 
   /**
    * Set the position of the particle
    * @param r new position
    */
-  void setR(const std::array<double, 3> &r) { _r = r; }
+  void setR(const std::array<floatType, 3> &r) {
+    _r[0] = r[0];
+    _r[1] = r[1];
+    _r[2] = r[2];
+  }
 
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
   /**
    * Get the last rebuild position of the particle
    * @return current rebuild position
    */
-  [[nodiscard]] const std::array<double, 3> &getRAtRebuild() const { return _rAtRebuild; }
+  [[nodiscard]] std::array<floatType, 3> getRAtRebuild() const {
+    return {_rAtRebuild[0], _rAtRebuild[1], _rAtRebuild[2]};
+  }
   /**
    * Set the rebuild position of the particle
    * @param r rebuild position to be set
    */
-  void setRAtRebuild(const std::array<double, 3> &r) { _rAtRebuild = r; }
+  void setRAtRebuild(const std::array<floatType, 3> &r) {
+    _rAtRebuild[0] = r[0];
+    _rAtRebuild[1] = r[1];
+    _rAtRebuild[2] = r[2];
+  }
 
   /**
    * Update the rebuild position of the particle to current position
    */
-  void resetRAtRebuild() { this->setRAtRebuild(_r); }
+  void resetRAtRebuild() { this->setRAtRebuild({_r[0], _r[1], _r[2]}); }
 
   /**
    * Calculate the distance since the last rebuild.
    * This is used to check if neighbor lists are still valid inside the logic handler
    * @return displacement vector of particle since rebuild
    */
-  const std::array<double, 3> calculateDisplacementSinceRebuild() const {
-    return utils::ArrayMath::sub(_rAtRebuild, _r);
+  const std::array<floatType, 3> calculateDisplacementSinceRebuild() const {
+    return {_rAtRebuild[0] - _r[0], _rAtRebuild[1] - _r[1], _rAtRebuild[2] - _r[2]};
   }
 #endif
 
@@ -202,10 +240,10 @@ class ParticleBase {
    * @param maxDistSquared The maximum expected movement distance squared.
    * @return true if dot(r - _r) < skinPerTimestepHalvedSquared
    */
-  bool setRDistanceCheck(const std::array<double, 3> &r, double maxDistSquared) {
+  bool setRDistanceCheck(const std::array<floatType, 3> &r, double maxDistSquared) {
     using namespace autopas::utils::ArrayMath::literals;
-    const auto distanceVec = r - _r;
-    const double distanceSquared = utils::ArrayMath::dot(distanceVec, distanceVec);
+    const std::array<floatType, 3> distanceVec = {r[0] - _r[0], r[1] - _r[1], r[2] - _r[2]};
+    const floatType distanceSquared = utils::ArrayMath::dot(distanceVec, distanceVec);
     setR(r);
     const bool distanceIsFine =
         distanceSquared < maxDistSquared or autopas::utils::Math::isNearAbs(maxDistSquared, 0., 1e-12);
@@ -220,9 +258,10 @@ class ParticleBase {
    * Add a distance vector to the position of the particle
    * @param r vector to be added
    */
-  void addR(const std::array<double, 3> &r) {
-    using namespace autopas::utils::ArrayMath::literals;
-    _r += r;
+  void addR(const std::array<floatType, 3> &r) {
+    _r[0] += r[0];
+    _r[1] += r[1];
+    _r[2] += r[2];
   }
 
   /**
@@ -236,9 +275,8 @@ class ParticleBase {
    * @param maxDistSquared The maximum expected movement distance squared.
    * @return true if dot(r - _r) < skinPerTimestepHalvedSquared
    */
-  bool addRDistanceCheck(const std::array<double, 3> &r, double maxDistSquared) {
-    using namespace autopas::utils::ArrayMath::literals;
-    const auto newR = _r + r;
+  bool addRDistanceCheck(const std::array<floatType, 3> &r, double maxDistSquared) {
+    const std::array<floatType, 3> newR = {_r[0] + r[0], _r[1] + r[1], _r[2] + r[2]};
     return setRDistanceCheck(newR, maxDistSquared);
   }
 
@@ -246,38 +284,49 @@ class ParticleBase {
    * Get the velocity of the particle
    * @return current velocity
    */
-  [[nodiscard]] const std::array<double, 3> &getV() const { return _v; }
+  [[nodiscard]] std::array<floatType, 3> getV() const { return {_v[0], _v[1], _v[2]}; }
 
   /**
    * Set the velocity of the particle
    * @param v new velocity
    */
-  void setV(const std::array<double, 3> &v) { _v = v; }
+  void setV(const std::array<floatType, 3> &v) {
+    _v[0] = v[0];
+    _v[1] = v[1];
+    _v[2] = v[2];
+  }
 
   /**
    * Add a vector to the current velocity of the particle
    * @param v vector to be added
    */
-  void addV(const std::array<double, 3> &v) {
-    using namespace autopas::utils::ArrayMath::literals;
-    _v += v;
+  void addV(const std::array<floatType, 3> &v) {
+    _v[0] += v[0];
+    _v[1] += v[1];
+    _v[2] += v[2];
   }
 
   /**
    * Creates a string containing all data of the particle.
    * @return String representation.
+   * @note Non-virtual when Kokkos is enabled: even non-destructor virtual functions make the implicitly-defined
+   * copy constructor non-trivial under CUDA compilation, which breaks KokkosAoS's trivially copyable requirement.
    */
+#ifdef AUTOPAS_ENABLE_KOKKOS
+  [[nodiscard]] std::string toString() const {
+#else
   [[nodiscard]] virtual std::string toString() const {
+#endif
     std::ostringstream text;
     // clang-format off
     text << "Particle"
          << "\nID      : " << _id
          << "\nPosition: "
-         << autopas::utils::ArrayUtils::to_string(_r)
+         << autopas::utils::ArrayUtils::to_string(getR())
          << "\nVelocity: "
-         << autopas::utils::ArrayUtils::to_string(_v)
+         << autopas::utils::ArrayUtils::to_string(getV())
          << "\nForce   : "
-         << autopas::utils::ArrayUtils::to_string(_f)
+         << autopas::utils::ArrayUtils::to_string(getF())
          << "\nOwnershipState : "
          << _ownershipState;
     // clang-format on
@@ -292,7 +341,6 @@ class ParticleBase {
   /**
    * Defines whether the particle is a halo particle, i.e., not owned by the current AutoPas object (aka (MPI-)process)
    * @return true if the particle is not owned by the current AutoPas object, false otherwise.
-   * @note when a
    */
   [[nodiscard]] bool isHalo() const { return _ownershipState == OwnershipState::halo; }
 
@@ -317,7 +365,25 @@ class ParticleBase {
   /**
    * Enums used as ids for accessing and creating a dynamically sized SoA.
    */
-  enum AttributeNames : int { ptr, id, posX, posY, posZ, forceX, forceY, forceZ, ownershipState };
+  enum AttributeNames : int {
+    ptr,
+    id,
+    posX,
+    posY,
+    posZ,
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+    rebuildX,
+    rebuildY,
+    rebuildZ,
+#endif
+    velX,
+    velY,
+    velZ,
+    forceX,
+    forceY,
+    forceZ,
+    ownershipState
+  };
 
   /**
    * Floating Point Type used for this particle
@@ -330,13 +396,114 @@ class ParticleBase {
   using ParticleIdType = idType;
 
   /**
-   * The type for the soa storage.
-   * owned is currently used as a floatType to ease calculations within the functors.
+   * The type for the host-side SoA storage. Its column order matches AttributeNames (including ptr) and it determines
+   * the types of get() and set().
+   * @tparam Particle_T type of the concrete particle class
    */
+  template <class Particle_T = ParticleBase<floatType, idType>>
   using SoAArraysType =
-      typename autopas::utils::SoAType<ParticleBase<floatType, idType> *, idType /*id*/, floatType /*x*/,
-                                       floatType /*y*/, floatType /*z*/, floatType /*fx*/, floatType /*fy*/,
-                                       floatType /*fz*/, OwnershipState /*ownershipState*/>::Type;
+      typename autopas::utils::SoAType<Particle_T * /*ptr*/, idType /*id*/, floatType /*x*/,
+                                       floatType /*y*/, floatType /*z*/,
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+                                       floatType /*rebuildX*/, floatType /*rebuildY*/, floatType /*rebuildZ*/,
+#endif
+                                       floatType /*vx*/, floatType /*vy*/, floatType /*vz*/, floatType /*fx*/,
+                                       floatType /*fy*/, floatType /*fz*/, OwnershipState /*ownershipState*/>::Type;
+
+#ifdef AUTOPAS_ENABLE_KOKKOS
+  /**
+   * The type for the Kokkos SoA storage. Same columns as SoAArraysType but without ptr, so the first column is id.
+   */
+  using KokkosSoAArraysType = autopas::utils::kokkos::KokkosSoA<
+      AttributeNames, AttributeNames::id, idType * /*id*/, floatType * /*x*/, floatType * /*y*/, floatType * /*z*/,
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+      floatType * /*rebuildX*/, floatType * /*rebuildY*/, floatType * /*rebuildZ*/,
+#endif
+      floatType * /*vx*/, floatType * /*vy*/, floatType * /*vz*/, floatType * /*fx*/, floatType * /*fy*/,
+      floatType * /*fz*/, autopas::OwnershipState * /*ownershipState*/>;
+
+  static_assert(std::tuple_size_v<SoAArraysType<ParticleBase>> == std::tuple_size_v<typename KokkosSoAArraysType::Type> + 1,
+                "KokkosSoAArraysType must have the same columns as SoAArraysType, except for ptr.");
+#endif
+
+  /**
+   * Non-const accessor used by KokkosAoS, which allows modifying an attribute in place.
+   * @tparam attribute Attribute name.
+   * @return this for AttributeNames::ptr, otherwise a reference to the requested attribute.
+   */
+  template <AttributeNames attribute>
+#ifdef AUTOPAS_ENABLE_KOKKOS
+  KOKKOS_INLINE_FUNCTION
+#endif
+  constexpr decltype(auto) operator()() {
+    if constexpr (attribute == AttributeNames::ptr) {
+      return this;
+    } else {
+      return getRef<attribute>();
+    }
+  }
+
+  /**
+   * Const accessor used by KokkosAoS.
+   * @tparam attribute Attribute name.
+   * @return Value of the requested attribute. For AttributeNames::ptr, a const pointer to this particle.
+   */
+  template <AttributeNames attribute>
+  constexpr auto operator()() const {
+    if constexpr (attribute == AttributeNames::ptr) {
+      return static_cast<const ParticleBase *>(this);
+    } else {
+      return get<attribute>();
+    }
+  }
+
+  /**
+   * Getter, which returns a reference to an attribute using the corresponding attribute name (defined in
+   * AttributeNames).
+   * @tparam attribute Attribute name.
+   * @return Reference to the requested attribute.
+   */
+  template <AttributeNames attribute, std::enable_if_t<attribute != AttributeNames::ptr, bool> = true>
+#ifdef AUTOPAS_ENABLE_KOKKOS
+  KOKKOS_INLINE_FUNCTION
+#endif
+  constexpr decltype(auto) getRef() {
+    if constexpr (attribute == AttributeNames::id) {
+      return (_id);
+    } else if constexpr (attribute == AttributeNames::posX) {
+      return (_r[0]);
+    } else if constexpr (attribute == AttributeNames::posY) {
+      return (_r[1]);
+    } else if constexpr (attribute == AttributeNames::posZ) {
+      return (_r[2]);
+    }
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+    else if constexpr (attribute == AttributeNames::rebuildX) {
+      return (_rAtRebuild[0]);
+    } else if constexpr (attribute == AttributeNames::rebuildY) {
+      return (_rAtRebuild[1]);
+    } else if constexpr (attribute == AttributeNames::rebuildZ) {
+      return (_rAtRebuild[2]);
+    }
+#endif
+    else if constexpr (attribute == AttributeNames::velX) {
+      return (_v[0]);
+    } else if constexpr (attribute == AttributeNames::velY) {
+      return (_v[1]);
+    } else if constexpr (attribute == AttributeNames::velZ) {
+      return (_v[2]);
+    } else if constexpr (attribute == AttributeNames::forceX) {
+      return (_f[0]);
+    } else if constexpr (attribute == AttributeNames::forceY) {
+      return (_f[1]);
+    } else if constexpr (attribute == AttributeNames::forceZ) {
+      return (_f[2]);
+    } else if constexpr (attribute == AttributeNames::ownershipState) {
+      return (_ownershipState);
+    } else {
+      utils::ExceptionHandler::exception("ParticleBase::getRef() unknown attribute {}", attribute);
+    }
+  }
 
   /**
    * Non-const getter for the pointer of this object.
@@ -344,7 +511,7 @@ class ParticleBase {
    * @return this.
    */
   template <AttributeNames attribute, std::enable_if_t<attribute == AttributeNames::ptr, bool> = true>
-  constexpr typename std::tuple_element<attribute, SoAArraysType>::type::value_type get() {
+  constexpr typename std::tuple_element<attribute, SoAArraysType<ParticleBase>>::type::value_type get() {
     return this;
   }
 
@@ -352,10 +519,9 @@ class ParticleBase {
    * Getter, which allows access to an attribute using the corresponding attribute name (defined in AttributeNames).
    * @tparam attribute Attribute name.
    * @return Value of the requested attribute.
-   * @note The value of owned is return as floating point number (true = 1.0, false = 0.0).
    */
   template <AttributeNames attribute, std::enable_if_t<attribute != AttributeNames::ptr, bool> = true>
-  constexpr typename std::tuple_element<attribute, SoAArraysType>::type::value_type get() const {
+  constexpr typename std::tuple_element<attribute, SoAArraysType<ParticleBase>>::type::value_type get() const {
     if constexpr (attribute == AttributeNames::id) {
       return getID();
     } else if constexpr (attribute == AttributeNames::posX) {
@@ -364,6 +530,22 @@ class ParticleBase {
       return getR()[1];
     } else if constexpr (attribute == AttributeNames::posZ) {
       return getR()[2];
+    }
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+    else if constexpr (attribute == AttributeNames::rebuildX) {
+      return getRAtRebuild()[0];
+    } else if constexpr (attribute == AttributeNames::rebuildY) {
+      return getRAtRebuild()[1];
+    } else if constexpr (attribute == AttributeNames::rebuildZ) {
+      return getRAtRebuild()[2];
+    }
+#endif
+    else if constexpr (attribute == AttributeNames::velX) {
+      return getV()[0];
+    } else if constexpr (attribute == AttributeNames::velY) {
+      return getV()[1];
+    } else if constexpr (attribute == AttributeNames::velZ) {
+      return getV()[2];
     } else if constexpr (attribute == AttributeNames::forceX) {
       return getF()[0];
     } else if constexpr (attribute == AttributeNames::forceY) {
@@ -378,13 +560,12 @@ class ParticleBase {
   }
 
   /**
-   * Setter, which allows set an attribute using the corresponding attribute name (defined in AttributeNames).
+   * Setter, that allows seting an attribute using the corresponding attribute name (defined in AttributeNames).
    * @tparam attribute Attribute name.
    * @param value New value of the requested attribute.
-   * @note The value of owned is extracted from a floating point number (true = 1.0, false = 0.0).
    */
   template <AttributeNames attribute>
-  constexpr void set(typename std::tuple_element<attribute, SoAArraysType>::type::value_type value) {
+  constexpr void set(typename std::tuple_element<attribute, SoAArraysType<ParticleBase>>::type::value_type value) {
     if constexpr (attribute == AttributeNames::id) {
       setID(value);
     } else if constexpr (attribute == AttributeNames::posX) {
@@ -393,6 +574,22 @@ class ParticleBase {
       _r[1] = value;
     } else if constexpr (attribute == AttributeNames::posZ) {
       _r[2] = value;
+    }
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+    else if constexpr (attribute == AttributeNames::rebuildX) {
+      _rAtRebuild[0] = value;
+    } else if constexpr (attribute == AttributeNames::rebuildY) {
+      _rAtRebuild[1] = value;
+    } else if constexpr (attribute == AttributeNames::rebuildZ) {
+      _rAtRebuild[2] = value;
+    }
+#endif
+    else if constexpr (attribute == AttributeNames::velX) {
+      _v[0] = value;
+    } else if constexpr (attribute == AttributeNames::velY) {
+      _v[1] = value;
+    } else if constexpr (attribute == AttributeNames::velZ) {
+      _v[2] = value;
     } else if constexpr (attribute == AttributeNames::forceX) {
       _f[0] = value;
     } else if constexpr (attribute == AttributeNames::forceY) {
@@ -402,7 +599,7 @@ class ParticleBase {
     } else if constexpr (attribute == AttributeNames::ownershipState) {
       this->_ownershipState = value;
     } else {
-      utils::ExceptionHandler::exception("MoleculeLJ::set() unknown attribute {}", attribute);
+      utils::ExceptionHandler::exception("ParticleBase::set() unknown attribute {}", attribute);
     }
   }
 
@@ -420,7 +617,7 @@ class ParticleBase {
 
   /**
    * Function to access hidden particle.markAsDeleted() to mark it as internal.
-   * @tparam ParticleIterator
+   * @tparam T
    */
   template <class T>
   friend void internal::markParticleAsDeleted(T &);
@@ -438,8 +635,8 @@ template <typename floatType, typename idType>
 std::ostream &operator<<(std::ostream &os, const ParticleBase<floatType, idType> &particle) {
   using utils::ArrayUtils::operator<<;
   os << "Particle"
-     << "\nID      : " << particle._id << "\nPosition: " << particle._r << "\nVelocity: " << particle._v
-     << "\nForce   : " << particle._f << "\nOwnershipState : " << particle._ownershipState;
+     << "\nID      : " << particle._id << "\nPosition: " << particle.getR() << "\nVelocity: " << particle.getV()
+     << "\nForce   : " << particle.getF() << "\nOwnershipState : " << particle._ownershipState;
   // clang-format on
   return os;
 }

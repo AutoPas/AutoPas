@@ -110,7 +110,7 @@ class VerletListHelpers {
     /**
      * Structure of the SoAs defined by the particle.
      */
-    using SoAArraysType = typename Particle_T::SoAArraysType;
+    using SoAArraysType = autopas::ParticleSoAArraysType<Particle_T>;
 
     /**
      * One atomic counter per particle, each padded to its own cache line.
@@ -253,7 +253,7 @@ class VerletListHelpers {
     /**
      * Structure of the SoAs defined by the particle.
      */
-    using SoAArraysType = typename Particle_T::SoAArraysType;
+    using SoAArraysType = autopas::ParticleSoAArraysType<Particle_T>;
     /**
      * Atomic counter
      */
