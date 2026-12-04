@@ -68,7 +68,7 @@ template <class Particle_T, bool applyShift = false, bool useMixing = false,
 class LJFunctorHWY
     : public autopas::PairwiseFunctor<Particle_T, LJFunctorHWY<Particle_T, applyShift, useMixing, useNewton3,
                                                                calculateGlobals, countFLOPs, relevantForTuning>> {
-  using SoAArraysType = Particle_T::SoAArraysType;
+  using SoAArraysType = typename Particle_T::template SoAArraysType<Particle_T>;
 
  public:
   /**

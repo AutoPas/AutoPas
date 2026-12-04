@@ -225,8 +225,8 @@ class CellFunctor {
    * Per-thread persistent buffers for the SoA sorting path, allocated once and reused across calls.
    */
   struct alignas(64) SoAThreadData {
-    SoA<typename ParticleCell_T::ParticleType::SoAArraysType> sortedSoa1;
-    SoA<typename ParticleCell_T::ParticleType::SoAArraysType> sortedSoa2;
+    SoA<typename ParticleCell_T::ParticleType::template SoAArraysType<typename ParticleCell_T::ParticleType>> sortedSoa1;
+    SoA<typename ParticleCell_T::ParticleType::template SoAArraysType<typename ParticleCell_T::ParticleType>> sortedSoa2;
     std::vector<std::pair<double, size_t>> projIdx1;
     std::vector<std::pair<double, size_t>> projIdx2;
     std::vector<size_t> maxIndex;

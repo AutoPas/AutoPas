@@ -6,6 +6,8 @@
  */
 #pragma once
 
+#include "autopas/particles/ParticleBase.h"
+
 #ifndef __ARM_FEATURE_SVE
 #pragma message "Requested to compile LJFunctorSVE but SVE is not available!"
 #else
@@ -49,7 +51,7 @@ template <class Particle_T, bool applyShift = false, bool useMixing = false,
 class LJFunctorSVE
     : public autopas::PairwiseFunctor<Particle_T, LJFunctorSVE<Particle_T, applyShift, useMixing, useNewton3,
                                                                calculateGlobals, countFLOPs, relevantForTuning>> {
-  using SoAArraysType = typename Particle_T::SoAArraysType;
+  using SoAArraysType = autopas::ParticleSoAArraysType<Particle_T>;
 
  public:
   /**

@@ -6,6 +6,8 @@
  */
 #pragma once
 
+#include "autopas/particles/ParticleBase.h"
+
 #include "VLTraversalInterface.h"
 #include "autopas/containers/TraversalInterface.h"
 #include "autopas/options/DataLayoutOption.h"
@@ -139,7 +141,7 @@ class VLListIterationTraversal : public TraversalInterface, public VLTraversalIn
   /**
    * SoA buffer of verlet lists.
    */
-  SoA<typename ParticleType::SoAArraysType> _soa;
+  SoA<autopas::ParticleSoAArraysType<ParticleType>> _soa;
 };
 
 }  // namespace autopas

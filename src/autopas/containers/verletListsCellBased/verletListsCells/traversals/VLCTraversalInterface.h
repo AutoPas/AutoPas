@@ -100,7 +100,7 @@ class VLCTraversalInterface {
   /**
    * Structure of arrays to be used if the data layout is SoA.
    */
-  SoA<typename Particle_T::SoAArraysType> *_soa;
+  SoA<typename Particle_T::template SoAArraysType<Particle_T>> *_soa;
 
   /**
    * The type of neighbor list as an enum value.

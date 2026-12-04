@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include "autopas/particles/ParticleBase.h"
+
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
@@ -43,7 +45,7 @@ class TraversalTest
 
   class CountFunctor : public autopas::PairwiseFunctor<ParticleFP64, CountFunctor> {
    public:
-    using SoAArraysType = ParticleFP64::SoAArraysType;
+    using SoAArraysType = autopas::ParticleSoAArraysType<ParticleFP64>;
     using ParticleCell = FPCell;
     using floatType = double;
 

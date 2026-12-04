@@ -5,8 +5,9 @@
  */
 
 #include "SoATest.h"
+#include "autopas/particles/ParticleBase.h"
 
-TEST_F(SoATest, testInitialization) { autopas::SoA<autopas::ParticleBaseFP64::SoAArraysType> soa; }
+TEST_F(SoATest, testInitialization) { autopas::SoA<autopas::ParticleSoAArraysType<autopas::ParticleBaseFP64>> soa; }
 
 TEST_F(SoATest, SoATypeTest) {
   static_assert(std::is_same<autopas::utils::SoAType<size_t, double, double, double>::Type,
@@ -86,7 +87,7 @@ TEST_F(SoATest, SoAStorageTestApply) {
 TEST_F(SoATest, SoATestPush) {
   // default soa using autopas::ParticleBaseFP64
   using autopas::ParticleBaseFP64;
-  autopas::SoA<ParticleBaseFP64::SoAArraysType> soa;
+  autopas::SoA<autopas::ParticleSoAArraysType<ParticleBaseFP64>> soa;
 
   EXPECT_EQ(soa.size(), 0);
 
@@ -112,7 +113,7 @@ TEST_F(SoATest, SoATestPush) {
 TEST_F(SoATest, SoATestAppend) {
   // default soa using autopas::ParticleBaseFP64
   using autopas::ParticleBaseFP64;
-  std::array<autopas::SoA<ParticleBaseFP64::SoAArraysType>, 2> soaBuffer;
+  std::array<autopas::SoA<autopas::ParticleSoAArraysType<ParticleBaseFP64>>, 2> soaBuffer;
 
   soaBuffer[0].push<ParticleBaseFP64::AttributeNames::id>(2);
   soaBuffer[0].push<ParticleBaseFP64::AttributeNames::posX>(0.3);
@@ -145,7 +146,7 @@ TEST_F(SoATest, SoATestAppend) {
 TEST_F(SoATest, SoATestSwap) {
   // default soa using autopas::ParticleBaseFP64
   using autopas::ParticleBaseFP64;
-  autopas::SoA<ParticleBaseFP64::SoAArraysType> soa;
+  autopas::SoA<autopas::ParticleSoAArraysType<ParticleBaseFP64>> soa;
 
   soa.resizeArrays(2);
 
@@ -203,7 +204,7 @@ TEST_F(SoATest, SoATestSwap) {
 TEST_F(SoATest, SoATestMultiWriteRead) {
   // default soa using autopas::ParticleBaseFP64
   using autopas::ParticleBaseFP64;
-  autopas::SoA<ParticleBaseFP64::SoAArraysType> soa;
+  autopas::SoA<autopas::ParticleSoAArraysType<ParticleBaseFP64>> soa;
 
   soa.resizeArrays(1);
 
@@ -240,7 +241,7 @@ TEST_F(SoATest, SoATestMultiWriteRead) {
 TEST_F(SoATest, SoATestComplicatedAccess) {
   // default soa using autopas::ParticleBaseFP64
   using autopas::ParticleBaseFP64;
-  autopas::SoA<ParticleBaseFP64::SoAArraysType> soa;
+  autopas::SoA<autopas::ParticleSoAArraysType<ParticleBaseFP64>> soa;
 
   EXPECT_EQ(soa.size(), 0);
 
