@@ -46,7 +46,8 @@ class RemainderTimeEstimator {
           "Overflow detected in remainder traversal time manager.");
     }
 
-    // Ensures that added points are monotonically increasing in numParticleBuffer, which should be the case.
+    // We include the new sample for linear regression if numParticleBuffer (x-value) is more than previous samples.
+    // This is not a strict requirement but helps improve the quality of linear fit.
     if (_currentMaxNumParticlesInBuffer < numParticleBuffer) {
       _currentMaxNumParticlesInBuffer = numParticleBuffer;
       if (_numDifferentXConsidered < _maxSamples) {
@@ -95,7 +96,11 @@ class RemainderTimeEstimator {
     std::pair<double, double> linRegCoeffs;
     linRegCoeffs = utils::Math::simpleLeastSquares(_numParticlesInBuffer, _remainderTraversalTime);
     auto prediction = linRegCoeffs.first + linRegCoeffs.second * static_cast<double>(numParticlesInBuffer);
-    return prediction < 0 ? 0 : prediction;  // Remainder traversal time cannot be negative.
+
+    // In case of samples where numParticlesInBuffer (X-values) don't change a lot, and _remainderTraversalTime
+    // (Y-values) show a slight decreasing trend due to noisy measurement, a slight negative remainder traversal time
+    // prediction for the next step is possible. In this case, we simply return 0.
+    return prediction < 0 ? 0 : prediction;
   }
 
  private:

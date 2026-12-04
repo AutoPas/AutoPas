@@ -230,6 +230,8 @@ double sigmoid(double x);
  * @param y The y values of the data points.
  * @return A pair containing the {y-intercept, slope} of the best-fit line. Throws an exception if fewer than 2 points
  * are available or all x are identical
+ * @note linePrediction(...) in the PredictiveTuning.cpp fits a line through only the last two points; this is a special
+ * case of this general least-squares fit and predictive tuning could reuse it.
  */
 template <class T>
 requires std::convertible_to<T, double>
