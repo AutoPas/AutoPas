@@ -22,7 +22,7 @@ rebuildMode LogicHandlerTest::initLogicHandler() {
       .boxMax{10., 10., 10.},
       .cutoff = 2.5,
       .verletSkin = 0.5,
-      .deltaT = 1,
+      .deltaT = 0.2,
   };
   const autopas::AutoTunerInfo autoTunerInfo{
       .tuningInterval = 10000,
@@ -468,66 +468,6 @@ TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
 }
 
 /**
- * Tests that the Velocity Method correctly estimates the rebuild frequency using the formula skin/vmax/deltaT/2 for one
- * particle system.
- */
-TEST_F(LogicHandlerTest, testVelocityMethodForOneParticle) {
-  auto usingDynamicRebuilding = initLogicHandler();
-  if (usingDynamicRebuilding == rebuildMode::staticRebuild) {
-    GTEST_SKIP_("Currently using the static rebuilding approach with fixed rebuild frequency.");
-  }
-  Molecule p1({0.5, 1., 1.}, {0., 0.2, 0.}, 0, 0);
-  _logicHandler->addParticle(p1);
-  // Iteration 0
-  _logicHandler->updateContainer();
-  // Iteration 1
-  _logicHandler->updateContainer();
-  // Iteration 2
-  _logicHandler->updateContainer();
-
-  double skin = 0.5;
-  double deltaT = 1.;
-  double velocityMethodRFEstimate = _logicHandler->getVelocityMethodRFEstimate(skin, deltaT);
-  // only one particle in the container --> vmax = 0.2
-  // set vmax according to the maximum velocity of the particles that were added to the container before
-  double vmax = 0.2;
-  EXPECT_NEAR(velocityMethodRFEstimate, skin / vmax / deltaT / 2, 1.25);
-}
-
-/**
- * Tests that the Velocity Method correctly estimates the rebuild frequency using the formula skin/vmax/deltaT/2 for
- * several particle system.
- */
-TEST_F(LogicHandlerTest, testVelocityMethodForMultipleParticles) {
-  auto usingDynamicRebuilding = initLogicHandler();
-  if (usingDynamicRebuilding == rebuildMode::staticRebuild) {
-    GTEST_SKIP_("Currently using the static rebuilding approach with fixed rebuild frequency.");
-  }
-  Molecule p1({0.5, 1., 1.}, {0., 0.2, 0.}, 0, 0);
-  Molecule p2({1.5, 1., 1.}, {0., 0.4, 0.3}, 0, 0);
-  Molecule p3({1.5, 2., 2.}, {0., 0., 0.3}, 0, 0);
-  _logicHandler->addParticle(p1);
-  _logicHandler->addParticle(p2);
-  _logicHandler->addParticle(p3);
-  // Iteration 0
-  _logicHandler->updateContainer();
-  // Iteration 1
-  _logicHandler->updateContainer();
-  // Iteration 2
-  _logicHandler->updateContainer();
-
-  // test the method with different skin length
-  auto skin = 0.5;
-  auto deltaT = 1.;
-  auto velocityMethodRFEstimate = _logicHandler->getVelocityMethodRFEstimate(skin, deltaT);
-
-  // 3 particles in the container --> vmax = (0.3*0.3 + 0.4*0.4)^0.5 = 0.5
-  // set vmax according to the maximum velocity of the particles that were added to the container before
-  auto vmax = 0.5;
-  EXPECT_NEAR(velocityMethodRFEstimate, skin / vmax / deltaT / 2, 0.5);
-}
-
-/**
  * Tests standard dynamic rebuilding functionalities for one particle moving across the periodic boundary and added to
  * the container when entering from other side. Particle is added to the container when rebuild is expected and hence
  * should not affect simulation pipeline anyway.
@@ -670,4 +610,96 @@ TEST_F(LogicHandlerTest, testParticleInBufferMoveAcrossPeriodicBoundaryForDynami
   ASSERT_FALSE(_logicHandler->getDoDynamicRebuild())
       << " Particle has moved across the periodic boundary and more than half the skin, but as it is in the buffer, it "
          "doesn't affect the container. \n";
+}
+
+/**
+ * Tests the velocity based estimate of the rebuild frequency (using the formula skin/vmax/deltaT/2) for one particle
+ * system.
+ */
+TEST_F(LogicHandlerTest, testVelocityBasedEstimateForOneParticle) {
+  auto usingDynamicRebuilding = initLogicHandler();
+  Molecule p1({0.5, 1., 1.}, {0., 0.2, 0.}, 0, 0);
+  _logicHandler->addParticle(p1);
+  // Iteration 0
+  _logicHandler->updateContainer();
+  // Iteration 1
+  _logicHandler->updateContainer();
+  // Iteration 2
+  // This is first configuration last sample (as _maxSamples = 3), so rebuild frequency should be estimated here.
+  _logicHandler->updateContainer();
+
+  const double skin = 0.5;
+  const double deltaT = 0.2;
+  const double userDefinedRF = 10;
+  // only one particle in the container --> vmax = 0.2
+  // set vmax according to the maximum velocity of the particles that were added to the container before
+  double vmax = 0.2;
+  double expectedDynamicRF = std::min(std::max(skin / vmax / deltaT / 2.0, 1.0), userDefinedRF);
+
+  auto currTunerRF = _logicHandler->getTunerRebuildFreqWeight();
+
+  if (usingDynamicRebuilding == rebuildMode::staticRebuild) {
+    EXPECT_NEAR(currTunerRF, userDefinedRF, 1e-3)
+        << "For static rebuilding, user defined rebuild frequency should remain unchanged.";
+  } else {
+    EXPECT_NEAR(currTunerRF, expectedDynamicRF, 1e-3) << "Incorrect velocity based estimate.";
+  }
+
+  // Iteration 3
+  _logicHandler->updateContainer();
+  currTunerRF = _logicHandler->getTunerRebuildFreqWeight();
+  if (usingDynamicRebuilding == rebuildMode::staticRebuild) {
+    EXPECT_NEAR(currTunerRF, userDefinedRF, 1e-3)
+        << "For static rebuilding, user defined rebuild frequency should remain unchanged.";
+  } else {
+    EXPECT_NEAR(currTunerRF, expectedDynamicRF, 1e-3) << "Incorrect velocity based estimate.";
+  }
+}
+
+/**
+ * Tests the velocity based estimate of the rebuild frequency (using the formula skin/vmax/deltaT/2) for three particle
+ * system.
+ */
+TEST_F(LogicHandlerTest, testVelocityBasedEstimateForMultipleParticles) {
+  auto usingDynamicRebuilding = initLogicHandler();
+  Molecule p1({0.5, 1., 1.}, {0., 0.2, 0.}, 0, 0);
+  Molecule p2({1.5, 1., 1.}, {0., 0.4, 0.3}, 0, 0);
+  Molecule p3({1.5, 2., 2.}, {0., 0., 0.3}, 0, 0);
+  _logicHandler->addParticle(p1);
+  _logicHandler->addParticle(p2);
+  _logicHandler->addParticle(p3);
+  // Iteration 0
+  _logicHandler->updateContainer();
+  // Iteration 1
+  _logicHandler->updateContainer();
+  // Iteration 2
+  _logicHandler->updateContainer();
+
+  // test the method with different skin length
+  const double skin = 0.5;
+  const double deltaT = 0.2;
+  const double userDefinedRF = 10;
+
+  auto currTunerRF = _logicHandler->getTunerRebuildFreqWeight();
+
+  // 3 particles in the container --> vmax = (0.3*0.3 + 0.4*0.4)^0.5 = 0.5
+  // set vmax according to the maximum velocity of the particles that were added to the container before
+  double vmax = 0.5;
+  double expectedDynamicRF = std::min(skin / vmax / deltaT / 2, userDefinedRF);
+  if (usingDynamicRebuilding == rebuildMode::staticRebuild) {
+    EXPECT_NEAR(currTunerRF, userDefinedRF, 1e-3)
+        << "For static rebuilding, user defined rebuild frequency should remain unchanged.";
+  } else {
+    EXPECT_NEAR(currTunerRF, expectedDynamicRF, 1e-3) << "Incorrect velocity based estimate.";
+  }
+
+  // Iteration 3
+  _logicHandler->updateContainer();
+  currTunerRF = _logicHandler->getTunerRebuildFreqWeight();
+  if (usingDynamicRebuilding == rebuildMode::staticRebuild) {
+    EXPECT_NEAR(currTunerRF, userDefinedRF, 1e-3)
+        << "For static rebuilding, user defined rebuild frequency should remain unchanged.";
+  } else {
+    EXPECT_NEAR(currTunerRF, expectedDynamicRF, 1e-3) << "Incorrect velocity based estimate.";
+  }
 }

@@ -7,9 +7,11 @@
 #pragma once
 #include <algorithm>
 #include <atomic>
+#include <iostream>
 #include <limits>
 #include <memory>
 #include <optional>
+#include <ostream>
 #include <tuple>
 #include <type_traits>
 #include <vector>
@@ -216,10 +218,7 @@ class LogicHandler {
     }
     // Estimating rebuild frequency to be used by Auto-tuners to weight rebuild and non-rebuild samples.
     if (_tuningManager->inFirstConfigurationLastSample(_iteration)) {
-      double rebuildFrequencyEstimate =
-          getVelocityMethodRFEstimate(_logicHandlerInfo.verletSkin, _logicHandlerInfo.deltaT);
-      double userProvidedRF = static_cast<double>(_neighborListRebuildFrequency);
-      _tuningManager->setRebuildFrequency(std::min(userProvidedRF, rebuildFrequencyEstimate));
+      estimateTunerRebFreqWeight();
     }
 #endif
 
@@ -669,7 +668,7 @@ class LogicHandler {
    * @param considerOnlyLastNonTuningPhase Bool to determine if mean rebuild frequency is to be calculated over entire
    * iterations or only during the last non-tuning phase.
    * The mean rebuild frequency over the non-tuning phase was required by the autoTuner for weighting the rebuild and
-   * non-rebuild samples. However, currently getVelocityMethodRFEstimate() is used for this purpose instead.
+   * non-rebuild samples. However, currently getVelocityBasedRFEstimate() is used for this purpose instead.
    * @return value of the mean frequency as double
    */
   [[nodiscard]] double getMeanRebuildFrequency(bool considerOnlyLastNonTuningPhase = false) const {
@@ -698,7 +697,7 @@ class LogicHandler {
    * @param deltaT is the time step
    * @return estimate of the current rebuild frequency
    */
-  double getVelocityMethodRFEstimate(const double skin, const double deltaT) const {
+  double getVelocityBasedRFEstimate(const double skin, const double deltaT) const {
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
     using autopas::utils::ArrayMath::dot;
     // Initialize the maximum velocity to zero
@@ -711,7 +710,7 @@ class LogicHandler {
       maxVelocity = std::max(tempVelAbs, maxVelocity);
     }
     // return the rebuild frequency estimate
-    return skin / maxVelocity / deltaT / 2;
+    return std::max(skin / maxVelocity / deltaT / 2, 1.0);
 #else
     return static_cast<double>(_neighborListRebuildFrequency);
 #endif
@@ -753,7 +752,21 @@ class LogicHandler {
    */
   bool neighborListsAreValid();
 
+  /**
+   * Returns the rebuild frequency used by the AutoTuners to weigh the rebuild and non-rebuild samples.
+   * This can be different from the actual frequency at which the container is rebuilt.
+   * @return rebuildFrequency
+   */
+  double getTunerRebuildFreqWeight() const;
+
  private:
+  /**
+   * Estimates and sets the rebuild frequency for AutoTuners that is used for weighting rebuild and non-rebuild samples
+   * while comparing different algorithmic configurations in case of dynamic rebuilding. This does not affect the actual
+   * rebuilding.
+   */
+  void estimateTunerRebFreqWeight();
+
   /**
    * Initialize or update the spatial locks used during the remainder traversal.
    * If the locks are already initialized but the container size changed, surplus locks will
@@ -1056,6 +1069,20 @@ class LogicHandler {
    */
   FLOPLogger _flopLogger;
 };
+
+template <typename Particle_T>
+double LogicHandler<Particle_T>::getTunerRebuildFreqWeight() const {
+  return _tuningManager->getRebuildFrequency();
+}
+
+template <typename Particle_T>
+void LogicHandler<Particle_T>::estimateTunerRebFreqWeight() {
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+  double rebFreqEstimate = getVelocityBasedRFEstimate(_logicHandlerInfo.verletSkin, _logicHandlerInfo.deltaT);
+  double userProvidedRF = static_cast<double>(_neighborListRebuildFrequency);
+  _tuningManager->setRebuildFrequency(std::min(userProvidedRF, rebFreqEstimate));
+#endif
+}
 
 template <typename Particle_T>
 void LogicHandler<Particle_T>::updateRebuildPositions() {

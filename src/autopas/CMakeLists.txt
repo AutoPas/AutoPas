@@ -25,7 +25,7 @@ if(_dyn_mode MATCHES "^(1|TRUE|YES|Y)$")
 elseif(_dyn_mode MATCHES "^(0|FALSE|NO|N)$")
   set(_dyn_mode "OFF")
 endif()
-set(AUTOPAS_ENABLE_DYNAMIC_CONTAINERS "${_dyn_mode}" CACHE STRING "Dynamic container rebuilding: OFF, ON, or FPB" FORCE)
+set(AUTOPAS_ENABLE_DYNAMIC_CONTAINERS "${_dyn_mode}" CACHE STRING "Dynamic container rebuilding mode: OFF, ON (Standard), or FPB (Fast Particles Buffer)" FORCE)
 
 if(NOT AUTOPAS_ENABLE_DYNAMIC_CONTAINERS MATCHES "^(OFF|ON|FPB)$")
   message(FATAL_ERROR

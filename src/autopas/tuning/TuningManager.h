@@ -60,6 +60,14 @@ class TuningManager {
                       InteractionTypeOption::Value interactionType) const;
 
   /**
+   * Returns the rebuild frequency used by the AutoTuners to weigh the rebuild and non-rebuild samples.
+   * Just returning from one of the AutoTuners is enough as either both 2B and 3B will rebuild at same rebuild frequency
+   * or at every iteration.
+   * @return rebuildFrequency
+   */
+  double getRebuildFrequency() const;
+
+  /**
    * Pass the given rebuild frequency over to all AutoTuners
    * @param rebuildFrequency
    */
