@@ -6,7 +6,6 @@
  */
 #pragma once
 
-#include "autopas/particles/ParticleBase.h"
 #ifndef __AVX__
 #pragma message "Requested to compile LJFunctorAVX but AVX is not available!"
 #else
@@ -49,7 +48,7 @@ template <class Particle_T, bool applyShift = false, bool useMixing = false,
 class LJFunctorAVX
     : public autopas::PairwiseFunctor<Particle_T, LJFunctorAVX<Particle_T, applyShift, useMixing, useNewton3,
                                                                calculateGlobals, countFLOPs, relevantForTuning>> {
-  using SoAArraysType = autopas::ParticleSoAArraysType<Particle_T>;
+  using SoAArraysType = typename Particle_T::template SoAArraysType<Particle_T>;
 
  public:
   /**

@@ -7,8 +7,6 @@
 
 #pragma once
 
-#include "autopas/particles/ParticleBase.h"
-
 #include <hwy/highway.h>
 
 #include <algorithm>
@@ -70,7 +68,7 @@ template <class Particle_T, bool applyShift = false, bool useMixing = false,
 class LJFunctorHWY
     : public autopas::PairwiseFunctor<Particle_T, LJFunctorHWY<Particle_T, applyShift, useMixing, useNewton3,
                                                                calculateGlobals, countFLOPs, relevantForTuning>> {
-  using SoAArraysType = autopas::ParticleSoAArraysType<Particle_T>;
+  using SoAArraysType = typename Particle_T::template SoAArraysType<Particle_T>;
 
  public:
   /**

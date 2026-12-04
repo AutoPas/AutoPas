@@ -400,7 +400,7 @@ class ParticleBase {
    * the types of get() and set().
    * @tparam Particle_T type of the concrete particle class
    */
-  template <class Particle_T = ParticleBase<floatType, idType>>
+  template <class Particle_T>
   using SoAArraysType =
       typename autopas::utils::SoAType<Particle_T * /*ptr*/, idType /*id*/, floatType /*x*/,
                                        floatType /*y*/, floatType /*z*/,
