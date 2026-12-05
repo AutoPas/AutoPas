@@ -109,7 +109,7 @@ class LogicHandler {
     AutoPasLog(WARN,
                "The rebuildFrequency value {} is ignored when using dynamic rebuilding with fast particles buffer.",
                rebuildFrequency);
-    //_neighborListRebuildFrequency = std::numeric_limits<unsigned int>::max();
+    _neighborListRebuildFrequency = std::numeric_limits<unsigned int>::max();
 #endif
   }
 
