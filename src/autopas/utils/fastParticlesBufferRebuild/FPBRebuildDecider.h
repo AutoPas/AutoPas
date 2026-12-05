@@ -77,13 +77,10 @@ class FPBRebuildDecider {
    * @param numParticlesBuffer     Current number of particles in the particle buffer
    */
   void afterRemainderTraversal(const long remainderTraversalTime, const size_t numParticlesBuffer) {
-    if (numParticlesBuffer > 0) {
-      _lastBufferIncrease = numParticlesBuffer - _bufferSizeAfterFastAdd;
-      if (numParticlesBuffer < _bufferSizeAfterFastAdd) {
-        throw autopas::utils::ExceptionHandler::AutoPasException(
-            "Number of particles in buffer should never decrease due to adding fast particles.");
-      }
-    }
+    // If buffer size increases, we update the _lastBufferIncrease, else we keep using the previous value for
+    // predicting increase in buffer particles between updateContainer() and computeInteraction() calls.
+    _lastBufferIncrease = numParticlesBuffer > _bufferSizeAfterFastAdd ? numParticlesBuffer - _bufferSizeAfterFastAdd
+                                                                       : _lastBufferIncrease;
     _remainderTimeEstimator.addNewPoint(static_cast<long>(numParticlesBuffer), remainderTraversalTime);
   }
 

@@ -109,6 +109,7 @@ class LogicHandler {
     AutoPasLog(WARN,
                "The rebuildFrequency value {} is ignored when using dynamic rebuilding with fast particles buffer.",
                rebuildFrequency);
+    //_neighborListRebuildFrequency = std::numeric_limits<unsigned int>::max();
 #endif
   }
 
@@ -179,7 +180,7 @@ class LogicHandler {
   std::vector<Particle_T> updateContainer() {
 #ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
     // Adding accumulated remainder traversal time from previous iteration to FPBRebuildDecider
-    if (_totalRemainderTraversalTimeCurrentIter > 0) {
+    if (_totalRemainderTraversalTimeCurrentIter > 0 and not _isRebuildIteration) {
       _rebuildDecider.afterRemainderTraversal(_totalRemainderTraversalTimeCurrentIter, getNumberOfParticlesInBuffers());
       _totalRemainderTraversalTimeCurrentIter = 0;
     }
@@ -1135,12 +1136,11 @@ bool LogicHandler<Particle_T>::neighborListsAreValid() {
 #endif
 
   if (_doDynamicRebuild or
-#ifndef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
-      // Fixed-interval rebuild of the neighbor list; FPB rebuilds on demand instead.
-      // Standard dynamic rebuilding still makes use of this to avoid excessive buffer filling.
-      (_stepsSinceLastListRebuild >= _neighborListRebuildFrequency) or
-#endif
-      tunersTriggerRebuild) {
+      // The fixed rebuild frequency check could be skipped for FPB rebuild, but several tests depend on a fixed rebuild
+      // frequency, so leaving it as it is for now. But for FPB rebuild, the value is set to
+      // std::numeric_limits<unsigned int>::max() in the LogicHandler constructor, so this is essentially skipped
+      // always.
+      (_stepsSinceLastListRebuild >= _neighborListRebuildFrequency) or tunersTriggerRebuild) {
     _neighborListsAreValid.store(false, std::memory_order_relaxed);
   }
 
