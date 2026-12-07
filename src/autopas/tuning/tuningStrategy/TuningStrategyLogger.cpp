@@ -35,12 +35,9 @@ bool TuningStrategyLogger::optimizeSuggestions(std::vector<Configuration> &confi
   return false;
 }
 
-bool TuningStrategyLogger::reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
+void TuningStrategyLogger::reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
                                  const autopas::EvidenceCollection &evidenceCollection) {
   _logOut << tuningLogEntry::writeReset(iteration) << std::endl;
-
-  // TuningStrategyLogger does no intentional config wipes
-  return false;
 }
 
 bool TuningStrategyLogger::needsLiveInfo() const {

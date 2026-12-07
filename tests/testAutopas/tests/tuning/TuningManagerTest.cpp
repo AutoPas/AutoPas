@@ -1159,10 +1159,8 @@ TEST_F(TuningManagerTest, testLiveInfoRouting) {
                              const autopas::EvidenceCollection &evidenceCollection) override {
       return true;
     }
-    bool reset(size_t iteration, size_t tuningPhase, std::vector<autopas::Configuration> &configQueue,
-               const autopas::EvidenceCollection &evidenceCollection) override {
-      return true;
-    }
+    void reset(size_t iteration, size_t tuningPhase, std::vector<autopas::Configuration> &configQueue,
+               const autopas::EvidenceCollection &evidenceCollection) override {}
   };
 
   // Dummy strategy 2: Only needs Domain Similarity Statistics (before a phase begins)
@@ -1175,10 +1173,8 @@ TEST_F(TuningManagerTest, testLiveInfoRouting) {
                              const autopas::EvidenceCollection &evidenceCollection) override {
       return true;
     }
-    bool reset(size_t iteration, size_t tuningPhase, std::vector<autopas::Configuration> &configQueue,
-               const autopas::EvidenceCollection &evidenceCollection) override {
-      return true;
-    }
+    void reset(size_t iteration, size_t tuningPhase, std::vector<autopas::Configuration> &configQueue,
+               const autopas::EvidenceCollection &evidenceCollection) override {}
   };
 
   // Loop over all 4 permutations:

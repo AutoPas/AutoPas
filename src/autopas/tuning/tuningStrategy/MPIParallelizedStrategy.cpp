@@ -105,7 +105,7 @@ void MPIParallelizedStrategy::rejectConfiguration(const Configuration &configura
   _rejectedConfigurations.insert(configuration);
 }
 
-bool MPIParallelizedStrategy::reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
+void MPIParallelizedStrategy::reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
                                     const EvidenceCollection &evidenceCollection) {
   // clear rejects since they now might be valid.
   _rejectedConfigurations.clear();
@@ -139,9 +139,6 @@ bool MPIParallelizedStrategy::reset(size_t iteration, size_t tuningPhase, std::v
     myConfigQueue.push_back(configQueue[randomConfigId]);
   }
   configQueue = myConfigQueue;
-
-  // MPIParallelizedStrategy does no intentional config wipes to stop the tuning phase
-  return false;
 }
 
 bool MPIParallelizedStrategy::needsDomainSimilarityStatistics() const { return true; }

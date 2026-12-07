@@ -51,7 +51,7 @@ class MPIParallelizedStrategy : public TuningStrategyInterface {
 
   void receiveDomainSimilarityStatistics(double pdBinStdDevDensity, double pdBinMaxDensity) override;
 
-  bool reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
+  void reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
              const autopas::EvidenceCollection &evidenceCollection) override;
 
   [[nodiscard]] inline bool needsDomainSimilarityStatistics() const override;
