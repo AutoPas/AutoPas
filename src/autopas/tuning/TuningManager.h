@@ -15,6 +15,7 @@
 #include "autopas/options/ContainerOption.h"
 #include "autopas/options/InteractionTypeOption.h"
 #include "autopas/tuning/AutoTuner.h"
+#include "autopas/utils/WrapMPI.h"
 
 namespace autopas {
 
@@ -28,9 +29,11 @@ class TuningManager {
  public:
   /**
    * Constructor of the TuningManager.
-   * @param autoTunerInfo to get the tuning interval
+   * @param autoTunerInfo to get the tuning interval and whether tuning phases are aligned across MPI ranks.
+   * @param comm MPI communicator whose ranks align their tuning phases. Only used if
+   * AutoTunerInfo::mpiAlignTuningPhases is set and the communicator has more than one rank.
    */
-  explicit TuningManager(const AutoTunerInfo &autoTunerInfo);
+  explicit TuningManager(const AutoTunerInfo &autoTunerInfo, AutoPas_MPI_Comm comm = AUTOPAS_MPI_COMM_NULL);
 
   /**
    * Add an AutoTuner to the TuningManager, which will take over ownership.
@@ -166,6 +169,8 @@ class TuningManager {
    * tuning phase as just finished.
    * To be called whenever the AutoTuners might have finished tuning, i.e. after they selected the configuration for the
    * next iteration in tuneConfigurations() and after a configuration was rejected in rejectConfiguration().
+   * With aligned tuning phases on, the tuning phase only ends once the AutoTuners of all ranks finished, checked with
+   * a blocking MPI reduction.
    */
   void handleEndOfTuningPhase();
 
@@ -230,6 +235,17 @@ class TuningManager {
    * in the next iteration.
    */
   bool _forceRetunePending{false};
+
+  /**
+   * True, if tuning phases are aligned across MPI ranks, so that applications can act on tuning phases on all ranks
+   * together, e.g. pause the simulation while tuning.
+   */
+  bool _mpiAlignTuningPhases{false};
+
+  /**
+   * Communicator for the reduction that aligns the end of tuning phases.
+   */
+  AutoPas_MPI_Comm _alignmentComm{AUTOPAS_MPI_COMM_NULL};
 };
 
 }  // namespace autopas

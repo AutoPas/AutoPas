@@ -1217,3 +1217,12 @@ TEST_F(TuningManagerTest, testLiveInfoRouting) {
     }
   }
 }
+
+/**
+ * Test that requesting aligned tuning phases without an MPI communicator throws.
+ */
+TEST_F(TuningManagerTest, testMPIAlignTuningPhasesWithoutCommunicatorThrows) {
+  constexpr autopas::AutoTunerInfo autoTunerInfo{.mpiAlignTuningPhases = true};
+  EXPECT_THROW({ autopas::TuningManager tuningManager{autoTunerInfo}; },
+               autopas::utils::ExceptionHandler::AutoPasException);
+}

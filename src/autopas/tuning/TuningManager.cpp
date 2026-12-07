@@ -10,9 +10,23 @@
 #include <iterator>
 #include <ranges>
 
+#include "autopas/utils/ExceptionHandler.h"
+
 namespace autopas {
 
-TuningManager::TuningManager(const AutoTunerInfo &autoTunerInfo) : _tuningInterval(autoTunerInfo.tuningInterval) {}
+TuningManager::TuningManager(const AutoTunerInfo &autoTunerInfo, AutoPas_MPI_Comm comm)
+    : _tuningInterval(autoTunerInfo.tuningInterval) {
+  if (autoTunerInfo.mpiAlignTuningPhases) {
+    if (comm == AUTOPAS_MPI_COMM_NULL) {
+      utils::ExceptionHandler::exception(
+          "TuningManager: Aligned tuning phases across MPI ranks were requested, but no MPI communicator was given.");
+    }
+    int numRanks{1};
+    AutoPas_MPI_Comm_size(comm, &numRanks);
+    _mpiAlignTuningPhases = numRanks > 1;
+    _alignmentComm = comm;
+  }
+}
 
 void TuningManager::addAutoTuner(std::unique_ptr<AutoTuner> tuner, const InteractionTypeOption::Value interactionType) {
   _autoTuners[interactionType] = std::move(tuner);
@@ -57,8 +71,16 @@ std::tuple<Configuration, bool> TuningManager::rejectConfiguration(const Configu
                                                                    const bool indefinitely,
                                                                    const InteractionTypeOption::Value interactionType) {
   _autoTuners.at(interactionType)->rejectConfig(rejectedConfig, indefinitely, _tuningPhase);
-  // Handle the end of the tuning phase, if we just ended it with that rejection
-  handleEndOfTuningPhase();
+  // Handle the end of the tuning phase, if we just ended it with that rejection.
+  //
+  // With aligned tuning phases, it is tricky if the last rank tuning ends on a rejected config to properly synchronize
+  // this. Instead we skip this resulting in a "lag" with an extra iteration that is considered tuning, before the next
+  // tune() call in the following iteration knows that tuning has ended on all ranks. This lag could probably be fixed,
+  // but would be ugly, and for current use cases of _mpiAlignTuningPhases (pausing simulation during tuning), there is
+  // no real problem with this lag.
+  if (not _mpiAlignTuningPhases) {
+    handleEndOfTuningPhase();
+  }
   return {getCurrentConfig(interactionType), not _tuningFinished};
 }
 
@@ -134,8 +156,14 @@ void TuningManager::tuneConfigurations(const size_t currentIteration) {
 
 void TuningManager::handleEndOfTuningPhase() {
   // Check if any tuner is still tuning
-  const bool allTunersFinished =
+  bool allTunersFinished =
       std::ranges::none_of(_autoTuners | std::views::values, [](const auto &tuner) { return tuner->inTuningPhase(); });
+
+  if (_mpiAlignTuningPhases and (not _tuningFinished)) {
+    AutoPas_MPI_Allreduce(AUTOPAS_MPI_IN_PLACE, &allTunersFinished, 1, AUTOPAS_MPI_CXX_BOOL, AUTOPAS_MPI_LAND,
+                          _alignmentComm);
+  }
+
   if (allTunersFinished and (not _tuningFinished)) {
     // Save the best container results before changing container
     setOptimalConfigurations();

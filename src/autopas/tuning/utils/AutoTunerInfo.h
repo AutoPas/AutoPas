@@ -58,5 +58,14 @@ struct AutoTunerInfo {
    * Default comes from the LJFunctorHWY Benchmarks.
    */
   size_t soaSortingThreshold{100};
+
+  /**
+   * If true, all ranks of the AutoPas MPI communicator register as in the tuning phase until all finish tuning. Ranks
+   * that finish earlier just use their optimal algorithm selection, so practically no difference, but useful for some
+   * functionality that requires syncing.
+   *
+   * See AutoPas::setMPIAlignTuningPhases().
+   */
+  bool mpiAlignTuningPhases{false};
 };
 }  // namespace autopas

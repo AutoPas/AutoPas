@@ -1099,6 +1099,31 @@ class AutoPas {
     _tuningStrategyFactoryInfo.mpiTuningWeightForMaxDensity = MPITuningWeightForMaxDensity;
   }
 
+  /**
+   * Getter for whether all MPI ranks align tuning phases (see setter for more details).
+   * @return True, if tuning phases are aligned across the ranks of the AutoPas MPI communicator.
+   */
+  [[nodiscard]] bool getMPIAlignTuningPhases() const { return _autoTunerInfo.mpiAlignTuningPhases; }
+
+  /**
+   * Setter for aligning tuning phases across MPI ranks.
+   *
+   * If true, all ranks of the AutoPas MPI communicator end every tuning phase in the same iteration. A rank that
+   * finishes its tuning phase early runs its selected configuration, so the practical behavior is the same, but
+   * computeInteractions() keeps returning true until all ranks are done. This does not align the actual tuning, just
+   * what is considered a tuning phase. This is useful mostly for studying the benefits of tuning e.g. by pausing the
+   * simulation during tuning. It uses an all-to-all bool MPI communication per tuning phase iteration.
+   *
+   * For most practical use, this is recommended disabled.
+   *
+   * This has no effect with a single rank or without MPI.
+   *
+   * @param mpiAlignTuningPhases
+   */
+  void setMPIAlignTuningPhases(bool mpiAlignTuningPhases) {
+    _autoTunerInfo.mpiAlignTuningPhases = mpiAlignTuningPhases;
+  }
+
 // Only define the interface for the MPI communicator if AUTOPAS_INCLUDE_MPI=ON
 // The internal implementation will use _autopasMPICommunicator with WrapMPI regardless of AUTOPAS_INCLUDE_MPI
 #if defined(AUTOPAS_INCLUDE_MPI)
