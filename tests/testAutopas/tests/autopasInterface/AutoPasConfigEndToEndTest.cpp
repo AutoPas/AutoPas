@@ -535,19 +535,19 @@ static std::vector<Scenario> uniformScenarios(const std::vector<std::array<doubl
 std::unordered_map<autopas::InteractionTypeOption::Value, AutoPasConfigEndToEndTest::TraversalTestParams>
     AutoPasConfigEndToEndTest::params = [] {
       // Add small box scenarios at a range of densities.
-      const std::vector<double> densities{0.05, 0.3, 1.};
+      const std::vector<double> densities{0.075, 0.3, 1.};
       const std::vector<std::array<double, 3>> smallBoxes{{3., 3., 3.}, {10., 10., 10.}, {3., 50., 3.}};
       auto pairwiseScenarios = uniformScenarios(smallBoxes, densities);
 
       // Add additionally a couple large box scenarios, but only for lower densities.
-      pairwiseScenarios.push_back({{50., 50., 50.}, 0.05, false, true});
+      pairwiseScenarios.push_back({{50., 50., 50.}, 0.075, false, true});
       pairwiseScenarios.push_back({{50., 50., 50.}, 0.3, false, true});
-      pairwiseScenarios.push_back({{50., 50., 50.}, 0.05, true /*denseSphere*/, true});
+      pairwiseScenarios.push_back({{50., 50., 50.}, 0.075, true /*denseSphere*/, true});
 
       // For triwise, start with the same small box scenarios
       auto triwiseScenarios = uniformScenarios(smallBoxes, densities);
       // Only add one large box scenario at low density, and skip direct sum.
-      triwiseScenarios.push_back({{50., 50., 50.}, 0.05, false, true /*skipDirectSum*/});
+      triwiseScenarios.push_back({{50., 50., 50.}, 0.075, false, true /*skipDirectSum*/});
 
       return std::unordered_map<autopas::InteractionTypeOption::Value, TraversalTestParams>{
           {autopas::InteractionTypeOption::pairwise,
