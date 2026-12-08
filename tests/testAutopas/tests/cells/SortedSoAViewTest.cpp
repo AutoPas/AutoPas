@@ -72,7 +72,7 @@ TEST_F(SortedSoAViewTest, testPackingAndZeroInit) {
   FMCell cell = makeLineCell(4);  // particles at x = 0, 1, 2, 3
   loadSoA(cell);
 
-  autopas::SoA<autopas::ParticleSoAArraysType<Molecule>> sortedSoa;
+  autopas::SoA<Molecule::SoAArraysType> sortedSoa;
   std::vector<std::pair<double, size_t>> projIdx;
 
   TestView view(cell._particleSoABuffer.constructView(), {1.0, 0.0, 0.0}, sortedSoa, projIdx);

@@ -203,7 +203,7 @@ TEST_F(SoATest, SoATestSwap) {
 TEST_F(SoATest, SoATestMultiWriteRead) {
   // default soa using autopas::ParticleBaseFP64
   using autopas::ParticleBaseFP64;
-  autopas::SoA<autopas::ParticleSoAArraysType<ParticleBaseFP64>> soa;
+  autopas::SoA<ParticleBaseFP64::SoAArraysType> soa;
 
   soa.resizeArrays(1);
 
@@ -240,7 +240,7 @@ TEST_F(SoATest, SoATestMultiWriteRead) {
 TEST_F(SoATest, SoATestComplicatedAccess) {
   // default soa using autopas::ParticleBaseFP64
   using autopas::ParticleBaseFP64;
-  autopas::SoA<autopas::ParticleSoAArraysType<ParticleBaseFP64>> soa;
+  autopas::SoA<ParticleBaseFP64::SoAArraysType> soa;
 
   EXPECT_EQ(soa.size(), 0);
 
