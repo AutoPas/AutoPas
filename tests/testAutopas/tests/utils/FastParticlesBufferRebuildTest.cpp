@@ -137,7 +137,6 @@ TEST(FastParticlesBufferRebuildTest, testFPBRebuildDecider) {
   rebuildDecider.afterRemainderTraversal(20, 4);
   rebuildDecider.updateBufferEstimate(4);
   EXPECT_EQ(rebuildDecider.getBufferSizeEstimate(), 5);
-  // Not enough remainder traversal times collected
   EXPECT_FALSE(rebuildDecider.requiresRebuild(rf));
 
   EXPECT_EQ(rebuildDecider.getRebuildTimeEstimate(), 100);
@@ -145,7 +144,6 @@ TEST(FastParticlesBufferRebuildTest, testFPBRebuildDecider) {
 
   // Steps since rebuild: 3
   rf++;
-  // second real sample (as we ignore the samples where number of buffer particles is zero)
   rebuildDecider.afterRemainderTraversal(25, 5);
 
   rebuildDecider.updateBufferEstimate(6);
@@ -175,7 +173,8 @@ TEST(FastParticlesBufferRebuildTest, testFPBRebuildDecider) {
   EXPECT_EQ(rebuildDecider.getRemainderTimeEstimate(), 0);
 
   rebuildDecider.updateBufferEstimate(1);
-  EXPECT_EQ(rebuildDecider.getBufferSizeEstimate(), 2);
+  // _lastBufferIncrease is reset to 0 at rebuild
+  EXPECT_EQ(rebuildDecider.getBufferSizeEstimate(), 1);
   // Not enough remainder traversal times collected
   EXPECT_FALSE(rebuildDecider.requiresRebuild(1));
   EXPECT_EQ(rebuildDecider.getRebuildTimeEstimate(), 110);

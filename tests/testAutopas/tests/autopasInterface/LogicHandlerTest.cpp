@@ -16,7 +16,7 @@ using ::testing::_;
 using ::testing::AtLeast;
 using ::testing::Return;
 
-rebuildMode LogicHandlerTest::initLogicHandler() {
+RebuildMode LogicHandlerTest::initLogicHandler() {
   const autopas::LogicHandlerInfo logicHandlerInfo{
       .boxMin{0., 0., 0.},
       .boxMax{10., 10., 10.},
@@ -42,11 +42,11 @@ rebuildMode LogicHandlerTest::initLogicHandler() {
       autoTunerInfo.soaSortingThreshold);
   // Depending on what type of neighbor list rebuilding is used.
 #ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
-  return rebuildMode::fastParticlesBufferRebuild;
+  return RebuildMode::fastParticlesBufferRebuild;
 #elif defined(AUTOPAS_DYNCON_STANDARD)
-  return rebuildMode::standardDynamicRebuild;
+  return RebuildMode::standardDynamicRebuild;
 #else
-  return rebuildMode::staticRebuild;
+  return RebuildMode::staticRebuild;
 #endif
 }
 
@@ -57,7 +57,7 @@ rebuildMode LogicHandlerTest::initLogicHandler() {
  */
 TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
   auto usingDynamicRebuilding = initLogicHandler();
-  if (not(usingDynamicRebuilding == rebuildMode::fastParticlesBufferRebuild)) {
+  if (not(usingDynamicRebuilding == RebuildMode::fastParticlesBufferRebuild)) {
     GTEST_SKIP_("Using static or standard dynamic rebuilding.");
   }
   Molecule p1({0.5, 1., 1.}, {0., 0., 0.}, 0, 0);
@@ -238,7 +238,7 @@ TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
  */
 TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryAddedtoBuffer) {
   auto usingDynamicRebuilding = initLogicHandler();
-  if (not(usingDynamicRebuilding == rebuildMode::fastParticlesBufferRebuild)) {
+  if (not(usingDynamicRebuilding == RebuildMode::fastParticlesBufferRebuild)) {
     GTEST_SKIP_("Using static or standard dynamic rebuilding.");
   }
   auto boxMaxY = _logicHandler->getContainer().getBoxMax()[1];
@@ -309,7 +309,7 @@ TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryAddedt
   leavingParticles = _logicHandler->updateContainer();
   EXPECT_EQ(leavingParticles.size(), 0) << " No particles leave the simulation domain in this iteration. \n";
 
-  ASSERT_FALSE(_logicHandler->neighborListsAreValid()) << "Neighbor lists remain valid. \n";
+  ASSERT_FALSE(_logicHandler->neighborListsAreValid()) << "Neighbor lists should not be valid. \n";
   _logicHandler->computeInteractionsPipeline(&functor, autopas::options::InteractionTypeOption::pairwise);
 
   EXPECT_EQ(_logicHandler->getNumberOfParticlesInBuffers(), 0) << "Particle moved back to container during rebuild. \n";
@@ -323,7 +323,7 @@ TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryAddedt
  */
 TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
   auto usingDynamicRebuilding = initLogicHandler();
-  if (not(usingDynamicRebuilding == rebuildMode::standardDynamicRebuild)) {
+  if (not(usingDynamicRebuilding == RebuildMode::standardDynamicRebuild)) {
     GTEST_SKIP_("Currently using the static or dynamic rebuilding with fast particles buffer (FPB) approach.");
   }
   Molecule p1({0.5, 1., 1.}, {0., 0., 0.}, 0, 0);
@@ -473,7 +473,7 @@ TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
  */
 TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryForDynamicRebuild) {
   auto usingDynamicRebuilding = initLogicHandler();
-  if (not(usingDynamicRebuilding == rebuildMode::standardDynamicRebuild)) {
+  if (not(usingDynamicRebuilding == RebuildMode::standardDynamicRebuild)) {
     GTEST_SKIP_(
         "Currently using the static rebuilding or dynamic rebuilding with fast particles buffer (FPB) approach.");
   }
@@ -544,7 +544,7 @@ TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryForDyn
  */
 TEST_F(LogicHandlerTest, testParticleInBufferMoveAcrossPeriodicBoundaryForDynamicRebuild) {
   auto usingDynamicRebuilding = initLogicHandler();
-  if (not(usingDynamicRebuilding == rebuildMode::standardDynamicRebuild)) {
+  if (not(usingDynamicRebuilding == RebuildMode::standardDynamicRebuild)) {
     GTEST_SKIP_(
         "Currently using the static rebuilding or dynamic rebuilding with fast particles buffer (FPB) approach.");
   }
@@ -637,7 +637,7 @@ TEST_F(LogicHandlerTest, testVelocityBasedEstimateForOneParticle) {
 
   auto currTunerRF = _logicHandler->getTunerRebuildFreqWeight();
 
-  if (usingDynamicRebuilding == rebuildMode::staticRebuild) {
+  if (usingDynamicRebuilding == RebuildMode::staticRebuild) {
     EXPECT_NEAR(currTunerRF, userDefinedRF, 1e-3)
         << "For static rebuilding, user defined rebuild frequency should remain unchanged.";
   } else {
@@ -647,7 +647,7 @@ TEST_F(LogicHandlerTest, testVelocityBasedEstimateForOneParticle) {
   // Iteration 3
   _logicHandler->updateContainer();
   currTunerRF = _logicHandler->getTunerRebuildFreqWeight();
-  if (usingDynamicRebuilding == rebuildMode::staticRebuild) {
+  if (usingDynamicRebuilding == RebuildMode::staticRebuild) {
     EXPECT_NEAR(currTunerRF, userDefinedRF, 1e-3)
         << "For static rebuilding, user defined rebuild frequency should remain unchanged.";
   } else {
@@ -685,7 +685,7 @@ TEST_F(LogicHandlerTest, testVelocityBasedEstimateForMultipleParticles) {
   // set vmax according to the maximum velocity of the particles that were added to the container before
   double vmax = 0.5;
   double expectedDynamicRF = std::min(skin / vmax / deltaT / 2, userDefinedRF);
-  if (usingDynamicRebuilding == rebuildMode::staticRebuild) {
+  if (usingDynamicRebuilding == RebuildMode::staticRebuild) {
     EXPECT_NEAR(currTunerRF, userDefinedRF, 1e-3)
         << "For static rebuilding, user defined rebuild frequency should remain unchanged.";
   } else {
@@ -695,7 +695,7 @@ TEST_F(LogicHandlerTest, testVelocityBasedEstimateForMultipleParticles) {
   // Iteration 3
   _logicHandler->updateContainer();
   currTunerRF = _logicHandler->getTunerRebuildFreqWeight();
-  if (usingDynamicRebuilding == rebuildMode::staticRebuild) {
+  if (usingDynamicRebuilding == RebuildMode::staticRebuild) {
     EXPECT_NEAR(currTunerRF, userDefinedRF, 1e-3)
         << "For static rebuilding, user defined rebuild frequency should remain unchanged.";
   } else {

@@ -239,7 +239,7 @@ requires std::convertible_to<T, double>
   if (x.size() != y.size()) {
     throw autopas::utils::ExceptionHandler::AutoPasException("Vectors x and y must have the same size.");
   }
-  const std::size_t n = std::min(x.size(), y.size());
+  const std::size_t n = x.size();
   if (n < 2) {
     throw autopas::utils::ExceptionHandler::AutoPasException("Finding least squares fit requires at least 2 points");
   }

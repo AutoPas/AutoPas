@@ -7,11 +7,9 @@
 #pragma once
 #include <algorithm>
 #include <atomic>
-#include <iostream>
 #include <limits>
 #include <memory>
 #include <optional>
-#include <ostream>
 #include <tuple>
 #include <type_traits>
 #include <vector>
@@ -109,7 +107,6 @@ class LogicHandler {
     AutoPasLog(WARN,
                "The rebuildFrequency value {} is ignored when using dynamic rebuilding with fast particles buffer.",
                rebuildFrequency);
-    _neighborListRebuildFrequency = std::numeric_limits<unsigned int>::max();
 #endif
   }
 
@@ -180,7 +177,7 @@ class LogicHandler {
   std::vector<Particle_T> updateContainer() {
 #ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
     // Adding accumulated remainder traversal time from previous iteration to FPBRebuildDecider
-    if (_totalRemainderTraversalTimeCurrentIter > 0 and not _isRebuildIteration) {
+    if (not _isRebuildIteration) {
       _rebuildDecider.afterRemainderTraversal(_totalRemainderTraversalTimeCurrentIter, getNumberOfParticlesInBuffers());
       _totalRemainderTraversalTimeCurrentIter = 0;
     }
@@ -634,7 +631,7 @@ class LogicHandler {
    * Get the total number of particles (owned+halo) in the buffer.
    * @return
    */
-  [[nodiscard]] unsigned long getNumberOfParticlesInBuffers() const {
+  [[nodiscard]] size_t getNumberOfParticlesInBuffers() const {
     size_t particleBufferSize = 0;
     for (auto &cell : _particleBuffer) {
       particleBufferSize += cell.size();
@@ -1171,11 +1168,10 @@ bool LogicHandler<Particle_T>::neighborListsAreValid() {
 #endif
 
   if (_doDynamicRebuild or
-      // The fixed rebuild frequency check could be skipped for FPB rebuild, but several tests depend on a fixed rebuild
-      // frequency, so leaving it as it is for now. But for FPB rebuild, the value is set to
-      // std::numeric_limits<unsigned int>::max() in the LogicHandler constructor, so this is essentially skipped
-      // always.
-      (_stepsSinceLastListRebuild >= _neighborListRebuildFrequency) or tunersTriggerRebuild) {
+#ifndef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
+      (_stepsSinceLastListRebuild >= _neighborListRebuildFrequency) or
+#endif
+      tunersTriggerRebuild) {
     _neighborListsAreValid.store(false, std::memory_order_relaxed);
   }
 
@@ -1187,10 +1183,6 @@ void LogicHandler<Particle_T>::addFastParticlesToBuffer() {
 #ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
   const auto skin = getContainer().getVerletSkin();
   const auto halfSkinSquare = skin * skin * 0.25;
-  auto stepsSinceLastRebuildPrevIter = std::max(_stepsSinceLastListRebuild - 1, static_cast<size_t>(1));
-  const auto haloFactor = 1.05 * _stepsSinceLastListRebuild * _stepsSinceLastListRebuild /
-                          stepsSinceLastRebuildPrevIter / stepsSinceLastRebuildPrevIter;
-
   // The particles in buffer are ignored because they do not rely on the structure of the particle containers,
   // e.g. neighbor list, and these are iterated over using the region iterator. Movement of particles in buffer doesn't
   // require a rebuild of neighbor lists. Similarly, halo particles do not need to be considered here as when they move
@@ -1388,11 +1380,11 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
           energyMeasurementsPossible ? energyTotal - energyTotalRebuild
                                      : nanL,  // ComputeInteractions + Remainder Traversal energy consumption
           energyMeasurementsPossible ? energyTotal : nanL,
-          _usingDynamicRebuildingWithFPB ? numParticlesBuffer : nanL,
+          _usingDynamicRebuildingWithFPB ? numParticlesBuffer : size_t{0},
           _usingDynamicRebuildingWithFPB ? getNumberOfParticlesOwned() : nanL,
           _usingDynamicRebuildingWithFPB ? getNumberOfParticlesHalo() : nanL,
-          _usingDynamicRebuildingWithFPB ? _numParticlesFast : nanL,
-          _usingDynamicRebuildingWithFPB ? _rebuildDecider.getBufferSizeEstimate() : nanL,
+          _usingDynamicRebuildingWithFPB ? _numParticlesFast : size_t{0},
+          _usingDynamicRebuildingWithFPB ? _rebuildDecider.getBufferSizeEstimate() : size_t{0},
           _usingDynamicRebuildingWithFPB ? predRemainder : nanD,
           _usingDynamicRebuildingWithFPB ? predRebuild : nanD,
           doDynamicRebuild};

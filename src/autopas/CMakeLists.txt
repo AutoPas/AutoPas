@@ -35,8 +35,8 @@ endif()
 
 # NOTE: AUTOPAS_ENABLE_DYNAMIC_CONTAINERS must be defined for every non-OFF mode;
 # shared code guards on it. Mode-specific code must guard on exactly one of
-# AUTOPAS_DYNAMIC_CONTAINERS_{STANDARD,FPB}.
-set(_dyn_defs "")   # ← base macro, added for OFF ON and FPB
+# AUTOPAS_DYNCON_{STANDARD,FAST_PARTICLES_BUFFER}.
+set(_dyn_defs "")   # ← base macro, added for ON and FPB, empty for OFF
 if(AUTOPAS_ENABLE_DYNAMIC_CONTAINERS STREQUAL "ON")
   list(APPEND _dyn_defs AUTOPAS_ENABLE_DYNAMIC_CONTAINERS AUTOPAS_DYNCON_STANDARD)
 elseif(AUTOPAS_ENABLE_DYNAMIC_CONTAINERS STREQUAL "FPB")

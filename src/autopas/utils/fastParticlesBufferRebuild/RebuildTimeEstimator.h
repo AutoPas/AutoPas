@@ -93,6 +93,6 @@ class RebuildTimeEstimator {
    * is not overly influenced by older samples. The magic number 5 was chosen by trial and error with different number
    * of samples.
    */
-  const size_t _numMaxSamples{5};
+  static constexpr size_t _numMaxSamples{5};
 };
 }  // namespace autopas::utils::fastParticlesBufferRebuild

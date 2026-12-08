@@ -126,14 +126,14 @@ class RemainderTimeEstimator {
    * Minimum number of samples needed to make a prediction.
    * Set to 2 as a linear regression requires at least two points to define a line.
    */
-  const size_t _minSamples{2};
+  static constexpr size_t _minSamples{2};
 
   /**
    * Maximum number of samples considered to make a prediction.
    * Set to 5 based on trials with different numbers of samples to ensure that the estimate is reliable while keeping
    * computation time low.
    */
-  const size_t _maxSamples{5};
+  static constexpr size_t _maxSamples{5};
 
   /**
    * Counter to keep track of different number of buffer particles considered for prediction.

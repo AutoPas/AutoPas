@@ -16,7 +16,7 @@
 /**
  * Human-readable names for different rebuild modes.
  */
-enum class rebuildMode {
+enum class RebuildMode {
   staticRebuild,
   standardDynamicRebuild,
   fastParticlesBufferRebuild,
@@ -26,5 +26,5 @@ class LogicHandlerTest : public AutoPasTestBase {
  public:
   std::unique_ptr<autopas::LogicHandler<Molecule>> _logicHandler;
   std::shared_ptr<autopas::TuningManager> _tuningManager;
-  rebuildMode initLogicHandler();
+  RebuildMode initLogicHandler();
 };

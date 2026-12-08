@@ -54,6 +54,8 @@ class FPBRebuildDecider {
     _rebuildTimeEstimator.addNewPoint(rebuildTime);
     _remainderTimeEstimator.reset();
     _remainderTimeEstimate = 0;
+    _lastBufferIncrease = 0;
+    _bufferSizeAfterFastAdd = 0;
   }
 
   /**
@@ -90,7 +92,7 @@ class FPBRebuildDecider {
    * This is called after adding the fast particles to the buffer.
    * @param currentNumParticlesBuffer Current number of particles in the particle buffer
    */
-  void updateBufferEstimate(const long currentNumParticlesBuffer) {
+  void updateBufferEstimate(const size_t currentNumParticlesBuffer) {
     _bufferSizeAfterFastAdd = currentNumParticlesBuffer;
     _numParticlesBufferEstimate = _bufferSizeAfterFastAdd + _lastBufferIncrease;
   }
@@ -112,12 +114,7 @@ class FPBRebuildDecider {
     _rebuildTimeEstimate = valueRebuild;
     _remainderTimeEstimate = valueRemainder;
 
-    if (std::isnan(valueRebuild)) {
-      throw autopas::utils::ExceptionHandler::AutoPasException("No rebuild sample is available.");
-    }
-
     if (valueRemainder > 0) {
-      // The rebuild criteria is derived in the paper "To be updated".
       const double remainderIncline = (valueRemainder * itersSinceRebuild -
                                        static_cast<double>(_remainderTimeEstimator.getSumRemainderTraversalTime()));
       if (remainderIncline >= valueRebuild) {
