@@ -15,6 +15,47 @@
 
 namespace TimeDiscretization {
 
+namespace {
+#if MD_FLEXIBLE_MODE == MULTISITE
+/**
+ * Reset the torque of a multi-site molecule to the torque that the global force and gravity exert on its sites.
+ * @param molecule Molecule whose torque is reset.
+ * @param particlePropertiesLibrary
+ * @param globalForce
+ * @param gravity
+ */
+void resetTorque(ParticleType &molecule, const ParticlePropertiesLibraryType &particlePropertiesLibrary,
+                 const std::array<double, 3> &globalForce, const std::array<double, 3> &gravity) {
+  using namespace autopas::utils::ArrayMath::literals;
+  using autopas::utils::ArrayMath::cross;
+  using autopas::utils::quaternion::rotateVectorOfPositions;
+
+  const bool hasGlobalForce = std::any_of(globalForce.begin(), globalForce.end(), [](double i) {
+    return std::abs(i) > std::numeric_limits<double>::epsilon();
+  });
+  const bool hasGravity = std::any_of(gravity.begin(), gravity.end(),
+                                      [](double i) { return std::abs(i) > std::numeric_limits<double>::epsilon(); });
+
+  // Reset torque
+  molecule.setTorque({0., 0., 0.});
+  if (hasGlobalForce or hasGravity) {
+    // Get torque from global force and gravity
+    const auto unrotatedSitePositions = particlePropertiesLibrary.getSitePositions(molecule.getTypeId());
+    const auto rotatedSitePositions = rotateVectorOfPositions(molecule.getQuaternion(), unrotatedSitePositions);
+    const auto siteTypes = particlePropertiesLibrary.getSiteTypes(molecule.getTypeId());
+    for (size_t site = 0; site < particlePropertiesLibrary.getNumSites(molecule.getTypeId()); ++site) {
+      std::array<double, 3> siteForce = globalForce;
+      if (hasGravity) {
+        const auto siteMass = particlePropertiesLibrary.getSiteMass(siteTypes[site]);
+        siteForce += gravity * siteMass;
+      }
+      molecule.addTorque(cross(rotatedSitePositions[site], siteForce));
+    }
+  }
+}
+#endif
+}  // namespace
+
 void calculatePositionsAndResetForces(autopas::AutoPas<ParticleType> &autoPasContainer,
                                       const ParticlePropertiesLibraryType &particlePropertiesLibrary,
                                       const double &deltaT, const std::array<double, 3> &globalForce,
@@ -82,7 +123,6 @@ void calculateQuaternionsAndResetTorques(autopas::AutoPas<ParticleType> &autoPas
   using autopas::utils::quaternion::qMul;
   using autopas::utils::quaternion::rotatePosition;
   using autopas::utils::quaternion::rotatePositionBackwards;
-  using autopas::utils::quaternion::rotateVectorOfPositions;
 
 #if MD_FLEXIBLE_MODE == MULTISITE
 
@@ -90,11 +130,6 @@ void calculateQuaternionsAndResetTorques(autopas::AutoPas<ParticleType> &autoPas
 
   const double tol = 1e-13;  // tolerance given in paper
   const double tolSquared = tol * tol;
-  const bool hasGlobalForce = std::any_of(globalForce.begin(), globalForce.end(), [](double i) {
-    return std::abs(i) > std::numeric_limits<double>::epsilon();
-  });
-  const bool hasGravity = std::any_of(gravity.begin(), gravity.end(),
-                                      [](double i) { return std::abs(i) > std::numeric_limits<double>::epsilon(); });
 
   AUTOPAS_OPENMP(parallel)
   for (auto iter = autoPasContainer.begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
@@ -137,28 +172,28 @@ void calculateQuaternionsAndResetTorques(autopas::AutoPas<ParticleType> &autoPas
     iter->setQuaternion(qFullStep);
     iter->setAngularVel(angVelWHalfStep);  // save angular velocity half step, to be used by calculateAngularVelocities
 
-    // Reset torque
-    iter->setTorque({0., 0., 0.});
-    if (hasGlobalForce or hasGravity) {
-      // Get torque from global force and gravity
-      const auto unrotatedSitePositions = particlePropertiesLibrary.getSitePositions(iter->getTypeId());
-      const auto rotatedSitePositions = rotateVectorOfPositions(qFullStep, unrotatedSitePositions);
-      const auto siteTypes = particlePropertiesLibrary.getSiteTypes(iter->getTypeId());
-      for (size_t site = 0; site < particlePropertiesLibrary.getNumSites(iter->getTypeId()); ++site) {
-        std::array<double, 3> siteForce = globalForce;
-        if (hasGravity) {
-          const auto siteMass = particlePropertiesLibrary.getSiteMass(siteTypes[site]);
-          siteForce += gravity * siteMass;
-        }
-        iter->addTorque(cross(rotatedSitePositions[site], siteForce));
-      }
-    }
+    resetTorque(*iter, particlePropertiesLibrary, globalForce, gravity);
   }
 
 #else
   autopas::utils::ExceptionHandler::exception(
       "Attempting to perform rotational integrations when md-flexible has not been compiled with multi-site support!");
 #endif
+}
+
+void resetForcesAndTorques(autopas::AutoPas<ParticleType> &autoPasContainer,
+                           const ParticlePropertiesLibraryType &particlePropertiesLibrary,
+                           const std::array<double, 3> &globalForce, const std::array<double, 3> &gravity) {
+  using namespace autopas::utils::ArrayMath::literals;
+
+  AUTOPAS_OPENMP(parallel)
+  for (auto iter = autoPasContainer.begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
+    const auto m = particlePropertiesLibrary.getMolMass(iter->getTypeId());
+    iter->setF(globalForce + gravity * m);
+#if MD_FLEXIBLE_MODE == MULTISITE
+    resetTorque(*iter, particlePropertiesLibrary, globalForce, gravity);
+#endif
+  }
 }
 
 void calculateVelocities(autopas::AutoPas<ParticleType> &autoPasContainer,

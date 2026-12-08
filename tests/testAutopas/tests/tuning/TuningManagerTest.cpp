@@ -1226,3 +1226,19 @@ TEST_F(TuningManagerTest, testMPIAlignTuningPhasesWithoutCommunicatorThrows) {
   EXPECT_THROW({ autopas::TuningManager tuningManager{autoTunerInfo}; },
                autopas::utils::ExceptionHandler::AutoPasException);
 }
+
+/**
+ * Test that inFirstConfigurationLastSample() is true exactly in the iteration of the last sample of the first
+ * configuration of each tuning phase. The LogicHandler estimates the rebuild frequency in this iteration.
+ */
+TEST_F(TuningManagerTest, testInFirstConfigurationLastSample) {
+  constexpr unsigned int tuningInterval = 100;
+  constexpr unsigned int maxSamples = 3;
+  constexpr autopas::AutoTunerInfo autoTunerInfo{.tuningInterval = tuningInterval, .maxSamples = maxSamples};
+  const autopas::TuningManager tuningManager{autoTunerInfo};
+
+  for (size_t iteration = 0; iteration < 3 * tuningInterval; ++iteration) {
+    EXPECT_EQ(tuningManager.inFirstConfigurationLastSample(iteration), iteration % tuningInterval == maxSamples - 1)
+        << "Iteration " << iteration;
+  }
+}

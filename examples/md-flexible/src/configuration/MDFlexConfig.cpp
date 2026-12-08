@@ -336,6 +336,7 @@ std::string MDFlexConfig::to_string() const {
   printOption(cellSizeFactors);
   printOption(deltaT);
   printOption(pauseSimulationDuringTuning);
+  printOption(mpiAlignTuningPhases);
   printOption(aosSortingThreshold);
   printOption(soaSortingThreshold);
   printOption(useSortingThresholdBenchmark);

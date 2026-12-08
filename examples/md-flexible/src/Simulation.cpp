@@ -183,6 +183,7 @@ Simulation::Simulation(const MDFlexConfig &configuration,
   _autoPasContainer->setEnergySensorOption(_configuration.energySensorOption.value);
   _autoPasContainer->setMPITuningMaxDifferenceForBucket(_configuration.MPITuningMaxDifferenceForBucket.value);
   _autoPasContainer->setMPITuningWeightForMaxDensity(_configuration.MPITuningWeightForMaxDensity.value);
+  _autoPasContainer->setMPIAlignTuningPhases(_configuration.mpiAlignTuningPhases.value);
   _autoPasContainer->setVerletClusterSize(_configuration.verletClusterSize.value);
   _autoPasContainer->setVerletRebuildFrequency(_configuration.verletRebuildFrequency.value);
   _autoPasContainer->setVerletSkin(_configuration.verletSkinRadius.value);
@@ -201,6 +202,13 @@ Simulation::Simulation(const MDFlexConfig &configuration,
   if (_autoPasContainer->searchSpaceIsTrivial() and _configuration.tuningPhases.value > 0) {
     throw std::runtime_error(
         "Search space must not be trivial if the simulation time is limited by the number tuning phases");
+  }
+
+  if (_configuration.pauseSimulationDuringTuning.value and _domainDecomposition->getNumberOfSubdomains() > 1 and
+      not _configuration.mpiAlignTuningPhases.value) {
+    throw std::runtime_error(
+        "pause-simulation-during-tuning with more than one MPI rank requires mpi-align-tuning-phases, so that all "
+        "ranks pause and resume in the same iteration.");
   }
 
   // Load particles from the config file (object generators, checkpoint)
@@ -232,14 +240,20 @@ void Simulation::finalize() {
 void Simulation::run() {
   _timers.simulate.start();
   while (needsMoreIterations()) {
-    if (_vtkWriter.has_value() and _iteration % _configuration.vtkWriteFrequency.value == 0) {
+    if (_vtkWriter.has_value() and _iteration % _configuration.vtkWriteFrequency.value == 0 and
+        not _simulationIsPaused) {
       _timers.vtk.start();
       _vtkWriter->recordTimestep(_iteration, *_autoPasContainer, *_domainDecomposition);
       _timers.vtk.stop();
     }
 
+    const bool simulationIsFrozen = _configuration.deltaT.value == 0 or _simulationIsPaused;
+
     _timers.computationalLoad.start();
-    if (_configuration.deltaT.value != 0 and not _simulationIsPaused) {
+    if (simulationIsFrozen) {
+      TimeDiscretization::resetForcesAndTorques(*_autoPasContainer, *_configuration.getParticlePropertiesLibrary(),
+                                                _configuration.globalForce.value, _configuration.gravity.value);
+    } else {
       updatePositionsAndResetForces();
 #if MD_FLEXIBLE_MODE == MULTISITE
       updateQuaternions();
@@ -253,9 +267,8 @@ void Simulation::run() {
     auto emigrants = _autoPasContainer->updateContainer();
     _timers.updateContainer.stop();
 
-    if (_configuration.deltaT.value != 0 and not _simulationIsPaused) {
-      const auto computationalLoad = static_cast<double>(_timers.computationalLoad.stop());
-
+    const auto computationalLoad = static_cast<double>(_timers.computationalLoad.stop());
+    if (not simulationIsFrozen) {
       // periodically resize box for MPI load balancing
       if (_iteration % _configuration.loadBalancingInterval.value == 0) {
         _timers.loadBalancing.start();
@@ -287,18 +300,18 @@ void Simulation::run() {
       _timers.migratingParticleExchange.start();
       _domainDecomposition->exchangeMigratingParticles(*_autoPasContainer, emigrants);
       _timers.migratingParticleExchange.stop();
-
-      _timers.reflectParticlesAtBoundaries.start();
-      _domainDecomposition->reflectParticlesAtBoundaries(*_autoPasContainer,
-                                                         *_configuration.getParticlePropertiesLibrary());
-      _timers.reflectParticlesAtBoundaries.stop();
-
-      _timers.haloParticleExchange.start();
-      _domainDecomposition->exchangeHaloParticles(*_autoPasContainer);
-      _timers.haloParticleExchange.stop();
-
-      _timers.computationalLoad.start();
     }
+
+    _timers.reflectParticlesAtBoundaries.start();
+    _domainDecomposition->reflectParticlesAtBoundaries(*_autoPasContainer,
+                                                       *_configuration.getParticlePropertiesLibrary());
+    _timers.reflectParticlesAtBoundaries.stop();
+
+    _timers.haloParticleExchange.start();
+    _domainDecomposition->exchangeHaloParticles(*_autoPasContainer);
+    _timers.haloParticleExchange.stop();
+
+    _timers.computationalLoad.start();
 
     updateInteractionForces();
 
@@ -307,7 +320,7 @@ void Simulation::run() {
       updateSimulationPauseState();
     }
 
-    if (_configuration.deltaT.value != 0 and not _simulationIsPaused) {
+    if (not simulationIsFrozen) {
       updateVelocities();
 #if MD_FLEXIBLE_MODE == MULTISITE
       updateAngularVelocities();
@@ -316,14 +329,16 @@ void Simulation::run() {
     }
     _timers.computationalLoad.stop();
 #ifdef MD_FLEXIBLE_CALC_GLOBALS
-    // Summing the potential energy over all MPI ranks
-    double potentialEnergyOverMPIRanks{}, virialSumOverMPIRanks{};
-    autopas::AutoPas_MPI_Reduce(&_totalPotentialEnergy, &potentialEnergyOverMPIRanks, 1, AUTOPAS_MPI_DOUBLE,
-                                AUTOPAS_MPI_SUM, 0, AUTOPAS_MPI_COMM_WORLD);
-    autopas::AutoPas_MPI_Reduce(&_totalVirialSum, &virialSumOverMPIRanks, 1, AUTOPAS_MPI_DOUBLE, AUTOPAS_MPI_SUM, 0,
-                                AUTOPAS_MPI_COMM_WORLD);
-    if (_domainDecomposition->getDomainIndex() == 0) {
-      _globalLogger->logGlobals(_iteration, potentialEnergyOverMPIRanks, virialSumOverMPIRanks);
+    if (not _simulationIsPaused) {
+      // Summing the potential energy over all MPI ranks
+      double potentialEnergyOverMPIRanks{}, virialSumOverMPIRanks{};
+      autopas::AutoPas_MPI_Reduce(&_totalPotentialEnergy, &potentialEnergyOverMPIRanks, 1, AUTOPAS_MPI_DOUBLE,
+                                  AUTOPAS_MPI_SUM, 0, AUTOPAS_MPI_COMM_WORLD);
+      autopas::AutoPas_MPI_Reduce(&_totalVirialSum, &virialSumOverMPIRanks, 1, AUTOPAS_MPI_DOUBLE, AUTOPAS_MPI_SUM, 0,
+                                  AUTOPAS_MPI_COMM_WORLD);
+      if (_domainDecomposition->getDomainIndex() == 0) {
+        _globalLogger->logGlobals(_iteration, potentialEnergyOverMPIRanks, virialSumOverMPIRanks);
+      }
     }
     _totalPotentialEnergy = 0.;
     _totalVirialSum = 0.;
@@ -615,17 +630,6 @@ void Simulation::updateSimulationPauseState() {
   // If we are at the end of a tuning phase, we need to resume the simulation
   if (_previousIterationWasTuningIteration and (not _currentIterationIsTuningIteration)) {
     std::cout << "Iteration " << _iteration << ": Resuming simulation after tuning phase.\n";
-
-    // reset the forces which accumulated during the tuning phase
-    using namespace autopas::utils::ArrayMath::literals;
-    for (auto particle = _autoPasContainer->begin(autopas::IteratorBehavior::owned); particle.isValid(); ++particle) {
-      const auto m = _configuration.getParticlePropertiesLibrary()->getMolMass(particle->getTypeId());
-      particle->setF(_configuration.globalForce.value + _configuration.gravity.value * m);
-    }
-
-    // calculate the forces of the latest iteration again
-    updateInteractionForces();
-
     _simulationIsPaused = false;
   }
 }

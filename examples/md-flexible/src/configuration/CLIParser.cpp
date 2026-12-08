@@ -80,6 +80,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       config.maxTuningPhasesWithoutTest,
       config.MPITuningMaxDifferenceForBucket,
       config.MPITuningWeightForMaxDensity,
+      config.mpiAlignTuningPhases,
       config.newton3Options,
       config.newton3Options3B,
       config.outputSuffix,
@@ -682,6 +683,10 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
           cerr << "Error parsing MPITuningWeightForMaxDensity value: " << optarg << endl;
           displayHelp = true;
         }
+        break;
+      }
+      case decltype(config.mpiAlignTuningPhases)::getoptChar: {
+        config.mpiAlignTuningPhases.value = true;
         break;
       }
       case decltype(config.useThermostat)::getoptChar: {

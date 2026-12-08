@@ -15,7 +15,7 @@
 namespace autopas {
 
 TuningManager::TuningManager(const AutoTunerInfo &autoTunerInfo, AutoPas_MPI_Comm comm)
-    : _tuningInterval(autoTunerInfo.tuningInterval) {
+    : _tuningInterval(autoTunerInfo.tuningInterval), _maxSamples(autoTunerInfo.maxSamples) {
   if (autoTunerInfo.mpiAlignTuningPhases) {
     if (comm == AUTOPAS_MPI_COMM_NULL) {
       utils::ExceptionHandler::exception(
