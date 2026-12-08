@@ -10,7 +10,6 @@
 #ifdef AUTOPAS_ENABLE_KOKKOS
 
 #include <Kokkos_Core.hpp>
-
 #include <array>
 #include <sstream>
 #include <string>
@@ -54,11 +53,7 @@ class KokkosTestParticle {
   KOKKOS_FUNCTION
   KokkosTestParticle(const std::array<floatType, 3> &r, const std::array<floatType, 3> &v, idType id,
                      autopas::OwnershipState ownershipState = autopas::OwnershipState::owned)
-      : _r({r[0], r[1], r[2]}),
-        _v({v[0], v[1], v[2]}),
-        _f({}),
-        _id(id),
-        _ownershipState(ownershipState) {}
+      : _r({r[0], r[1], r[2]}), _v({v[0], v[1], v[2]}), _f({}), _id(id), _ownershipState(ownershipState) {}
 
   /**
    * Get the force acting on the particle.
@@ -160,19 +155,7 @@ class KokkosTestParticle {
    * Enums used as ids for accessing and creating the Kokkos SoA.
    * In contrast to ParticleBase, there is no ptr attribute and the velocity is stored as separate components.
    */
-  enum AttributeNames : int {
-    id,
-    posX,
-    posY,
-    posZ,
-    velX,
-    velY,
-    velZ,
-    forceX,
-    forceY,
-    forceZ,
-    ownershipState
-  };
+  enum AttributeNames : int { id, posX, posY, posZ, velX, velY, velZ, forceX, forceY, forceZ, ownershipState };
 
   /**
    * Floating Point Type used for this particle
@@ -288,11 +271,11 @@ class KokkosTestParticle {
    * @param value New value of the requested attribute.
    */
   template <AttributeNames attribute>
-  KOKKOS_FUNCTION constexpr void set(std::conditional_t<
-                                     attribute == AttributeNames::id, idType,
-                                     std::conditional_t<attribute == AttributeNames::ownershipState, autopas::OwnershipState,
-                                                        floatType>>
-                                         value) {
+  KOKKOS_FUNCTION constexpr void set(
+      std::conditional_t<
+          attribute == AttributeNames::id, idType,
+          std::conditional_t<attribute == AttributeNames::ownershipState, autopas::OwnershipState, floatType>>
+          value) {
     if constexpr (attribute == AttributeNames::id) {
       _id = value;
     } else if constexpr (attribute == AttributeNames::posX) {
