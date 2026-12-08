@@ -16,17 +16,17 @@
 #include <string>
 #include <type_traits>
 
-#include "autopas/particles/ParticleDefinitions.h"
 #include "autopas/utils/kokkos/KokkosAoS.h"
 #include "autopas/utils/kokkos/KokkosSoA.h"
 #include "autopas/utils/kokkos/KokkosSpaces.h"
+#include "KokkosTestParticle.h"
 
 namespace kokkosTestUtils {
 
 /**
  * Particle type used in all Kokkos storage tests.
  */
-using TestParticle = autopas::KokkosParticleBaseFP32;
+using TestParticle = KokkosTestParticle<>;
 /**
  * Attribute names of the particle type.
  */

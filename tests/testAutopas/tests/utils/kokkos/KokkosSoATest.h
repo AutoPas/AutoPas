@@ -9,7 +9,7 @@
 #ifdef AUTOPAS_ENABLE_KOKKOS
 
 #include "KokkosTestBase.h"
-#include "autopas/particles/ParticleDefinitions.h"
+#include "KokkosTestParticle.h"
 #include "autopas/utils/kokkos/KokkosSoA.h"
 
 class KokkosSoATest : public KokkosTestBase {};

@@ -275,7 +275,7 @@ TEST_F(KokkosListTest, testResizeFull) {
 TEST_F(KokkosListTest, testAddParticleSoAHost) {
   List kokkosList{autopas::DataLayoutOption::soa, 0};
 
-  autopas::KokkosParticleBaseFP32 particle{};
+  TestParticle particle{};
 
   signed int id = 42;
   const std::array<float, 3> position{1.f, 2.f, 3.f};
@@ -301,18 +301,18 @@ TEST_F(KokkosListTest, testAddParticleSoAHost) {
   // Test if the stored particle is correctly added to the SoA views of the storage object
   auto soa = kokkosList.getSoA();
 
-  auto storedIdSoA = soa.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::id, false>(0);
-  auto storedXSoA = soa.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::posX, false>(0);
-  auto storedYSoA = soa.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::posY, false>(0);
-  auto storedZSoA = soa.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::posZ, false>(0);
-  auto storedVxSoA = soa.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::velX, false>(0);
-  auto storedVySoA = soa.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::velY, false>(0);
-  auto storedVzSoA = soa.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::velZ, false>(0);
-  auto storedFxSoA = soa.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::forceX, false>(0);
-  auto storedFySoA = soa.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::forceY, false>(0);
-  auto storedFzSoA = soa.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::forceZ, false>(0);
+  auto storedIdSoA = soa.template operator()<TestParticle::AttributeNames::id, false>(0);
+  auto storedXSoA = soa.template operator()<TestParticle::AttributeNames::posX, false>(0);
+  auto storedYSoA = soa.template operator()<TestParticle::AttributeNames::posY, false>(0);
+  auto storedZSoA = soa.template operator()<TestParticle::AttributeNames::posZ, false>(0);
+  auto storedVxSoA = soa.template operator()<TestParticle::AttributeNames::velX, false>(0);
+  auto storedVySoA = soa.template operator()<TestParticle::AttributeNames::velY, false>(0);
+  auto storedVzSoA = soa.template operator()<TestParticle::AttributeNames::velZ, false>(0);
+  auto storedFxSoA = soa.template operator()<TestParticle::AttributeNames::forceX, false>(0);
+  auto storedFySoA = soa.template operator()<TestParticle::AttributeNames::forceY, false>(0);
+  auto storedFzSoA = soa.template operator()<TestParticle::AttributeNames::forceZ, false>(0);
   auto storedStateSoA =
-      soa.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::ownershipState, false>(0);
+      soa.template operator()<TestParticle::AttributeNames::ownershipState, false>(0);
 
   EXPECT_EQ(storedIdSoA, id);
   EXPECT_EQ(storedXSoA, position[0]);
@@ -327,18 +327,18 @@ TEST_F(KokkosListTest, testAddParticleSoAHost) {
   EXPECT_EQ(storedStateSoA, ownershipState);
 
   // Test if the view's operator() correctly accesses the right particle data
-  auto storedIdList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::id, false>(0);
-  auto storedXList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::posX, false>(0);
-  auto storedYList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::posY, false>(0);
-  auto storedZList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::posZ, false>(0);
-  auto storedVxList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::velX, false>(0);
-  auto storedVyList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::velY, false>(0);
-  auto storedVzList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::velZ, false>(0);
-  auto storedFxList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::forceX, false>(0);
-  auto storedFyList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::forceY, false>(0);
-  auto storedFzList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::forceZ, false>(0);
+  auto storedIdList = kokkosList.template operator()<TestParticle::AttributeNames::id, false>(0);
+  auto storedXList = kokkosList.template operator()<TestParticle::AttributeNames::posX, false>(0);
+  auto storedYList = kokkosList.template operator()<TestParticle::AttributeNames::posY, false>(0);
+  auto storedZList = kokkosList.template operator()<TestParticle::AttributeNames::posZ, false>(0);
+  auto storedVxList = kokkosList.template operator()<TestParticle::AttributeNames::velX, false>(0);
+  auto storedVyList = kokkosList.template operator()<TestParticle::AttributeNames::velY, false>(0);
+  auto storedVzList = kokkosList.template operator()<TestParticle::AttributeNames::velZ, false>(0);
+  auto storedFxList = kokkosList.template operator()<TestParticle::AttributeNames::forceX, false>(0);
+  auto storedFyList = kokkosList.template operator()<TestParticle::AttributeNames::forceY, false>(0);
+  auto storedFzList = kokkosList.template operator()<TestParticle::AttributeNames::forceZ, false>(0);
   auto storedStateList =
-      kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::ownershipState, false>(0);
+      kokkosList.template operator()<TestParticle::AttributeNames::ownershipState, false>(0);
 
   EXPECT_EQ(storedIdList, id);
   EXPECT_EQ(storedXList, position[0]);
@@ -359,7 +359,7 @@ TEST_F(KokkosListTest, testAddParticleSoAHost) {
 TEST_F(KokkosListTest, testAddParticleAoSHost) {
   List kokkosList{autopas::DataLayoutOption::aos, 0};
 
-  autopas::KokkosParticleBaseFP32 particle{};
+  TestParticle particle{};
 
   signed int id = 42;
   const std::array<float, 3> position{1.f, 2.f, 3.f};
@@ -385,18 +385,18 @@ TEST_F(KokkosListTest, testAddParticleAoSHost) {
   // Test if the stored particle is correctly added to the SoA views of the storage object
   auto aos = kokkosList.getAoS();
 
-  auto storedIdAoS = aos.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::id, false>(0);
-  auto storedXAoS = aos.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::posX, false>(0);
-  auto storedYAoS = aos.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::posY, false>(0);
-  auto storedZAoS = aos.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::posZ, false>(0);
-  auto storedVxAoS = aos.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::velX, false>(0);
-  auto storedVyAoS = aos.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::velY, false>(0);
-  auto storedVzAoS = aos.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::velZ, false>(0);
-  auto storedFxAoS = aos.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::forceX, false>(0);
-  auto storedFyAoS = aos.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::forceY, false>(0);
-  auto storedFzAoS = aos.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::forceZ, false>(0);
+  auto storedIdAoS = aos.template operator()<TestParticle::AttributeNames::id, false>(0);
+  auto storedXAoS = aos.template operator()<TestParticle::AttributeNames::posX, false>(0);
+  auto storedYAoS = aos.template operator()<TestParticle::AttributeNames::posY, false>(0);
+  auto storedZAoS = aos.template operator()<TestParticle::AttributeNames::posZ, false>(0);
+  auto storedVxAoS = aos.template operator()<TestParticle::AttributeNames::velX, false>(0);
+  auto storedVyAoS = aos.template operator()<TestParticle::AttributeNames::velY, false>(0);
+  auto storedVzAoS = aos.template operator()<TestParticle::AttributeNames::velZ, false>(0);
+  auto storedFxAoS = aos.template operator()<TestParticle::AttributeNames::forceX, false>(0);
+  auto storedFyAoS = aos.template operator()<TestParticle::AttributeNames::forceY, false>(0);
+  auto storedFzAoS = aos.template operator()<TestParticle::AttributeNames::forceZ, false>(0);
   auto storedStateAoS =
-      aos.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::ownershipState, false>(0);
+      aos.template operator()<TestParticle::AttributeNames::ownershipState, false>(0);
 
   EXPECT_EQ(storedIdAoS, id);
   EXPECT_EQ(storedXAoS, position[0]);
@@ -411,18 +411,18 @@ TEST_F(KokkosListTest, testAddParticleAoSHost) {
   EXPECT_EQ(storedStateAoS, ownershipState);
 
   // Test if the view's operator() correctly accesses the right particle data
-  auto storedIdList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::id, false>(0);
-  auto storedXList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::posX, false>(0);
-  auto storedYList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::posY, false>(0);
-  auto storedZList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::posZ, false>(0);
-  auto storedVxList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::velX, false>(0);
-  auto storedVyList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::velY, false>(0);
-  auto storedVzList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::velZ, false>(0);
-  auto storedFxList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::forceX, false>(0);
-  auto storedFyList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::forceY, false>(0);
-  auto storedFzList = kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::forceZ, false>(0);
+  auto storedIdList = kokkosList.template operator()<TestParticle::AttributeNames::id, false>(0);
+  auto storedXList = kokkosList.template operator()<TestParticle::AttributeNames::posX, false>(0);
+  auto storedYList = kokkosList.template operator()<TestParticle::AttributeNames::posY, false>(0);
+  auto storedZList = kokkosList.template operator()<TestParticle::AttributeNames::posZ, false>(0);
+  auto storedVxList = kokkosList.template operator()<TestParticle::AttributeNames::velX, false>(0);
+  auto storedVyList = kokkosList.template operator()<TestParticle::AttributeNames::velY, false>(0);
+  auto storedVzList = kokkosList.template operator()<TestParticle::AttributeNames::velZ, false>(0);
+  auto storedFxList = kokkosList.template operator()<TestParticle::AttributeNames::forceX, false>(0);
+  auto storedFyList = kokkosList.template operator()<TestParticle::AttributeNames::forceY, false>(0);
+  auto storedFzList = kokkosList.template operator()<TestParticle::AttributeNames::forceZ, false>(0);
   auto storedStateList =
-      kokkosList.template operator()<autopas::KokkosParticleBaseFP32::AttributeNames::ownershipState, false>(0);
+      kokkosList.template operator()<TestParticle::AttributeNames::ownershipState, false>(0);
 
   EXPECT_EQ(storedIdList, id);
   EXPECT_EQ(storedXList, position[0]);
