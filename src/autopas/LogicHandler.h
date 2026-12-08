@@ -1088,10 +1088,11 @@ void LogicHandler<Particle_T>::estimateTunerRebFreqWeight() {
 template <typename Particle_T>
 void LogicHandler<Particle_T>::updateRebuildPositions() {
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
-  // All the owned or halo particles need to be reset as even buffer particles will be added to the container during
-  // rebuilding.
+  // All the owned particles need to be reset as even buffer particles will be added to the container during rebuilding.
+  // This is not required for halo particles as all halo particles in container are deleted and new ones are added, so
+  // the _rAtRebuild is correct.
   AUTOPAS_OPENMP(parallel)
-  for (auto iter = this->begin(IteratorBehavior::ownedOrHalo); iter.isValid(); ++iter) {
+  for (auto iter = this->begin(IteratorBehavior::owned); iter.isValid(); ++iter) {
     iter->resetRAtRebuild();
   }
 #endif
@@ -1158,30 +1159,18 @@ void LogicHandler<Particle_T>::addFastParticlesToBuffer() {
 
   // The particles in buffer are ignored because they do not rely on the structure of the particle containers,
   // e.g. neighbor list, and these are iterated over using the region iterator. Movement of particles in buffer doesn't
-  // require a rebuild of neighbor lists.
+  // require a rebuild of neighbor lists. Similarly, halo particles do not need to be considered here as when they move
+  // more than halfSkin, they are added to the buffer.
   AUTOPAS_OPENMP(parallel reduction(+ : _numParticlesFast))
-  for (auto iter = this->begin(IteratorBehavior::ownedOrHalo | IteratorBehavior::containerOnly); iter.isValid();
-       ++iter) {
+  for (auto iter = this->begin(IteratorBehavior::owned | IteratorBehavior::containerOnly); iter.isValid(); ++iter) {
     const auto distance = iter->calculateDisplacementSinceRebuild();
     const double distanceSquare = utils::ArrayMath::dot(distance, distance);
     Particle_T &particle = *iter;
     // Position of owned particles is already updated at the time of updateContainer() call. Hence, all the particles
     // that have moved farther than halfSkin distance are moved to the fast particle buffer (instead of triggering
     // rebuild as in the standard dynamic rebuilding.)
-    if (particle.isOwned() and distanceSquare >= halfSkinSquare) {
+    if (distanceSquare >= halfSkinSquare) {
       _particleBuffer[autopas_get_thread_num()].addParticle(particle);
-      internal::markParticleAsDeleted(particle);
-      _numParticlesFast++;
-    }
-    // Halo particles can move more than halfskin when corresponding ownded particle in the neighboring local domain
-    // has done so. They can move into the cutoff distance of another particle but will be silently ignored as they
-    // are not a part of the neighbor list that is constructed only during rebuild iterations. They are also not added
-    // to the buffer and hence not handled by remainder traversal. To avoid this, halo particle's ID is changed to max
-    // and deleted, so that it is not found when updateHaloParticle() is called and is forced into the buffer. Halo
-    // particles are not added to buffer here as they will be removed later in the updateContainer() and added again
-    // when exchanging halos from neighboring rank before computeInteraction() call.
-    if (particle.isHalo() and (haloFactor * distanceSquare >= halfSkinSquare)) {
-      particle.setID(std::numeric_limits<unsigned int>::max());
       internal::markParticleAsDeleted(particle);
       _numParticlesFast++;
     }
@@ -1195,31 +1184,17 @@ void LogicHandler<Particle_T>::checkNeighborListsInvalidDoDynamicRebuild() {
   const auto skin = getContainer().getVerletSkin();
   // (skin/2)^2
   const auto halfSkinSquare = skin * skin * 0.25;
-  auto stepsSinceLastRebuildPrevIter = std::max(_stepsSinceLastListRebuild - 1, static_cast<size_t>(1));
-  const auto haloFactor = 1.05 * _stepsSinceLastListRebuild * _stepsSinceLastListRebuild /
-                          stepsSinceLastRebuildPrevIter / stepsSinceLastRebuildPrevIter;
   // The particles in buffer are ignored because they do not rely on the structure of the particle containers,
   // e.g. neighbour list, and these are iterated over using the region iterator. Movement of particles in buffer
   // doesn't require a rebuild of neighbor lists.
+  // Similarly, halo particles do not need to be considered here as when they move more than halfSkin, they are added to
+  // the buffer.
   AUTOPAS_OPENMP(parallel reduction(or : _doDynamicRebuild))
-  for (auto iter = this->begin(IteratorBehavior::ownedOrHalo | IteratorBehavior::containerOnly); iter.isValid();
-       ++iter) {
+  for (auto iter = this->begin(IteratorBehavior::owned | IteratorBehavior::containerOnly); iter.isValid(); ++iter) {
     const auto distance = iter->calculateDisplacementSinceRebuild();
     const double distanceSquare = utils::ArrayMath::dot(distance, distance);
-    Particle_T &particle = *iter;
-    if (particle.isOwned() and distanceSquare >= halfSkinSquare) {
+    if (distanceSquare >= halfSkinSquare) {
       _doDynamicRebuild |= true;
-    }
-    // Halo particles can move more than halfskin when corresponding ownded particle in the neighboring local domain
-    // has done so. They can move into the cutoff distance of another particle but will be silently ignored as they
-    // are not a part of the neighbor list that is constructed only during rebuild iterations. They are also not added
-    // to the buffer and hence not handled by remainder traversal. To avoid this, halo particle's ID is changed to max
-    // and deleted, so that it is not found when updateHaloParticle() is called and is forced into the buffer. Halo
-    // particles are not added to buffer here as they will be removed later in the updateContainer() and added again
-    // when exchanging halos from neighbouring rank before computeInteraction() call.
-    if (particle.isHalo() and (haloFactor * distanceSquare >= halfSkinSquare)) {
-      particle.setID(std::numeric_limits<unsigned int>::max());
-      internal::markParticleAsDeleted(particle);
     }
   }
 #endif

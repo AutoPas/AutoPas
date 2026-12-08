@@ -176,8 +176,9 @@ TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
 
   EXPECT_EQ(_logicHandler->getNumberOfParticlesHalo(), 0)
       << "Halo particle is removed during updateContainer() call. \n";
-  // halo particle moved 0.5 skin distance
-  hP1.addR(moveVecHalf);
+  // As this is a rebuild iteration, halo particles are deleted and new ones are reinserted. We mimick that by resetting
+  // the _rAtRebuild.
+  hP1.resetRAtRebuild();
   _logicHandler->addHaloParticle(hP1);
   EXPECT_EQ(_logicHandler->getNumberOfParticlesHalo(), 1) << "Halo particle is reinserted. \n";
   EXPECT_EQ(container.getNumberOfParticles(autopas::IteratorBehavior::ownedOrHalo), 2)
@@ -212,14 +213,13 @@ TEST_F(LogicHandlerTest, testOneParticleAddedtoFPB) {
   _logicHandler->computeInteractionsPipeline(&functor, autopas::options::InteractionTypeOption::pairwise);
 
   // Iteration 5
-  // we should detect that next time halo will be further away than halfskin based on movement until previous iteration
-  // and ensure that it will be added to the buffer.
   leavingParticles = _logicHandler->updateContainer();
   EXPECT_EQ(container.getNumberOfParticles(autopas::IteratorBehavior::ownedOrHalo), 1)
       << "Halo particle is cleared, only the owned particle remain. \n";
   ASSERT_TRUE(_logicHandler->neighborListsAreValid()) << "Rebuild should not be expected. \n";
 
   hP1.addR(moveVec);
+  // Halo particle has now moved more than halfSkin and should be added to the buffer.
   _logicHandler->addHaloParticle(hP1);
 
   // updateContainer call should have deleted the previous halo particle from container with a different ID. New halo
@@ -319,10 +319,7 @@ TEST_F(LogicHandlerTest, testParticleInContainerMoveAcrossPeriodicBoundaryAddedt
 
 /**
  * Tests standard dynamic rebuilding functionalities for one particle case.
- * Dynamic rebuild should be triggered only when particle moves more than skin/2.
- * As the information about movement of haloParticles is not available during the updateContainer() call where we check
- * the displacements, we simply force it to the buffer if it was close to halfSkin displacement in the previous
- * iteration.
+ * Dynamic rebuild should be triggered only when owned particle moves more than skin/2.
  */
 TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
   auto usingDynamicRebuilding = initLogicHandler();
@@ -379,7 +376,7 @@ TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
     iter->addR(moveVec);
   }
   leavingParticles = _logicHandler->updateContainer();
-  EXPECT_EQ(leavingParticles.size(), 0) << "The particle stays in the container in iteration 0 \n";
+  EXPECT_EQ(leavingParticles.size(), 0) << "No Particles leave the container. \n";
 
   // Halo particles is reinserted.
   _logicHandler->addHaloParticle(hP1);
@@ -399,7 +396,7 @@ TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
     iter->addR(moveVecHalf);
   }
   leavingParticles = _logicHandler->updateContainer();
-  EXPECT_EQ(leavingParticles.size(), 0) << "The particle stays in the container in iteration 0 \n";
+  EXPECT_EQ(leavingParticles.size(), 0) << "No Particles leave the container. \n";
 
   // Halo particles is reinserted.
   _logicHandler->addHaloParticle(hP1);
@@ -416,10 +413,12 @@ TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
 
   // Iteration 3
   leavingParticles = _logicHandler->updateContainer();
-  EXPECT_EQ(leavingParticles.size(), 0) << "The particle stays in the container in iteration 0 \n";
+  EXPECT_EQ(leavingParticles.size(), 0) << "No Particles leave the container. \n";
 
   // Halo particles is reinserted.
-  hP1.addR(moveVecHalf);
+  // As this a rebuild iteration, halo particles are deleted and new ones are added, so for mimicking that, we must
+  // update at _rAtRebuild.
+  hP1.resetRAtRebuild();
   _logicHandler->addHaloParticle(hP1);
 
   EXPECT_EQ(_logicHandler->getContainer().getNumberOfParticles(), 1)
@@ -435,7 +434,7 @@ TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
 
   // Iteration 4
   leavingParticles = _logicHandler->updateContainer();
-  EXPECT_EQ(leavingParticles.size(), 0) << "The particle stays in the container in iteration 0 \n";
+  EXPECT_EQ(leavingParticles.size(), 0) << "No Particles leave the container.\n";
 
   hP1.addR(moveVecCloseToSkin);
   _logicHandler->addHaloParticle(hP1);
@@ -452,7 +451,7 @@ TEST_F(LogicHandlerTest, testOneParticleForDynamicRebuild) {
 
   // Iteration 5
   leavingParticles = _logicHandler->updateContainer();
-  EXPECT_EQ(leavingParticles.size(), 0) << "The particle stays in the container in iteration 0 \n";
+  EXPECT_EQ(leavingParticles.size(), 0) << "No Particles leave the container.\n";
 
   hP1.addR(moveVec);
   _logicHandler->addHaloParticle(hP1);
