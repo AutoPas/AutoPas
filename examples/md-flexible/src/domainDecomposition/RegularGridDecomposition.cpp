@@ -358,7 +358,9 @@ void RegularGridDecomposition::exchangeMigratingParticles(AutoPasType &autoPasCo
       // make sure each buffer gets filled equally while not inducing scheduling overhead
       AUTOPAS_OPENMP(parallel for reduction(vecMergeParticle : emigrants) \
                                   schedule(static, std::max(1ul, receivedMigratingParticles.size() / autopas::autopas_get_max_threads())))
-      for (const auto &particle : receivedMigratingParticles) {
+      // we can't use range based for loops here because clang accepts this only starting with version 11
+      for (size_t i = 0; i < _receivedParticlesBuffer.size(); ++i) {
+        const auto &particle = _receivedParticlesBuffer[i];
         if (isInsideLocalDomain(particle.getR())) {
           autoPasContainer.addParticle(particle);
         } else {
