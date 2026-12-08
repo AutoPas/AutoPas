@@ -224,12 +224,14 @@ void RegularGridDecomposition::exchangeHaloParticles(AutoPasType &autoPasContain
   using autopas::utils::Math::isNearRel;
   using namespace autopas::utils::ArrayMath::literals;
 
-  // Reuse _haloParticles as a high-water-mark buffer without calling clear()/resize() every step to avoid
-  // repeated sequential destruction and default-construction of ParticleType elements.
+  // Reuse _haloParticles across iterations without calling clear()/resize() down each step to avoid repeated
+  // sequential destruction and default-construction. haloCount tracks the exact number of valid halo particles
+  // written in this step (<= _haloParticles.size()); only the prefix [0, haloCount) is passed to addHaloParticles().
   size_t haloCount = 0;
   const double haloWidth = _cutoffWidth + _skinWidth;
 
-  // since we currently don't have any halo particles, estimate the number by comparing box and halo volume and add 10%
+  // Estimate the number of halo particles from the halo-to-domain volume ratio (+10% margin) and pre-size
+  // _haloParticles so OpenMP threads can copy into it in parallel without reallocating.
   const auto localBoxDimensions = _localBoxMax - _localBoxMin;
   const auto localBoxVolume = std::reduce(localBoxDimensions.begin(), localBoxDimensions.end(), 1., std::multiplies());
   const auto haloBoxDimensions = localBoxDimensions + 2 * haloWidth;

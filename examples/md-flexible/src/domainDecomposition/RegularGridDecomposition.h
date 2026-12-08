@@ -335,8 +335,9 @@ class RegularGridDecomposition final : public DomainDecomposition {
    * @param boxMax upper right rear  corner of the region that is collected.
    * @param atGlobalBoundary Indicator if we are at a global boundary and periodics are necessary.
    * @param wrapAroundDistance Distance (incl sign for direction) that the particle needs to be relocated.
-   * @param haloParticlesBuffer Backing storage buffer for halo particles (grown as needed, never shrunk).
-   * @param haloParticlesSize Logical number of active particles in haloParticlesBuffer; incremented by collected count.
+   * @param haloParticlesBuffer Pre-allocated storage vector for halo particles (grown as needed, never shrunk).
+   * @param haloParticlesSize Number of valid halo particles currently stored in haloParticlesBuffer
+   * (<= haloParticlesBuffer.size()); incremented by the number of newly collected particles.
    */
   void collectHaloParticlesAux(AutoPasType &autoPasContainer, size_t direction,
                                const std::array<double, _dimensionCount> &boxMin,
@@ -348,8 +349,9 @@ class RegularGridDecomposition final : public DomainDecomposition {
    * Halo particle positions will be wrapped around the global domain boundary if necessary.
    * @param autoPasContainer: The autopas container which owns the potential halo particles.
    * @param direction: The direction along which the neighbor is located.
-   * @param particlesForLeftNeighborBuffer Backing storage buffer for halo particles.
-   * @param bufferSize Logical number of active particles in particlesForLeftNeighborBuffer.
+   * @param particlesForLeftNeighborBuffer Storage vector into which collected halo particles are written.
+   * @param bufferSize Number of valid halo particles currently stored in particlesForLeftNeighborBuffer; incremented by
+   * the collected count.
    */
   void collectHaloParticlesForLeftNeighbor(AutoPasType &autoPasContainer, size_t direction,
                                            std::vector<ParticleType> &particlesForLeftNeighborBuffer,
@@ -360,8 +362,9 @@ class RegularGridDecomposition final : public DomainDecomposition {
    * Halo particle positions will be wrapped around the global domain boundary if necessary.
    * @param autoPasContainer: The autopas container which owns the potential halo particles.
    * @param direction: The direction along which the neighbor is located.
-   * @param particlesForRightNeighborBuffer Backing storage buffer for halo particles.
-   * @param bufferSize Logical number of active particles in particlesForRightNeighborBuffer.
+   * @param particlesForRightNeighborBuffer Storage vector into which collected halo particles are written.
+   * @param bufferSize Number of valid halo particles currently stored in particlesForRightNeighborBuffer; incremented
+   * by the collected count.
    */
   void collectHaloParticlesForRightNeighbor(AutoPasType &autoPasContainer, size_t direction,
                                             std::vector<ParticleType> &particlesForRightNeighborBuffer,
