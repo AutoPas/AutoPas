@@ -267,17 +267,17 @@ inline void expectDeviceStorage(const AoS &aos, size_t numParticles, float offse
   for (size_t i = 0; i < numParticles; ++i) {
     SCOPED_TRACE("Particle " + std::to_string(i));
     const auto expected = expectedAt(i, offset);
-    EXPECT_EQ(particles(i).get<Attr::id>(), expected.id);
-    EXPECT_EQ(particles(i).get<Attr::posX>(), expected.x);
-    EXPECT_EQ(particles(i).get<Attr::posY>(), expected.y);
-    EXPECT_EQ(particles(i).get<Attr::posZ>(), expected.z);
-    EXPECT_EQ(particles(i).get<Attr::velX>(), expected.vx);
-    EXPECT_EQ(particles(i).get<Attr::velY>(), expected.vy);
-    EXPECT_EQ(particles(i).get<Attr::velZ>(), expected.vz);
-    EXPECT_EQ(particles(i).get<Attr::forceX>(), expected.fx);
-    EXPECT_EQ(particles(i).get<Attr::forceY>(), expected.fy);
-    EXPECT_EQ(particles(i).get<Attr::forceZ>(), expected.fz);
-    EXPECT_EQ(particles(i).get<Attr::ownershipState>(), expected.state);
+    EXPECT_EQ(particles(i).operator()<Attr::id>(), expected.id);
+    EXPECT_EQ(particles(i).operator()<Attr::posX>(), expected.x);
+    EXPECT_EQ(particles(i).operator()<Attr::posY>(), expected.y);
+    EXPECT_EQ(particles(i).operator()<Attr::posZ>(), expected.z);
+    EXPECT_EQ(particles(i).operator()<Attr::velX>(), expected.vx);
+    EXPECT_EQ(particles(i).operator()<Attr::velY>(), expected.vy);
+    EXPECT_EQ(particles(i).operator()<Attr::velZ>(), expected.vz);
+    EXPECT_EQ(particles(i).operator()<Attr::forceX>(), expected.fx);
+    EXPECT_EQ(particles(i).operator()<Attr::forceY>(), expected.fy);
+    EXPECT_EQ(particles(i).operator()<Attr::forceZ>(), expected.fz);
+    EXPECT_EQ(particles(i).operator()<Attr::ownershipState>(), expected.state);
   }
 }
 

@@ -216,7 +216,7 @@ class KokkosSoA {
    */
   template <class Particle_T, size_t... Col>
   void addParticleImpl(size_t index, const Particle_T &particle, std::index_sequence<Col...>) {
-    ((std::get<Col>(_particleData).view_host()(index) = particle.template get<attributeOf<Col>()>()), ...);
+    ((std::get<Col>(_particleData).view_host()(index) = particle.template operator()<attributeOf<Col>()>()), ...);
   }
 
   /**

@@ -229,12 +229,14 @@ class KokkosTestParticle {
     return get<attribute>();
   }
 
+ private:
+
   /**
-   * Getter, which returns the value of an attribute using the corresponding attribute name (defined in
-   * AttributeNames).
-   * @tparam attribute Attribute name.
-   * @return Value of the requested attribute.
-   */
+ * Getter, which returns the value of an attribute using the corresponding attribute name (defined in
+ * AttributeNames).
+ * @tparam attribute Attribute name.
+ * @return Value of the requested attribute.
+ */
   template <AttributeNames attribute>
   KOKKOS_FUNCTION constexpr auto get() const {
     if constexpr (attribute == AttributeNames::id) {
@@ -265,45 +267,6 @@ class KokkosTestParticle {
     }
   }
 
-  /**
-   * Setter, which sets an attribute using the corresponding attribute name (defined in AttributeNames).
-   * @tparam attribute Attribute name.
-   * @param value New value of the requested attribute.
-   */
-  template <AttributeNames attribute>
-  KOKKOS_FUNCTION constexpr void set(
-      std::conditional_t<
-          attribute == AttributeNames::id, idType,
-          std::conditional_t<attribute == AttributeNames::ownershipState, autopas::OwnershipState, floatType>>
-          value) {
-    if constexpr (attribute == AttributeNames::id) {
-      _id = value;
-    } else if constexpr (attribute == AttributeNames::posX) {
-      _r[0] = value;
-    } else if constexpr (attribute == AttributeNames::posY) {
-      _r[1] = value;
-    } else if constexpr (attribute == AttributeNames::posZ) {
-      _r[2] = value;
-    } else if constexpr (attribute == AttributeNames::velX) {
-      _v[0] = value;
-    } else if constexpr (attribute == AttributeNames::velY) {
-      _v[1] = value;
-    } else if constexpr (attribute == AttributeNames::velZ) {
-      _v[2] = value;
-    } else if constexpr (attribute == AttributeNames::forceX) {
-      _f[0] = value;
-    } else if constexpr (attribute == AttributeNames::forceY) {
-      _f[1] = value;
-    } else if constexpr (attribute == AttributeNames::forceZ) {
-      _f[2] = value;
-    } else if constexpr (attribute == AttributeNames::ownershipState) {
-      _ownershipState = value;
-    } else {
-      Kokkos::abort("KokkosTestParticle::set(): unknown attribute");
-    }
-  }
-
- private:
   /**
    * Particle position as 3D coordinates.
    */
