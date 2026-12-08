@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
-#include <iomanip>
 #include <numeric>
 #include <span>
 
@@ -428,7 +427,7 @@ void RegularGridDecomposition::reflectParticlesAtBoundaries(AutoPasType &autoPas
         // quaternion produced by quaternion::qMirror.
         //
         // As this is nasty, we reimplement the kernel of the lennard-jones force here. We also use this for
-        // single-site molecules, primarily for consistency but it is also suspected to be cheaper than creating a
+        // single-site molecules, primarily for consistency, but it is also suspected to be cheaper than creating a
         // mirror particle for use with the actual functor.
 
         // Calculates force acting on site from another site
