@@ -407,6 +407,11 @@ bool MDFlexParser::YamlParser::parseYamlFile(MDFlexConfig &config) {
         description = config.pauseSimulationDuringTuning.description;
 
         config.pauseSimulationDuringTuning.value = node[key].as<bool>();
+      } else if (key == config.mpiAlignTuningPhases.name) {
+        expected = "Boolean Value";
+        description = config.mpiAlignTuningPhases.description;
+
+        config.mpiAlignTuningPhases.value = node[key].as<bool>();
       } else if (key == config.aosSortingThreshold.name) {
         expected = "Unsigned Integer >= 0.";
         description = config.aosSortingThreshold.description;

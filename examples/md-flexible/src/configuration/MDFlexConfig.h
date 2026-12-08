@@ -587,6 +587,13 @@ class MDFlexConfig {
   MDFlexOption<bool, __LINE__> pauseSimulationDuringTuning{false, "pause-simulation-during-tuning", false,
                                                            "Pauses the update of the simulation during tuning phases."};
   /**
+   * mpiAlignTuningPhases
+   */
+  MDFlexOption<bool, __LINE__> mpiAlignTuningPhases{
+      false, "mpi-align-tuning-phases", false,
+      "Makes all MPI ranks end every tuning phase in the same iteration, at the cost of an all-to-all MPI reduction "
+      "per tuning phase iteration. Required for pause-simulation-during-tuning with more than one rank."};
+  /**
    * aosSortingThreshold
    * This value is used in traversal that use the CellFunctor. If the sum of the number of particles in two cells is
    * greater or equal to that value, the CellFunctor creates a sorted view of the particles to avoid unnecessary
