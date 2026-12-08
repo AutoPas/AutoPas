@@ -177,6 +177,7 @@ Simulation::Simulation(const MDFlexConfig &configuration,
   _autoPasContainer->setFuzzyRuleFileName(_configuration.fuzzyRuleFilename.value);
   _autoPasContainer->setSelectorStrategy(_configuration.selectorStrategy.value);
   _autoPasContainer->setTuningInterval(_configuration.tuningInterval.value);
+  _autoPasContainer->setTuningIntervalFromPhaseEnd(_configuration.tuningIntervalFromPhaseEnd.value);
   _autoPasContainer->setTuningStrategyOption(_configuration.tuningStrategyOptions.value);
   _autoPasContainer->setTuningMetricOption(_configuration.tuningMetricOption.value);
   _autoPasContainer->setUseLOESSSmoothening(_configuration.useLOESSSmoothening.value);

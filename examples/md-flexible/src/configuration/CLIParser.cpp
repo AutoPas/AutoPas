@@ -97,6 +97,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       config.traversalOptions,
       config.traversalOptions3B,
       config.tuningInterval,
+      config.tuningIntervalFromPhaseEnd,
       config.tuningMaxEvidence,
       config.tuningMetricOption,
       config.tuningPhases,
@@ -397,6 +398,10 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
           cerr << "Error parsing tuning interval: " << optarg << endl;
           displayHelp = true;
         }
+        break;
+      }
+      case decltype(config.tuningIntervalFromPhaseEnd)::getoptChar: {
+        config.tuningIntervalFromPhaseEnd.value = true;
         break;
       }
       case decltype(config.logLevel)::getoptChar: {

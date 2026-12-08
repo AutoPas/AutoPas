@@ -8,6 +8,7 @@
 
 #include <limits>
 #include <memory>
+#include <optional>
 #include <set>
 #include <tuple>
 #include <unordered_map>
@@ -205,9 +206,21 @@ class TuningManager {
   size_t _tuningPhase = 0;
 
   /**
-   * New tuning phase starting at multiples of _tuningInterval.
+   * New tuning phase starting at multiples of _tuningInterval, or with _tuningIntervalFromPhaseEnd true _tuningInterval
+   * iterations after the previous tuning phase ended.
    */
   size_t _tuningInterval = 0;
+
+  /**
+   * If true, the tuning interval is counted from the end of the previous tuning phase.
+   */
+  bool _tuningIntervalFromPhaseEnd{false};
+
+  /**
+   * Iteration in which the last tuning phase ended, i.e. the first iteration after it. Empty before any tuning phase
+   * ended.
+   */
+  std::optional<size_t> _lastTuningPhaseEnd{};
 
   /**
    * Number of samples taken for each configuration.
@@ -220,9 +233,10 @@ class TuningManager {
   bool _tuningFinished = true;
 
   /**
-   * Stores the iteration number of the last tuning iteration.
+   * Iteration of the last call to tune(). Used to act only once per iteration, even if tune() is called for several
+   * interaction types.
    */
-  size_t _lastTuningIteration{std::numeric_limits<size_t>::max()};
+  size_t _lastTuneCallIteration{std::numeric_limits<size_t>::max()};
 
   /**
    * Boolean flag that is only true between the last tuning iteration and the next non-tuning iteration.

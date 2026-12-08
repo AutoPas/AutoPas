@@ -28,6 +28,13 @@ struct AutoTunerInfo {
    */
   unsigned int tuningInterval{5000};
   /**
+   * If true, a tuning phase starts tuningInterval iterations after the previous one ended instead of at multiples of
+   * tuningInterval. See AutoPas::setTuningIntervalFromPhaseEnd(). If true, and used in a multi-rank simulation, we
+   * recommend setting mpi align tuning phases (TODO Claude fix that to actual function) to true, so that different
+   * ranks beging and end tuning together. We typically recommend keeping this false.
+   */
+  bool tuningIntervalFromPhaseEnd{false};
+  /**
    * Number of samples that shall be collected per combination.
    */
   unsigned int maxSamples{3};

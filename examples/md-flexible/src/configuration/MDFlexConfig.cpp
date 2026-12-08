@@ -260,6 +260,7 @@ std::string MDFlexConfig::to_string() const {
   }
   printOption(tuningMetricOption);
   printOption(tuningInterval);
+  printOption(tuningIntervalFromPhaseEnd);
   printOption(tuningSamples);
   printOption(earlyStoppingFactor);
   printOption(useLOESSSmoothening);

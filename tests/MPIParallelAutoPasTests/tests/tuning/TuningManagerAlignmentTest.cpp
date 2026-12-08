@@ -55,11 +55,14 @@ std::vector<autopas::Configuration> allConfigurationsInTestOrder() {
  * in every iteration: tune(), then add a measurement.
  * @param searchSpace
  * @param alignTuningPhases
+ * @param tuningIntervalFromPhaseEnd
  * @return Whether tuning was going on, per iteration.
  */
-TuningHistory runTuningManager(const std::set<autopas::Configuration> &searchSpace, bool alignTuningPhases) {
+TuningHistory runTuningManager(const std::set<autopas::Configuration> &searchSpace, bool alignTuningPhases,
+                               bool tuningIntervalFromPhaseEnd = false) {
   const autopas::AutoTunerInfo autoTunerInfo{
       .tuningInterval = tuningInterval,
+      .tuningIntervalFromPhaseEnd = tuningIntervalFromPhaseEnd,
       .maxSamples = 2,
       .mpiAlignTuningPhases = alignTuningPhases,
   };
@@ -149,4 +152,9 @@ TEST_F(TuningManagerAlignmentTest, testTuningPhasesEndTogether) {
   autopas::AutoPas_MPI_Allreduce(localEnds.data(), lastLocalEnds.data(), static_cast<int>(localEnds.size()),
                                  AUTOPAS_MPI_UNSIGNED_LONG, AUTOPAS_MPI_MAX, AUTOPAS_MPI_COMM_WORLD);
   EXPECT_EQ(tuningPhaseEnds(aligned.stillTuning), lastLocalEnds);
+
+  // When the tuning interval is counted from the end of the previous tuning phase, each rank counts from its own end,
+  // unless the ends are aligned.
+  EXPECT_FALSE(stillTuningIdenticalOnAllRanks(runTuningManager(searchSpace, false, true).stillTuning));
+  EXPECT_TRUE(stillTuningIdenticalOnAllRanks(runTuningManager(searchSpace, true, true).stillTuning));
 }

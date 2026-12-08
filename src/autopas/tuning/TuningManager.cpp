@@ -15,7 +15,9 @@
 namespace autopas {
 
 TuningManager::TuningManager(const AutoTunerInfo &autoTunerInfo, AutoPas_MPI_Comm comm)
-    : _tuningInterval(autoTunerInfo.tuningInterval), _maxSamples(autoTunerInfo.maxSamples) {
+    : _tuningInterval(autoTunerInfo.tuningInterval),
+      _tuningIntervalFromPhaseEnd(autoTunerInfo.tuningIntervalFromPhaseEnd),
+      _maxSamples(autoTunerInfo.maxSamples) {
   if (autoTunerInfo.mpiAlignTuningPhases) {
     if (comm == AUTOPAS_MPI_COMM_NULL) {
       utils::ExceptionHandler::exception(
@@ -33,8 +35,8 @@ void TuningManager::addAutoTuner(std::unique_ptr<AutoTuner> tuner, const Interac
 }
 
 bool TuningManager::tune(const size_t currentIteration, const LiveInfo &info) {
-  if (_lastTuningIteration != currentIteration) {
-    _lastTuningIteration = currentIteration;
+  if (_lastTuneCallIteration != currentIteration) {
+    _lastTuneCallIteration = currentIteration;
 
     const bool isStart = isStartOfTuningPhase(currentIteration);
     const bool aboutToBegin = tuningPhaseAboutToBegin(currentIteration);
@@ -128,11 +130,19 @@ bool TuningManager::allSearchSpacesAreTrivial() const {
 bool TuningManager::tuningPhaseJustFinished() const { return _tuningFinishedLastIteration; }
 
 bool TuningManager::isStartOfTuningPhase(const size_t currentIteration) const {
+  if (_tuningIntervalFromPhaseEnd) {
+    const auto start = _lastTuningPhaseEnd.has_value() ? _lastTuningPhaseEnd.value() + _tuningInterval : 0;
+    return currentIteration == start or _forceRetunePending;
+  }
   // If it's a multiple of the interval, or if a retune was forced
   return (currentIteration % _tuningInterval == 0) or _forceRetunePending;
 }
 
 bool TuningManager::inFirstConfigurationLastSample(const size_t currentIteration) const {
+  if (_tuningIntervalFromPhaseEnd) {
+    const auto start = _lastTuningPhaseEnd.has_value() ? _lastTuningPhaseEnd.value() + _tuningInterval : 0;
+    return currentIteration == start + _maxSamples - 1;
+  }
   return (currentIteration % _tuningInterval == _maxSamples - 1);
 }
 
@@ -168,6 +178,7 @@ void TuningManager::handleEndOfTuningPhase() {
     // Save the best container results before changing container
     setOptimalConfigurations();
     _tuningFinishedLastIteration = true;
+    _lastTuningPhaseEnd = _lastTuneCallIteration;
   }
   _tuningFinished = allTunersFinished;
 }
@@ -268,6 +279,10 @@ std::set<std::pair<ContainerOption, double>> TuningManager::getCommonContainerAn
 }
 
 bool TuningManager::tuningPhaseAboutToBegin(const size_t currentIteration) const {
+  if (_tuningIntervalFromPhaseEnd) {
+    const auto start = _lastTuningPhaseEnd.has_value() ? _lastTuningPhaseEnd.value() + _tuningInterval : 0;
+    return _tuningInterval <= 10 or (currentIteration < start and start - currentIteration <= 10);
+  }
   return _tuningInterval <= 10 or currentIteration % _tuningInterval >= _tuningInterval - 10;
 }
 }  // namespace autopas

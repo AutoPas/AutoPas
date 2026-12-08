@@ -468,6 +468,11 @@ bool MDFlexParser::YamlParser::parseYamlFile(MDFlexConfig &config) {
         if (config.tuningInterval.value < 1) {
           throw std::runtime_error("Tuning interval has to be a positive integer!");
         }
+      } else if (key == config.tuningIntervalFromPhaseEnd.name) {
+        expected = "Boolean Value";
+        description = config.tuningIntervalFromPhaseEnd.description;
+
+        config.tuningIntervalFromPhaseEnd.value = node[key].as<bool>();
       } else if (key == config.tuningSamples.name) {
         expected = "Unsigned Integer >= 1";
         description = config.tuningSamples.description;

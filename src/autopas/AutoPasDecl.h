@@ -716,6 +716,30 @@ class AutoPas {
   void setTuningInterval(unsigned int tuningInterval) { _autoTunerInfo.tuningInterval = tuningInterval; }
 
   /**
+   * Getter for whether the tuning interval is counted from the end of the previous tuning phase.
+   * @return True, if a tuning phase starts tuningInterval iterations after the previous one ended.
+   */
+  [[nodiscard]] bool getTuningIntervalFromPhaseEnd() const { return _autoTunerInfo.tuningIntervalFromPhaseEnd; }
+
+  /**
+   * Setter for counting the tuning interval from the end of the previous tuning phase.
+   *
+   * By default, tuning phases start at multiples of the tuning interval, so the number of iterations between two
+   * tuning phases depends on how long a tuning phase takes. If true, a tuning phase starts tuningInterval iterations
+   * after the previous one ended instead.
+   *
+   * We typically recommend keeping this false.
+   *
+   * With more than one MPI rank, we recommend combining this with setMPIAlignTuningPhases(), otherwise each rank counts
+   * from the end of its own tuning phase.
+   *
+   * @param tuningIntervalFromPhaseEnd
+   */
+  void setTuningIntervalFromPhaseEnd(bool tuningIntervalFromPhaseEnd) {
+    _autoTunerInfo.tuningIntervalFromPhaseEnd = tuningIntervalFromPhaseEnd;
+  }
+
+  /**
    * Get number of samples taken per configuration during the tuning.
    * @return
    */

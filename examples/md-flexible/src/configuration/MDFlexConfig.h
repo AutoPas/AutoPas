@@ -392,6 +392,13 @@ class MDFlexConfig {
   MDFlexOption<unsigned int, __LINE__> tuningInterval{5000, "tuning-interval", true,
                                                       "Number of iterations between two tuning phases."};
   /**
+   * tuningIntervalFromPhaseEnd
+   */
+  MDFlexOption<bool, __LINE__> tuningIntervalFromPhaseEnd{
+      false, "tuning-interval-from-phase-end", false,
+      "Starts a tuning phase tuning-interval iterations after the previous one ended instead of at multiples of "
+      "tuning-interval. Recommended normally off, unless pause-simulation-during-tuning is true."};
+  /**
    * tuningSamples
    */
   MDFlexOption<unsigned int, __LINE__> tuningSamples{3, "tuning-samples", true,
