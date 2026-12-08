@@ -274,8 +274,10 @@ TEST_F(RegularGridDecompositionTest, testExchangeMigratingParticles) {
 
 /**
  * Verifies multi-threaded RegularGridDecomposition::exchangeHaloParticles with LinkedCells (multiple cells per thread),
- * checking both that parallel collection + corner-halo filtering matches a 1-thread reference and that shrinking the
- * active halo count on a subsequent step does not leak stale particles from the high-water-mark _haloParticles buffer.
+ * checking against a 1-thread reference across three steps:
+ * 1. Initial parallel collection + corner-halo wrapping.
+ * 2. Shrinking the active halo count below the retained _haloParticles buffer size (no stale halo particles leaked).
+ * 3. Growing the active halo count well beyond the initial buffer size and volume estimate (dynamic parallel resize).
  */
 TEST_F(RegularGridDecompositionTest, testExchangeHaloParticlesParallelAndHighWaterMark) {
   int numRanks = 1;
@@ -341,14 +343,14 @@ TEST_F(RegularGridDecompositionTest, testExchangeHaloParticlesParallelAndHighWat
 
   // Run reference (1 thread) and parallel (4 threads) in separate scopes so only one AutoPas instance
   // (and its IterationLogger when AUTOPAS_LOG_ITERATIONS=ON) exists at a time.
-  auto runTwoSteps = [&](int numThreads) {
+  auto runThreeSteps = [&](int numThreads) {
     autopas::autopas_set_num_threads(numThreads);
     auto [container, decomp] = makeSetup();
     (void)container->updateContainer();
     decomp->exchangeHaloParticles(*container);
     auto halosStep1 = collectSortedHalos(*container);
 
-    // Step 2: Delete half of the owned particles so haloCount shrinks below _haloParticles.size() (high-water mark).
+    // Step 2: Delete half of the owned particles so haloCount shrinks below _haloParticles.size().
     for (auto iter = container->begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
       if (iter->getID() % 2 == 0) {
         container->deleteParticle(iter);
@@ -358,22 +360,53 @@ TEST_F(RegularGridDecompositionTest, testExchangeHaloParticlesParallelAndHighWat
     decomp->exchangeHaloParticles(*container);
     auto halosStep2 = collectSortedHalos(*container);
     const size_t haloCountStep2 = container->getNumberOfParticles(autopas::IteratorBehavior::halo);
-    return std::make_tuple(std::move(halosStep1), std::move(halosStep2), haloCountStep2);
+
+    // Step 3: Insert extra owned particles clustered near the periodic corners so the actual halo count exceeds both
+    // Step 1's peak and the volume-based estimate, exercising dynamic resizing of _haloParticles in parallel.
+    size_t nextId = 1000;
+    for (double cx : {0.5, 9.5}) {
+      for (double cy : {0.5, 9.5}) {
+        for (double cz : {0.5, 9.5}) {
+          for (int k = 0; k < 8; ++k) {
+            const double offset = 0.05 * k;
+            const std::array<double, 3> pos{cx + (cx < 5.0 ? offset : -offset), cy + (cy < 5.0 ? offset : -offset),
+                                            cz + (cz < 5.0 ? offset : -offset)};
+#if MD_FLEXIBLE_MODE == MULTISITE
+            ParticleType p(pos, {0., 0., 0.}, {0.7071067811865475, 0.7071067811865475, 0., 0.}, {0., 0., 0.}, nextId++);
+#else
+            ParticleType p(pos, {0., 0., 0.}, nextId++);
+#endif
+            container->addParticle(p);
+          }
+        }
+      }
+    }
+    (void)container->updateContainer();
+    decomp->exchangeHaloParticles(*container);
+    auto halosStep3 = collectSortedHalos(*container);
+    const size_t haloCountStep3 = container->getNumberOfParticles(autopas::IteratorBehavior::halo);
+
+    return std::make_tuple(std::move(halosStep1), std::move(halosStep2), haloCountStep2, std::move(halosStep3),
+                           haloCountStep3);
   };
 
   // Reference run with 1 thread.
-  const auto [refHalosStep1, refHalosStep2, refHaloCountStep2] = runTwoSteps(1);
+  const auto [refHalosStep1, refHalosStep2, refHaloCountStep2, refHalosStep3, refHaloCountStep3] = runThreeSteps(1);
   ASSERT_GT(refHalosStep1.size(), 100ul);
   ASSERT_LT(refHalosStep2.size(), refHalosStep1.size());
+  ASSERT_GT(refHalosStep3.size(), refHalosStep1.size() * 2);
   EXPECT_EQ(refHaloCountStep2, refHalosStep2.size());
+  EXPECT_EQ(refHaloCountStep3, refHalosStep3.size());
 
   // Multi-threaded run with 4 threads (triggers non-empty _threadHaloBuffers on multiple threads).
-  const auto [parHalosStep1, parHalosStep2, parHaloCountStep2] = runTwoSteps(4);
+  const auto [parHalosStep1, parHalosStep2, parHaloCountStep2, parHalosStep3, parHaloCountStep3] = runThreeSteps(4);
 
   EXPECT_EQ(parHalosStep1.size(), refHalosStep1.size());
   EXPECT_EQ(parHalosStep1, refHalosStep1);
   EXPECT_EQ(parHaloCountStep2, refHalosStep2.size());
   EXPECT_EQ(parHalosStep2, refHalosStep2);
+  EXPECT_EQ(parHaloCountStep3, refHalosStep3.size());
+  EXPECT_EQ(parHalosStep3, refHalosStep3);
 }
 
 /**

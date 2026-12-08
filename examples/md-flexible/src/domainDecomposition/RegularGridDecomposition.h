@@ -16,12 +16,10 @@
 #include "src/configuration/MDFlexConfig.h"
 #include "src/options/BoundaryTypeOption.h"
 
-namespace {
 /**
  * Sixth Root of Two precomputed here, as it is used a lot in reflecting boundaries.
  */
-const double sixthRootOfTwo = std::pow(2., 1. / 6.);
-}  // namespace
+inline const double sixthRootOfTwo = std::pow(2., 1. / 6.);
 
 /**
  * This class can be used as a domain decomposition which divides the domain in equal sized rectangular subdomains.
@@ -31,7 +29,7 @@ class RegularGridDecomposition final : public DomainDecomposition {
  public:
   /**
    * Constructor.
-   * @param configuration: The configuration for definig the decomposition properties
+   * @param configuration: The configuration for defining the decomposition properties
    */
   explicit RegularGridDecomposition(const MDFlexConfig &configuration);
 
@@ -43,7 +41,7 @@ class RegularGridDecomposition final : public DomainDecomposition {
   /**
    * Used to update the domain to the current topology.
    * Handles the diffuse load balancing by resizing the domains according to their work done.
-   * Currently the metric used as work is the timings created by the simulation timer. Although they are of type 'long'
+   * Currently, the metric used as work is the timings created by the simulation timer. Although they are of type 'long'
    * the update function use type 'double' because the work will be implicitly converted to 'double' during load
    * balancing anyway.
    * @param work: The work performed in the AutoPas container.
@@ -87,8 +85,8 @@ class RegularGridDecomposition final : public DomainDecomposition {
   [[nodiscard]] const std::array<int, 3> &getDecomposition() const { return _decomposition; }
 
   /**
-   * Returns the numnber of subdomains (=ranks) in the decomposition.
-   * @return numner of subdomains in the decomposition.
+   * Returns the number of subdomains (=ranks) in the decomposition.
+   * @return number of subdomains in the decomposition.
    */
   [[nodiscard]] int getNumberOfSubdomains() const { return _subdomainCount; }
 
@@ -106,7 +104,7 @@ class RegularGridDecomposition final : public DomainDecomposition {
   [[nodiscard]] bool isInsideLocalDomain(const std::array<double, 3> &coordinates) const override;
 
   /**
-   * Calculates and returns the extent of the subdomain with inde subdomainIndex.
+   * Calculates and returns the extent of the subdomain with index subdomainIndex.
    * @param subdomainIndex: The index of the subdomain for which to calculate the extent.
    * @return extent of the subdomain with index subdomainIndex.
    */
@@ -129,7 +127,7 @@ class RegularGridDecomposition final : public DomainDecomposition {
    * Reflects particles within a reflective skin along the inside of a boundary.
    *
    * Particle reflection occurs by interacting the particle with particle mirrored onto the other side of the boundary.
-   * Iteraction occurs using the AoS variant of the chosen functor. Particle reflection only occurs if the particle
+   * Interaction occurs using the AoS variant of the chosen functor. Particle reflection only occurs if the particle
    * would experience a repulsive effect (i.e. is within the 6th root of sigma from the border).
    *
    * @param autoPasContainer: The container, where the migrating particles originate from.
@@ -211,7 +209,7 @@ class RegularGridDecomposition final : public DomainDecomposition {
 
   /**
    * Indicator to MPI to view all communication dimensions as periodic.
-   * @note For usage in MPI functions, the const needs to be casted away.
+   * @note For usage in MPI functions, the const needs to be cast away.
    */
   std::vector<int> _periods{_dimensionCount, 1};
 
@@ -283,7 +281,7 @@ class RegularGridDecomposition final : public DomainDecomposition {
 #if defined(MD_FLEXIBLE_ENABLE_ALLLBL)
   /**
    * The ALL load balancer used for diffuse load balancing
-   * We cannot use a shared pointer here, because whenn the load balancer is deleted, it calls MPI_Comm_free after
+   * We cannot use a shared pointer here, because when the load balancer is deleted, it calls MPI_Comm_free after
    * we call MPI_Finalize().
    */
   std::unique_ptr<ALL::ALL<double, double>> _allLoadBalancer;
@@ -386,13 +384,13 @@ class RegularGridDecomposition final : public DomainDecomposition {
 
   /**
    * Balances the subdomains of the grid decomposition using the inverted pressure balancing algorithm.
-   * @param work: The work performed by the process owning this sudomain.
+   * @param work: The work performed by the process owning this subdomain.
    */
   void balanceWithInvertedPressureLoadBalancer(double work);
 
   /**
    * Balances the subdomains of the grid decomposition using the ALL load balancer.
-   * @param work: The work performed by the process owning this sudomain.
+   * @param work: The work performed by the process owning this subdomain.
    *
    * @note If md-flexible is compiled without ALL this function throws an exception.
    */
