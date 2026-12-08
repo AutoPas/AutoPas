@@ -23,9 +23,9 @@ std::string MoleculeLJ::toString() const {
   // clang-format off
   text << "MoleculeLJ"
      << "\nID                 : " << _id
-     << "\nPosition           : " << getR()
-     << "\nVelocity           : " << getV()
-     << "\nForce              : " << getF()
+     << "\nPosition           : " << _r
+     << "\nVelocity           : " << _v
+     << "\nForce              : " << _f
      << "\nOld Force          : " << _oldF
      << "\nType ID            : " << _typeId
      << "\nOwnershipState     : " << _ownershipState;
