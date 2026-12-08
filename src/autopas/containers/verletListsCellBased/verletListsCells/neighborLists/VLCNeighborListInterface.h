@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include "autopas/particles/ParticleBase.h"
-
 #include <numeric>
 #include <vector>
 
@@ -125,7 +123,7 @@ class VLCNeighborListInterface {
   /**
    * Structure of arrays necessary for SoA data layout.
    */
-  SoA<autopas::ParticleSoAArraysType<Particle_T>> _soa;
+  SoA<typename Particle_T::SoAArraysType> _soa;
 };
 
 }  // namespace autopas

@@ -177,19 +177,16 @@ class TestParticle : public ParticleFP64 {
     ++numParticles;
   }
   TestParticle(const TestParticle &testParticle) : ParticleFP64(testParticle) { ++numParticles; }
-#ifdef AUTOPAS_ENABLE_KOKKOS
-  ~TestParticle() { --numParticles; }
-#else
   ~TestParticle() override { --numParticles; }
-#endif
-  template <class Particle_T = TestParticle>
-  using SoAArraysType = ParticleFP64::SoAArraysType<TestParticle>;
+  using SoAArraysType = autopas::utils::SoAType<TestParticle *, unsigned long /*id*/, double /*x*/, double /*y*/,
+                                                double /*z*/, double /*fx*/, double /*fy*/, double /*fz*/,
+                                                autopas::OwnershipState /*ownershipState*/>::Type;
   template <AttributeNames attribute, std::enable_if_t<attribute == AttributeNames::ptr, bool> = true>
-  constexpr typename std::tuple_element<attribute, SoAArraysType<TestParticle>>::type::value_type get() {
+  constexpr typename std::tuple_element<attribute, SoAArraysType>::type::value_type get() {
     return this;
   }
   template <AttributeNames attribute, std::enable_if_t<attribute != AttributeNames::ptr, bool> = true>
-  constexpr typename std::tuple_element<attribute, SoAArraysType<TestParticle>>::type::value_type get() {
+  constexpr typename std::tuple_element<attribute, SoAArraysType>::type::value_type get() {
     return ParticleFP64::get<attribute>();
   }
 };
@@ -437,19 +434,18 @@ class ParticleWithFakeAttribute : public ParticleFP64 {
 
   enum AttributeNames : int { ptr, id, posX, posY, posZ, forceX, forceY, forceZ, fakeAttribute, ownershipState };
 
-  template <class Particle_T = ParticleWithFakeAttribute>
   using SoAArraysType =
       autopas::utils::SoAType<ParticleWithFakeAttribute *, unsigned long /*id*/, double /*x*/, double /*y*/,
                               double /*z*/, double /*fx*/, double /*fy*/, double /*fz*/, double /*fakeAttribute*/,
                               autopas::OwnershipState /*ownershipState*/>::Type;
 
   template <AttributeNames attribute, std::enable_if_t<attribute == AttributeNames::ptr, bool> = true>
-  constexpr typename std::tuple_element<attribute, SoAArraysType<ParticleWithFakeAttribute>>::type::value_type get() {
+  constexpr typename std::tuple_element<attribute, SoAArraysType>::type::value_type get() {
     return this;
   }
 
   template <AttributeNames attribute, std::enable_if_t<attribute != AttributeNames::ptr, bool> = true>
-  constexpr typename std::tuple_element<attribute, SoAArraysType<ParticleWithFakeAttribute>>::type::value_type get() const {
+  constexpr typename std::tuple_element<attribute, SoAArraysType>::type::value_type get() const {
     if constexpr (attribute == AttributeNames::id) {
       return getID();
     } else if constexpr (attribute == AttributeNames::posX) {
@@ -474,7 +470,7 @@ class ParticleWithFakeAttribute : public ParticleFP64 {
   }
 
   template <AttributeNames attribute>
-  constexpr void set(typename std::tuple_element<attribute, SoAArraysType<ParticleWithFakeAttribute>>::type::value_type value) {
+  constexpr void set(typename std::tuple_element<attribute, SoAArraysType>::type::value_type value) {
     if constexpr (attribute == AttributeNames::id) {
       setID(value);
     } else if constexpr (attribute == AttributeNames::posX) {

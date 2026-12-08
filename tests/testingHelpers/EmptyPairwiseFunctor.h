@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include "autopas/particles/ParticleBase.h"
-
 #include "autopas/baseFunctors/Functor.h"
 #include "autopas/cells/ParticleCell.h"
 #include "autopas/options/DataLayoutOption.h"
@@ -23,7 +21,7 @@ class EmptyPairwiseFunctor : public autopas::PairwiseFunctor<Particle_T, EmptyPa
   /**
    * Structure of the SoAs defined by the particle.
    */
-  using SoAArraysType = autopas::ParticleSoAArraysType<Particle_T>;
+  using SoAArraysType = typename Particle_T::SoAArraysType;
   using autopas::PairwiseFunctor<Particle_T, EmptyPairwiseFunctor<Particle_T>>::SoAFunctorVerlet;
 
   /**
@@ -39,7 +37,7 @@ class EmptyPairwiseFunctor : public autopas::PairwiseFunctor<Particle_T, EmptyPa
   /**
    * @copydoc autopas::PairwiseFunctor::SoAFunctorSingle()
    */
-  void SoAFunctorSingle(autopas::SoAView<autopas::ParticleSoAArraysType<Particle_T>> soa, bool newton3) override {}
+  void SoAFunctorSingle(autopas::SoAView<typename Particle_T::SoAArraysType> soa, bool newton3) override {}
 
   /**
    * SoAFunctor for a pair of SoAs.
@@ -47,13 +45,13 @@ class EmptyPairwiseFunctor : public autopas::PairwiseFunctor<Particle_T, EmptyPa
    * @param soa2 A second autopas::SoAView for the Functor
    * @param newton3 A boolean to indicate whether to allow newton3
    */
-  void SoAFunctorPair(autopas::SoAView<autopas::ParticleSoAArraysType<Particle_T>> soa1,
-                      autopas::SoAView<autopas::ParticleSoAArraysType<Particle_T>> soa2, bool newton3) override {}
+  void SoAFunctorPair(autopas::SoAView<typename Particle_T::SoAArraysType> soa1,
+                      autopas::SoAView<typename Particle_T::SoAArraysType> soa2, bool newton3) override {}
 
   /**
    * @copydoc autopas::PairwiseFunctor::SoAFunctorVerlet()
    */
-  void SoAFunctorVerlet(autopas::SoAView<autopas::ParticleSoAArraysType<Particle_T>> soa, size_t indexFirst,
+  void SoAFunctorVerlet(autopas::SoAView<typename Particle_T::SoAArraysType> soa, size_t indexFirst,
                         std::span<const size_t> neighborList, bool newton3) override{};
 
   /**

@@ -68,7 +68,7 @@ class PairwiseFunctor : public Functor<Particle_T, CRTP_T> {
   /**
    * Structure of the SoAs defined by the particle.
    */
-  using SoAArraysType = typename Particle_T::template SoAArraysType<Particle_T>;
+  using SoAArraysType = Particle_T::SoAArraysType;
 
   /**
    * Constructor

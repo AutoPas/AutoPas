@@ -33,7 +33,7 @@ namespace autopas {
  */
 template <class Particle_T, class Functor_T>
 class SortedSoAView {
-  using SoAArraysType = typename Particle_T::template SoAArraysType<Particle_T>;
+  using SoAArraysType = Particle_T::SoAArraysType;
 
  public:
   /**

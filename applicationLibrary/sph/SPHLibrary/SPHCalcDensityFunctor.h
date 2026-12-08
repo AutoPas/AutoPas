@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include "autopas/particles/ParticleBase.h"
-
 #include "SPHKernels.h"
 #include "autopas/baseFunctors/PairwiseFunctor.h"
 #include "autopas/particles/OwnershipState.h"
@@ -22,7 +20,7 @@ template <class Particle_T>
 class SPHCalcDensityFunctor : public autopas::PairwiseFunctor<Particle_T, SPHCalcDensityFunctor<Particle_T>> {
  public:
   /// soa arrays type
-  using SoAArraysType = autopas::ParticleSoAArraysType<Particle_T>;
+  using SoAArraysType = typename Particle_T::SoAArraysType;
 
   SPHCalcDensityFunctor() : autopas::PairwiseFunctor<Particle_T, SPHCalcDensityFunctor<Particle_T>>(0.){};
 

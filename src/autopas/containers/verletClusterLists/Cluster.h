@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include "autopas/particles/ParticleBase.h"
-
 #include <algorithm>
 #include <iterator>
 #include <vector>
@@ -95,7 +93,7 @@ class Cluster {
    * Set the SoAView for this cluster.
    * @param view the new SoAView for this cluster.
    */
-  void setSoAView(const SoAView<autopas::ParticleSoAArraysType<Particle_T>> &view) { _soaView = view; }
+  void setSoAView(const SoAView<typename Particle_T::SoAArraysType> &view) { _soaView = view; }
 
   /**
    * Set the internal neighbor list pointer to an allocated, but not necessarily complete, existing list.
@@ -166,7 +164,7 @@ class Cluster {
   /**
    * The SoAView for this cluster.
    */
-  SoAView<autopas::ParticleSoAArraysType<Particle_T>> _soaView;
+  SoAView<typename Particle_T::SoAArraysType> _soaView;
   /**
    * The list of neighbor clusters of this cluster.
    */

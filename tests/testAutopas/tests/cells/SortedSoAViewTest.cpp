@@ -10,7 +10,6 @@
 #include "autopas/utils/WrapOpenMP.h"
 #include "autopas/utils/generators/UniformGenerator.h"
 #include "testingHelpers/commonTypedefs.h"
-#include "autopas/particles/ParticleBase.h"
 
 using TestFunctor = LJFunctorType<>;
 using TestView = autopas::SortedSoAView<Molecule, TestFunctor>;
@@ -50,7 +49,7 @@ TEST_F(SortedSoAViewTest, testSortAscending) {
   cell.addParticle(Molecule({2.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, 2, 0));
   loadSoA(cell);
 
-  autopas::SoA<autopas::ParticleSoAArraysType<Molecule>> sortedSoa;
+  autopas::SoA<Molecule::SoAArraysType> sortedSoa;
   std::vector<std::pair<double, size_t>> projIdx;
 
   TestView view(cell._particleSoABuffer.constructView(), {1.0, 0.0, 0.0}, sortedSoa, projIdx);
@@ -108,7 +107,7 @@ TEST_F(SortedSoAViewTest, testScatterBack) {
   cell.addParticle(Molecule({1.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, 2, 0));
   loadSoA(cell);
 
-  autopas::SoA<autopas::ParticleSoAArraysType<Molecule>> sortedSoa;
+  autopas::SoA<Molecule::SoAArraysType> sortedSoa;
   std::vector<std::pair<double, size_t>> projIdx;
 
   TestView view(cell._particleSoABuffer.constructView(), {1.0, 0.0, 0.0}, sortedSoa, projIdx);
@@ -137,7 +136,7 @@ TEST_F(SortedSoAViewTest, testEmptySoA) {
   FMCell cell;
   loadSoA(cell);
 
-  autopas::SoA<autopas::ParticleSoAArraysType<Molecule>> sortedSoa;
+  autopas::SoA<Molecule::SoAArraysType> sortedSoa;
   std::vector<std::pair<double, size_t>> projIdx;
 
   EXPECT_NO_THROW({
@@ -156,7 +155,7 @@ TEST_F(SortedSoAViewTest, testConcurrentForceWritesToSource) {
   FMCell cell = makeLineCell(8);
   loadSoA(cell);
 
-  autopas::SoA<autopas::ParticleSoAArraysType<Molecule>> sortedSoa;
+  autopas::SoA<Molecule::SoAArraysType> sortedSoa;
   std::vector<std::pair<double, size_t>> projIdx;
 
   AUTOPAS_OPENMP(parallel sections num_threads(2)) {

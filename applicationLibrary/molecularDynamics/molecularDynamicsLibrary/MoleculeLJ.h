@@ -31,11 +31,7 @@ class MoleculeLJ : public autopas::ParticleBaseFP64 {
   MoleculeLJ(const std::array<double, 3> &pos, const std::array<double, 3> &v, unsigned long moleculeId,
              unsigned long typeId = 0);
 
-#ifdef AUTOPAS_ENABLE_KOKKOS
-  ~MoleculeLJ() = default;
-#else
   ~MoleculeLJ() override = default;
-#endif
 
   /**
    * Enums used as ids for accessing and creating a dynamically sized SoA.
@@ -66,7 +62,6 @@ class MoleculeLJ : public autopas::ParticleBaseFP64 {
    * This means it shall always only take values 0.0 (=false) or 1.0 (=true).
    * The reason for this is the easier use of the value in calculations (See LJFunctor "energyFactor")
    */
-  template <class Particle_T = MoleculeLJ>
   using SoAArraysType =
       typename autopas::utils::SoAType<MoleculeLJ *, size_t /*id*/, double /*x*/, double /*y*/, double /*z*/,
                                        double /*vx*/, double /*vy*/, double /*vz*/, double /*fx*/, double /*fy*/,
@@ -79,7 +74,7 @@ class MoleculeLJ : public autopas::ParticleBaseFP64 {
    * @return this.
    */
   template <AttributeNames attribute, std::enable_if_t<attribute == AttributeNames::ptr, bool> = true>
-  constexpr typename std::tuple_element<attribute, SoAArraysType<MoleculeLJ>>::type::value_type get() {
+  constexpr typename std::tuple_element<attribute, SoAArraysType>::type::value_type get() {
     return this;
   }
   /**
@@ -90,7 +85,7 @@ class MoleculeLJ : public autopas::ParticleBaseFP64 {
    * @note Moving this function to the .cpp leads to undefined references
    */
   template <AttributeNames attribute, std::enable_if_t<attribute != AttributeNames::ptr, bool> = true>
-  constexpr typename std::tuple_element<attribute, SoAArraysType<MoleculeLJ>>::type::value_type get() const {
+  constexpr typename std::tuple_element<attribute, SoAArraysType>::type::value_type get() const {
     if constexpr (attribute == AttributeNames::id) {
       return getID();
     } else if constexpr (attribute == AttributeNames::posX) {
@@ -134,7 +129,7 @@ class MoleculeLJ : public autopas::ParticleBaseFP64 {
    * @note Moving this function to the .cpp leads to undefined references
    */
   template <AttributeNames attribute>
-  constexpr void set(typename std::tuple_element<attribute, SoAArraysType<MoleculeLJ>>::type::value_type value) {
+  constexpr void set(typename std::tuple_element<attribute, SoAArraysType>::type::value_type value) {
     if constexpr (attribute == AttributeNames::id) {
       setID(value);
     } else if constexpr (attribute == AttributeNames::posX) {
@@ -198,11 +193,7 @@ class MoleculeLJ : public autopas::ParticleBaseFP64 {
    * Creates a string containing all data of the particle.
    * @return String representation.
    */
-#ifdef AUTOPAS_ENABLE_KOKKOS
-  [[nodiscard]] std::string toString() const;
-#else
   [[nodiscard]] std::string toString() const override;
-#endif
 
  protected:
   /**

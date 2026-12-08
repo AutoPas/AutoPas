@@ -50,7 +50,7 @@ class LJMultisiteFunctor
   /**
    * Structure of the SoAs defined by the particle.
    */
-  using SoAArraysType = typename Particle_T::template SoAArraysType<Particle_T>;
+  using SoAArraysType = typename Particle_T::SoAArraysType;
 
   /**
    * Precision of SoA entries

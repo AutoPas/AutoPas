@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include "autopas/particles/ParticleBase.h"
-
 #include <concepts>
 
 #include "autopas/baseFunctors/PairwiseFunctor.h"
@@ -43,7 +41,7 @@ class InteractionListGeneratorFunctor
   /**
    * Structure of the SoAs defined by the particle.
    */
-  using SoAArraysType = autopas::ParticleSoAArraysType<Particle_T>;
+  using SoAArraysType = Particle_T::SoAArraysType;
 
   /**
    * Constructor

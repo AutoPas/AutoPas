@@ -67,7 +67,7 @@ class VLCCellPairC08Traversal : public C08BasedTraversal<ParticleCell, PairwiseF
   /**
    * Structure of arrays to be used if the data layout is SoA.
    */
-  SoA<ParticleSoAArraysType<typename ParticleCell::ParticleType>> *_soa;
+  SoA<typename ParticleCell::ParticleType::SoAArraysType> *_soa;
 };
 
 template <class ParticleCell, class PairwiseFunctor>

@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include "autopas/particles/ParticleBase.h"
-
 #include "VVLTraversalInterface.h"
 #include "autopas/containers/verletListsCellBased/varVerletLists/neighborLists/asBuild/VerletNeighborListAsBuild.h"
 #include "autopas/options/TraversalOption.h"
@@ -93,7 +91,7 @@ class VVLAsBuildTraversal : public VVLTraversalInterface<VerletNeighborListAsBui
   /**
    * A pointer to the SoA to iterate over if DataLayout is soa.
    */
-  SoA<autopas::ParticleSoAArraysType<Particle_T>> *_soa;
+  SoA<typename Particle_T::SoAArraysType> *_soa;
 };
 
 template <class ParticleCell, class Particle_T, class PairwiseFunctor>

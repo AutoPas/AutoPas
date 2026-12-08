@@ -6,8 +6,6 @@
  */
 #pragma once
 
-#include "autopas/particles/ParticleBase.h"
-
 #include "VLTraversalInterface.h"
 #include "autopas/containers/TraversalInterface.h"
 #include "autopas/options/DataLayoutOption.h"
@@ -145,7 +143,7 @@ class VLListIterationC27Traversal : public TraversalInterface, public VLTraversa
   /**
    * SoA buffer of verlet lists.
    */
-  SoA<autopas::ParticleSoAArraysType<ParticleType>> _soa;
+  SoA<typename Particle_T::SoAArraysType> _soa;
 
   /**
    * Cell block dimensions (needed for C27 coloring).

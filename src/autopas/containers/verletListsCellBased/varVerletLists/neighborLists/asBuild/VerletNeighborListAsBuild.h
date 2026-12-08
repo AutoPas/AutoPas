@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include "autopas/particles/ParticleBase.h"
-
 #include "AsBuildPairGeneratorFunctor.h"
 #include "C08TraversalColorChangeNotify.h"
 #include "autopas/containers/verletListsCellBased/varVerletLists/neighborLists/VerletNeighborListInterface.h"
@@ -312,7 +310,7 @@ class VerletNeighborListAsBuild : public VerletNeighborListInterface<Particle_T>
   /**
    * The SoA used.
    */
-  SoA<autopas::ParticleSoAArraysType<Particle_T>> _soa;
+  SoA<typename Particle_T::SoAArraysType> _soa;
 
   /**
    * If the SoA is valid, see isSoAListValid().

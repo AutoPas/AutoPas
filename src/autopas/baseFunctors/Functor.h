@@ -7,8 +7,6 @@
 
 #pragma once
 
-#include "autopas/particles/ParticleBase.h"
-
 #include <type_traits>
 
 #include "autopas/options/DataLayoutOption.h"
@@ -45,7 +43,7 @@ class Functor {
   /**
    * Structure of the SoAs defined by the particle.
    */
-  using SoAArraysType = typename Particle_T::template SoAArraysType<Particle_T>;
+  using SoAArraysType = typename Particle_T::SoAArraysType;
 
   /**
    * Make the Implementation type template publicly available.
