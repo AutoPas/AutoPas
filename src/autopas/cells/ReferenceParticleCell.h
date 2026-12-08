@@ -28,7 +28,7 @@ class ReferenceParticleCell : public ParticleCell<Particle_T> {
   /**
    * The structure of the SoAs is defined by the particle.
    */
-  using SoAArraysType = Particle_T::SoAArraysType;
+  using SoAArraysType = typename Particle_T::SoAArraysType;
 
   /**
    * Constructs a new ReferenceParticleCell.

@@ -143,7 +143,7 @@ class VLListIterationC27Traversal : public TraversalInterface, public VLTraversa
   /**
    * SoA buffer of verlet lists.
    */
-  SoA<typename Particle_T::SoAArraysType> _soa;
+  SoA<typename ParticleType::SoAArraysType> _soa;
 
   /**
    * Cell block dimensions (needed for C27 coloring).

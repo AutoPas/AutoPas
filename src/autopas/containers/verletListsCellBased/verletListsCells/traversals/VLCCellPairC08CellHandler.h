@@ -43,7 +43,7 @@ class VLCCellPairC08CellHandler {
    */
   void processCellListsC08(VLCCellPairNeighborList<typename ParticleCell::ParticleType> &neighborList,
                            unsigned long cellIndex, PairwiseFunctor &pairwiseFunctor, DataLayoutOption layout,
-                           SoA<ParticleSoAArraysType<typename ParticleCell::ParticleType>> *soa, bool useNewton3) {
+                           SoA<typename ParticleCell::ParticleType::SoAArraysType> *soa, bool useNewton3) {
     using namespace utils::ArrayMath::literals;
     const auto &aosNeighborList = neighborList.getAoSNeighborList();
     const auto &soaNeighborList = neighborList.getSoANeighborList();

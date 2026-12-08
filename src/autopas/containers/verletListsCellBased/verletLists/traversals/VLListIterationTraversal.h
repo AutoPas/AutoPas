@@ -139,7 +139,7 @@ class VLListIterationTraversal : public TraversalInterface, public VLTraversalIn
   /**
    * SoA buffer of verlet lists.
    */
-  SoA<typename Particle_T::SoAArraysType> _soa;
+  SoA<typename ParticleType::SoAArraysType> _soa;
 };
 
 }  // namespace autopas

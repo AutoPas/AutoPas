@@ -28,7 +28,7 @@ class FullParticleCell : public ParticleCell<Particle_T> {
   /**
    * The structure of the SoAs is defined by the particle.
    */
-  using SoAArraysType = typename Particle_T::template SoAArraysType<Particle_T>;
+  using SoAArraysType = typename Particle_T::SoAArraysType;
 
   /**
    * Type that holds or refers to the actual particles.

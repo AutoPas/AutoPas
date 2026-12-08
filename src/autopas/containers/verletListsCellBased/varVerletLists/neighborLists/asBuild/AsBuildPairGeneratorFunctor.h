@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include "autopas/particles/ParticleBase.h"
-
 #include "autopas/baseFunctors/Functor.h"
 #include "autopas/baseFunctors/PairwiseFunctor.h"
 #include "autopas/utils/ArrayMath.h"
@@ -34,7 +32,7 @@ class AsBuildPairGeneratorFunctor
   /**
    * The structure of the SoAs is defined by the particle.
    */
-  using SoAArraysType = autopas::ParticleSoAArraysType<Particle_T>;
+  using SoAArraysType = typename Particle_T::SoAArraysType;
 
   /**
    * @copydoc Functor::getNeededAttr()
