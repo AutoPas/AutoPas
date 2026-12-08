@@ -159,6 +159,67 @@ std::array<int, 6> RegularGridDecomposition::getExtentOfSubdomain(const int subd
   return DomainTools::getExtentOfSubdomain(subdomainIndex, _decomposition);
 }
 
+namespace {
+/**
+ * Appends a copy of particle to target if its coordinate along dimensionIndex lies in [slabMin, slabMax),
+ * shifting that coordinate by wrapShift when wrapAround is true.
+ * @return true if the particle fell into the slab and was appended, false otherwise.
+ */
+bool appendParticleIfInHaloSlab(const ParticleType &particle, int dimensionIndex, double slabMin, double slabMax,
+                                bool wrapAround, double wrapShift, std::vector<ParticleType> &target) {
+  auto position = particle.getR();
+  if (position[dimensionIndex] >= slabMin and position[dimensionIndex] < slabMax) {
+    target.push_back(particle);
+    if (wrapAround) {
+      position[dimensionIndex] += wrapShift;
+      target.back().setR(position);
+    }
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Runs fillLocalBuf(localBuf, tid, numThreads) in an OpenMP parallel region, then merges all thread-local buffers
+ * into dstBuffer starting at dstSize (growing dstBuffer if needed) and updates dstSize.
+ */
+template <typename FillFn>
+void collectAndMergeInParallel(std::vector<std::vector<ParticleType>> &threadBuffers,
+                               std::vector<ParticleType> &dstBuffer, size_t &dstSize, FillFn &&fillLocalBuf) {
+  const size_t maxThreads = static_cast<size_t>(autopas::autopas_get_max_threads());
+  if (threadBuffers.size() < maxThreads) {
+    threadBuffers.resize(maxThreads);
+  }
+  std::vector<size_t> threadOffsets(maxThreads + 1, 0);
+  const size_t baseOffset = dstSize;
+
+  AUTOPAS_OPENMP(parallel) {
+    const size_t tid = static_cast<size_t>(autopas::autopas_get_thread_num());
+    const size_t numThreads = static_cast<size_t>(autopas::autopas_get_num_threads());
+    auto &localBuf = threadBuffers[tid];
+    localBuf.clear();
+
+    fillLocalBuf(localBuf, tid, numThreads);
+
+    AUTOPAS_OPENMP(barrier)
+    AUTOPAS_OPENMP(single) {
+      for (size_t t = 0; t < numThreads; ++t) {
+        threadOffsets[t + 1] = threadOffsets[t] + threadBuffers[t].size();
+      }
+      const size_t newSize = baseOffset + threadOffsets[numThreads];
+      if (newSize > dstBuffer.size()) {
+        dstBuffer.resize(newSize);
+      }
+      dstSize = newSize;
+    }
+
+    if (not localBuf.empty()) {
+      std::copy(localBuf.begin(), localBuf.end(), dstBuffer.begin() + baseOffset + threadOffsets[tid]);
+    }
+  }
+}
+}  // namespace
+
 void RegularGridDecomposition::exchangeHaloParticles(AutoPasType &autoPasContainer) {
   using autopas::utils::Math::isNearRel;
   using namespace autopas::utils::ArrayMath::literals;
@@ -195,6 +256,21 @@ void RegularGridDecomposition::exchangeHaloParticles(AutoPasType &autoPasContain
     const int leftNeighbor = _neighborDomainIndices[(dimensionIndex * 2) % _neighborCount];
     const int rightNeighbor = _neighborDomainIndices[(dimensionIndex * 2 + 1) % _neighborCount];
     const bool isSelfNeighbor = not _mpiCommunicationNeeded or leftNeighbor == _domainIndex;
+    const size_t prevHaloSize = haloCount;
+
+    size_t leftCount = 0;
+    size_t rightCount = 0;
+    auto &leftBuf = isSelfNeighbor ? _haloParticles : _particlesForLeftNeighbor;
+    auto &rightBuf = isSelfNeighbor ? _haloParticles : _particlesForRightNeighbor;
+    auto &leftSize = isSelfNeighbor ? haloCount : leftCount;
+    auto &rightSize = isSelfNeighbor ? haloCount : rightCount;
+
+    if (periodicBCs or not atGlobalMinBoundary) {
+      collectHaloParticlesForLeftNeighbor(autoPasContainer, dimensionIndex, leftBuf, leftSize);
+    }
+    if (periodicBCs or not atGlobalMaxBoundary) {
+      collectHaloParticlesForRightNeighbor(autoPasContainer, dimensionIndex, rightBuf, rightSize);
+    }
 
     const double leftHaloMin = _localBoxMin[dimensionIndex] - _skinWidth;
     const double leftHaloMax = _localBoxMin[dimensionIndex] + _cutoffWidth + _skinWidth;
@@ -202,103 +278,32 @@ void RegularGridDecomposition::exchangeHaloParticles(AutoPasType &autoPasContain
     const double rightHaloMax = _localBoxMax[dimensionIndex] + _skinWidth;
     const double globalBoxExtent = _globalBoxMax[dimensionIndex] - _globalBoxMin[dimensionIndex];
 
-    // Snapshot the number of halo particles collected from previous dimensions before appending new ones.
-    const size_t prevHaloSize = haloCount;
+    auto wrapCornerHalo = [&](const ParticleType &particle, std::vector<ParticleType> &leftTarget,
+                              std::vector<ParticleType> &rightTarget) {
+      if (not appendParticleIfInHaloSlab(particle, dimensionIndex, leftHaloMin, leftHaloMax, atGlobalMinBoundary,
+                                         globalBoxExtent, leftTarget)) {
+        appendParticleIfInHaloSlab(particle, dimensionIndex, rightHaloMin, rightHaloMax, atGlobalMaxBoundary,
+                                   -globalBoxExtent, rightTarget);
+      }
+    };
 
     if (isSelfNeighbor) {
-      // Single-rank or single-subdomain along this dimension: collect directly into _haloParticles to avoid
-      // redundant intermediate copies through _particlesForLeft/RightNeighbor and _receivedParticlesBuffer.
-      if (periodicBCs or not atGlobalMinBoundary) {
-        collectHaloParticlesForLeftNeighbor(autoPasContainer, dimensionIndex, _haloParticles, haloCount);
-      }
-      if (periodicBCs or not atGlobalMaxBoundary) {
-        collectHaloParticlesForRightNeighbor(autoPasContainer, dimensionIndex, _haloParticles, haloCount);
-      }
-
       if (prevHaloSize > 0) {
-        const size_t maxThreads = static_cast<size_t>(autopas::autopas_get_max_threads());
-        if (_threadHaloBuffers.size() < maxThreads) {
-          _threadHaloBuffers.resize(maxThreads);
-        }
-        std::vector<size_t> threadOffsets(maxThreads + 1, 0);
-        const size_t baseOffset = haloCount;
-
-        AUTOPAS_OPENMP(parallel) {
-          const size_t tid = static_cast<size_t>(autopas::autopas_get_thread_num());
-          const size_t numThreads = static_cast<size_t>(autopas::autopas_get_num_threads());
-          auto &localBuf = _threadHaloBuffers[tid];
-          localBuf.clear();
-
-          AUTOPAS_OPENMP(for schedule(static))
-          for (size_t i = 0; i < prevHaloSize; ++i) {
-            const auto &particle = _haloParticles[i];
-            std::array<double, _dimensionCount> position = particle.getR();
-            if (position[dimensionIndex] >= leftHaloMin and position[dimensionIndex] < leftHaloMax) {
-              localBuf.push_back(particle);
-              if (atGlobalMinBoundary) {
-                position[dimensionIndex] += globalBoxExtent;
-                localBuf.back().setR(position);
-              }
-            } else if (position[dimensionIndex] >= rightHaloMin and position[dimensionIndex] < rightHaloMax) {
-              localBuf.push_back(particle);
-              if (atGlobalMaxBoundary) {
-                position[dimensionIndex] -= globalBoxExtent;
-                localBuf.back().setR(position);
-              }
-            }
-          }
-
-          AUTOPAS_OPENMP(single) {
-            for (size_t t = 0; t < numThreads; ++t) {
-              threadOffsets[t + 1] = threadOffsets[t] + _threadHaloBuffers[t].size();
-            }
-            const size_t newSize = baseOffset + threadOffsets[numThreads];
-            if (newSize > _haloParticles.size()) {
-              _haloParticles.resize(newSize);
-            }
-            haloCount = newSize;
-          }
-
-          if (not localBuf.empty()) {
-            std::copy(localBuf.begin(), localBuf.end(), _haloParticles.begin() + baseOffset + threadOffsets[tid]);
-          }
-        }
+        collectAndMergeInParallel(_threadHaloBuffers, _haloParticles, haloCount,
+                                  [&](std::vector<ParticleType> &localBuf, size_t tid, size_t numThreads) {
+                                    const size_t begin = (prevHaloSize * tid) / numThreads;
+                                    const size_t end = (prevHaloSize * (tid + 1)) / numThreads;
+                                    for (size_t i = begin; i < end; ++i) {
+                                      wrapCornerHalo(_haloParticles[i], localBuf, localBuf);
+                                    }
+                                  });
       }
     } else {
-      // Multi-rank MPI exchange along this dimension.
-      size_t leftCount = 0;
-      size_t rightCount = 0;
-
-      // Collect particles for the neighboring domain. If the domain is at the global boundary, only collect them in
-      // case of periodic boundaries.
-      if (periodicBCs or not atGlobalMinBoundary) {
-        collectHaloParticlesForLeftNeighbor(autoPasContainer, dimensionIndex, _particlesForLeftNeighbor, leftCount);
-      }
-      if (periodicBCs or not atGlobalMaxBoundary) {
-        collectHaloParticlesForRightNeighbor(autoPasContainer, dimensionIndex, _particlesForRightNeighbor, rightCount);
-      }
       _particlesForLeftNeighbor.resize(leftCount);
       _particlesForRightNeighbor.resize(rightCount);
-
       for (size_t i = 0; i < prevHaloSize; ++i) {
-        const auto &particle = _haloParticles[i];
-        std::array<double, _dimensionCount> position = particle.getR();
-        if (position[dimensionIndex] >= leftHaloMin and position[dimensionIndex] < leftHaloMax) {
-          _particlesForLeftNeighbor.push_back(particle);
-          if (atGlobalMinBoundary) {
-            position[dimensionIndex] += globalBoxExtent;
-            _particlesForLeftNeighbor.back().setR(position);
-          }
-        } else if (position[dimensionIndex] >= rightHaloMin and position[dimensionIndex] < rightHaloMax) {
-          _particlesForRightNeighbor.push_back(particle);
-          if (atGlobalMaxBoundary) {
-            position[dimensionIndex] -= globalBoxExtent;
-            _particlesForRightNeighbor.back().setR(position);
-          }
-        }
+        wrapCornerHalo(_haloParticles[i], _particlesForLeftNeighbor, _particlesForRightNeighbor);
       }
-
-      // clear the buffer as it will hold the newly received halo particles.
       _receivedParticlesBuffer.clear();
       sendAndReceiveParticlesLeftAndRight(_particlesForLeftNeighbor, _particlesForRightNeighbor,
                                           _receivedParticlesBuffer, leftNeighbor, rightNeighbor);
@@ -567,51 +572,22 @@ void RegularGridDecomposition::collectHaloParticlesAux(AutoPasType &autoPasConta
                                                        bool atGlobalBoundary, double wrapAroundDistance,
                                                        std::vector<ParticleType> &haloParticlesBuffer,
                                                        size_t &haloParticlesSize) {
-  using namespace autopas::utils::ArrayMath::literals;
-
-  const size_t maxThreads = static_cast<size_t>(autopas::autopas_get_max_threads());
-  if (_threadHaloBuffers.size() < maxThreads) {
-    _threadHaloBuffers.resize(maxThreads);
-  }
-
-  std::vector<size_t> threadOffsets(maxThreads + 1, 0);
-  const size_t baseOffset = haloParticlesSize;
-
   // Collect the halo particles for the neighbor in parallel across threads.
-  AUTOPAS_OPENMP(parallel) {
-    const size_t tid = static_cast<size_t>(autopas::autopas_get_thread_num());
-    const size_t numThreads = static_cast<size_t>(autopas::autopas_get_num_threads());
-    auto &localBuf = _threadHaloBuffers[tid];
-    localBuf.clear();
+  collectAndMergeInParallel(
+      _threadHaloBuffers, haloParticlesBuffer, haloParticlesSize,
+      [&](std::vector<ParticleType> &localBuf, size_t /*tid*/, size_t /*numThreads*/) {
+        for (auto particleIter = autoPasContainer.getRegionIterator(boxMin, boxMax, autopas::IteratorBehavior::owned);
+             particleIter.isValid(); ++particleIter) {
+          localBuf.push_back(*particleIter);
 
-    for (auto particleIter = autoPasContainer.getRegionIterator(boxMin, boxMax, autopas::IteratorBehavior::owned);
-         particleIter.isValid(); ++particleIter) {
-      localBuf.push_back(*particleIter);
-
-      // if the particle is outside the global box move it to the other side (periodic boundary)
-      if (atGlobalBoundary) {
-        auto position = particleIter->getR();
-        position[direction] = position[direction] + wrapAroundDistance;
-        localBuf.back().setR(position);
-      }
-    }
-
-    AUTOPAS_OPENMP(barrier)
-    AUTOPAS_OPENMP(single) {
-      for (size_t t = 0; t < numThreads; ++t) {
-        threadOffsets[t + 1] = threadOffsets[t] + _threadHaloBuffers[t].size();
-      }
-      const size_t newSize = baseOffset + threadOffsets[numThreads];
-      if (newSize > haloParticlesBuffer.size()) {
-        haloParticlesBuffer.resize(newSize);
-      }
-      haloParticlesSize = newSize;
-    }
-
-    if (not localBuf.empty()) {
-      std::copy(localBuf.begin(), localBuf.end(), haloParticlesBuffer.begin() + baseOffset + threadOffsets[tid]);
-    }
-  }
+          // if the particle is outside the global box move it to the other side (periodic boundary)
+          if (atGlobalBoundary) {
+            auto position = particleIter->getR();
+            position[direction] = position[direction] + wrapAroundDistance;
+            localBuf.back().setR(position);
+          }
+        }
+      });
 }
 
 void RegularGridDecomposition::collectHaloParticlesForLeftNeighbor(
