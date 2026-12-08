@@ -8,10 +8,12 @@
 #if defined(MD_FLEXIBLE_ENABLE_ALLLBL)
 #include <ALL.hpp>
 #endif
+#include <algorithm>
 #include <memory>
 
 #include "DomainDecomposition.h"
 #include "autopas/utils/WrapMPI.h"
+#include "autopas/utils/WrapOpenMP.h"
 #include "src/TypeDefinitions.h"
 #include "src/configuration/MDFlexConfig.h"
 #include "src/options/BoundaryTypeOption.h"
@@ -312,6 +314,81 @@ class RegularGridDecomposition final : public DomainDecomposition {
   void initializeNeighborIndices();
 
   /**
+   * Checks whether a halo particle collected in an earlier dimension also falls into the left or right halo region
+   * along dimensionIndex, and if so appends a (periodically wrapped) copy to the corresponding target buffer.
+   * @param particle Candidate halo particle from a previous dimension.
+   * @param dimensionIndex Coordinate axis to check and optionally wrap.
+   * @param atGlobalMinBoundary Whether this subdomain touches the global minimum boundary in dimensionIndex.
+   * @param atGlobalMaxBoundary Whether this subdomain touches the global maximum boundary in dimensionIndex.
+   * @param leftTarget Vector receiving corner halos for the left neighbor.
+   * @param rightTarget Vector receiving corner halos for the right neighbor.
+   */
+  void collectCornerHaloParticle(const ParticleType &particle, int dimensionIndex, bool atGlobalMinBoundary,
+                                 bool atGlobalMaxBoundary, std::vector<ParticleType> &leftTarget,
+                                 std::vector<ParticleType> &rightTarget) const;
+
+  /**
+   * Collects owned particles inside [boxMin, boxMax] into target, shifting coordinate dimensionIndex by wrapShift when
+   * wrapAround is true. When called inside an OpenMP parallel region, getRegionIterator automatically distributes
+   * cells across threads.
+   * @param autoPasContainer AutoPas container holding owned particles.
+   * @param dimensionIndex Coordinate axis to optionally wrap.
+   * @param boxMin Lower corner of the collection region.
+   * @param boxMax Upper corner of the collection region.
+   * @param wrapAround Whether to shift the coordinate across the periodic boundary.
+   * @param wrapShift Signed shift applied along dimensionIndex when wrapAround is true.
+   * @param targetBuffer Vector receiving collected particles.
+   */
+  static void collectParticlesForHaloExchange(AutoPasType &autoPasContainer, int dimensionIndex,
+                                              const std::array<double, _dimensionCount> &boxMin,
+                                              const std::array<double, _dimensionCount> &boxMax, bool wrapAround,
+                                              double wrapShift, std::vector<ParticleType> &targetBuffer);
+
+  /**
+   * Runs fillLocalBuffer(localBuffer, threadID, numThreads) in an OpenMP parallel region using _threadHaloBuffers, then
+   * merges all thread-local buffers into dstBuffer starting at dstSize (growing dstBuffer if needed) and updates
+   * dstSize.
+   * @tparam Func_T Callable with signature void(std::vector<ParticleType> &, size_t, size_t).
+   * @param dstBuffer Destination storage vector (grown as needed, never shrunk).
+   * @param dstSize Number of valid particles currently stored in dstBuffer; incremented by the merged count.
+   * @param fillLocalBuffer Per-thread callback populating its thread-local buffer.
+   */
+  template <typename Func_T>
+  void collectHaloParticlesIntoBuffer(std::vector<ParticleType> &dstBuffer, size_t &dstSize, Func_T &&fillLocalBuffer) {
+    const auto maxThreads = static_cast<size_t>(autopas::autopas_get_max_threads());
+    if (_threadHaloBuffers.size() < maxThreads) {
+      _threadHaloBuffers.resize(maxThreads);
+    }
+    std::vector<size_t> threadOffsets(maxThreads + 1, 0);
+    const size_t baseOffset = dstSize;
+
+    AUTOPAS_OPENMP(parallel) {
+      const auto threadID = static_cast<size_t>(autopas::autopas_get_thread_num());
+      const auto numThreads = static_cast<size_t>(autopas::autopas_get_num_threads());
+      auto &localBuffer = _threadHaloBuffers[threadID];
+      localBuffer.clear();
+
+      fillLocalBuffer(localBuffer, threadID, numThreads);
+
+      AUTOPAS_OPENMP(barrier)
+      AUTOPAS_OPENMP(single) {
+        for (size_t t = 0; t < numThreads; ++t) {
+          threadOffsets[t + 1] = threadOffsets[t] + _threadHaloBuffers[t].size();
+        }
+        const size_t newSize = baseOffset + threadOffsets[numThreads];
+        if (newSize > dstBuffer.size()) {
+          dstBuffer.resize(newSize);
+        }
+        dstSize = newSize;
+      }
+
+      if (not localBuffer.empty()) {
+        std::ranges::copy(localBuffer, dstBuffer.begin() + baseOffset + threadOffsets[threadID]);
+      }
+    }
+  }
+
+  /**
    * Sends and also receives particles to and from the left and right neighbours.
    * @param particlesToLeft: Particles which get send to the left neighbour.
    * @param particlesToRight: Particles which get send to the right neighbor.
@@ -322,51 +399,7 @@ class RegularGridDecomposition final : public DomainDecomposition {
   void sendAndReceiveParticlesLeftAndRight(const std::vector<ParticleType> &particlesToLeft,
                                            const std::vector<ParticleType> &particlesToRight,
                                            std::vector<ParticleType> &receivedParticlesBuffer, int leftNeighbor,
-                                           int rightNeighbor);
-
-  /**
-   * Helper function to reduce code duplication between collectHaloParticlesForLeftNeighbor() and
-   * collectHaloParticlesForRightNeighbor().
-   * @param autoPasContainer
-   * @param direction Along which dimension should we collect.
-   * @param boxMin lower left front corner of the region that is collected.
-   * @param boxMax upper right rear  corner of the region that is collected.
-   * @param atGlobalBoundary Indicator if we are at a global boundary and periodics are necessary.
-   * @param wrapAroundDistance Distance (incl sign for direction) that the particle needs to be relocated.
-   * @param haloParticlesBuffer Pre-allocated storage vector for halo particles (grown as needed, never shrunk).
-   * @param haloParticlesSize Number of valid halo particles currently stored in haloParticlesBuffer
-   * (<= haloParticlesBuffer.size()); incremented by the number of newly collected particles.
-   */
-  void collectHaloParticlesAux(AutoPasType &autoPasContainer, size_t direction,
-                               const std::array<double, _dimensionCount> &boxMin,
-                               const std::array<double, _dimensionCount> &boxMax, bool atGlobalBoundary,
-                               double wrapAroundDistance, std::vector<ParticleType> &haloParticlesBuffer,
-                               size_t &haloParticlesSize);
-  /**
-   * Collects the halo particles for the left neighbour.
-   * Halo particle positions will be wrapped around the global domain boundary if necessary.
-   * @param autoPasContainer: The autopas container which owns the potential halo particles.
-   * @param direction: The direction along which the neighbor is located.
-   * @param particlesForLeftNeighborBuffer Storage vector into which collected halo particles are written.
-   * @param bufferSize Number of valid halo particles currently stored in particlesForLeftNeighborBuffer; incremented by
-   * the collected count.
-   */
-  void collectHaloParticlesForLeftNeighbor(AutoPasType &autoPasContainer, size_t direction,
-                                           std::vector<ParticleType> &particlesForLeftNeighborBuffer,
-                                           size_t &bufferSize);
-
-  /**
-   * Collects the halo particles for the right neighbor.
-   * Halo particle positions will be wrapped around the global domain boundary if necessary.
-   * @param autoPasContainer: The autopas container which owns the potential halo particles.
-   * @param direction: The direction along which the neighbor is located.
-   * @param particlesForRightNeighborBuffer Storage vector into which collected halo particles are written.
-   * @param bufferSize Number of valid halo particles currently stored in particlesForRightNeighborBuffer; incremented
-   * by the collected count.
-   */
-  void collectHaloParticlesForRightNeighbor(AutoPasType &autoPasContainer, size_t direction,
-                                            std::vector<ParticleType> &particlesForRightNeighborBuffer,
-                                            size_t &bufferSize);
+                                           int rightNeighbor) const;
 
   /**
    * Categorizes the provided particles as particles for the left or the right neighbor and writes them into the
@@ -380,7 +413,7 @@ class RegularGridDecomposition final : public DomainDecomposition {
   void categorizeParticlesIntoLeftAndRightNeighbor(const std::vector<ParticleType> &particles, size_t direction,
                                                    std::vector<ParticleType> &leftNeighborParticles,
                                                    std::vector<ParticleType> &rightNeighborParticles,
-                                                   std::vector<ParticleType> &uncategorizedParticles);
+                                                   std::vector<ParticleType> &uncategorizedParticles) const;
 
   /**
    * Balances the subdomains of the grid decomposition using the inverted pressure balancing algorithm.
