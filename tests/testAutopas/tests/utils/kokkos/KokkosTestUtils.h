@@ -16,10 +16,10 @@
 #include <string>
 #include <type_traits>
 
+#include "KokkosTestParticle.h"
 #include "autopas/utils/kokkos/KokkosAoS.h"
 #include "autopas/utils/kokkos/KokkosSoA.h"
 #include "autopas/utils/kokkos/KokkosSpaces.h"
-#include "KokkosTestParticle.h"
 
 namespace kokkosTestUtils {
 

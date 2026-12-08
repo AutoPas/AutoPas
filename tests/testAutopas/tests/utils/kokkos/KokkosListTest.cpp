@@ -311,8 +311,7 @@ TEST_F(KokkosListTest, testAddParticleSoAHost) {
   auto storedFxSoA = soa.template operator()<TestParticle::AttributeNames::forceX, false>(0);
   auto storedFySoA = soa.template operator()<TestParticle::AttributeNames::forceY, false>(0);
   auto storedFzSoA = soa.template operator()<TestParticle::AttributeNames::forceZ, false>(0);
-  auto storedStateSoA =
-      soa.template operator()<TestParticle::AttributeNames::ownershipState, false>(0);
+  auto storedStateSoA = soa.template operator()<TestParticle::AttributeNames::ownershipState, false>(0);
 
   EXPECT_EQ(storedIdSoA, id);
   EXPECT_EQ(storedXSoA, position[0]);
@@ -337,8 +336,7 @@ TEST_F(KokkosListTest, testAddParticleSoAHost) {
   auto storedFxList = kokkosList.template operator()<TestParticle::AttributeNames::forceX, false>(0);
   auto storedFyList = kokkosList.template operator()<TestParticle::AttributeNames::forceY, false>(0);
   auto storedFzList = kokkosList.template operator()<TestParticle::AttributeNames::forceZ, false>(0);
-  auto storedStateList =
-      kokkosList.template operator()<TestParticle::AttributeNames::ownershipState, false>(0);
+  auto storedStateList = kokkosList.template operator()<TestParticle::AttributeNames::ownershipState, false>(0);
 
   EXPECT_EQ(storedIdList, id);
   EXPECT_EQ(storedXList, position[0]);
@@ -395,8 +393,7 @@ TEST_F(KokkosListTest, testAddParticleAoSHost) {
   auto storedFxAoS = aos.template operator()<TestParticle::AttributeNames::forceX, false>(0);
   auto storedFyAoS = aos.template operator()<TestParticle::AttributeNames::forceY, false>(0);
   auto storedFzAoS = aos.template operator()<TestParticle::AttributeNames::forceZ, false>(0);
-  auto storedStateAoS =
-      aos.template operator()<TestParticle::AttributeNames::ownershipState, false>(0);
+  auto storedStateAoS = aos.template operator()<TestParticle::AttributeNames::ownershipState, false>(0);
 
   EXPECT_EQ(storedIdAoS, id);
   EXPECT_EQ(storedXAoS, position[0]);
@@ -421,8 +418,7 @@ TEST_F(KokkosListTest, testAddParticleAoSHost) {
   auto storedFxList = kokkosList.template operator()<TestParticle::AttributeNames::forceX, false>(0);
   auto storedFyList = kokkosList.template operator()<TestParticle::AttributeNames::forceY, false>(0);
   auto storedFzList = kokkosList.template operator()<TestParticle::AttributeNames::forceZ, false>(0);
-  auto storedStateList =
-      kokkosList.template operator()<TestParticle::AttributeNames::ownershipState, false>(0);
+  auto storedStateList = kokkosList.template operator()<TestParticle::AttributeNames::ownershipState, false>(0);
 
   EXPECT_EQ(storedIdList, id);
   EXPECT_EQ(storedXList, position[0]);
