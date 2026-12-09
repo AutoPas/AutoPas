@@ -152,9 +152,10 @@ class SortedSoAView {
   template <size_t... neededAttributes, size_t... computedAttributes>
   void resizeArraysImpl(std::index_sequence<neededAttributes...>, std::index_sequence<computedAttributes...>,
                         size_t n) {
-    _sortedSoa.template resizeArraysForAttributes<
-        Functor_T::getAllNeededAttr(std::false_type())[neededAttributes]...,
-        static_cast<size_t>(Functor_T::getComputedAttr()[computedAttributes])...>(n);
+    _sortedSoa
+        .template resizeArraysForAttributes<Functor_T::getAllNeededAttr(std::false_type())[neededAttributes]...,
+                                            static_cast<size_t>(Functor_T::getComputedAttr()[computedAttributes])...>(
+            n);
   }
 
   /**
