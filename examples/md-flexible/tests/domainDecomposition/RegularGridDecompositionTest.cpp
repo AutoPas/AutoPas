@@ -279,7 +279,7 @@ TEST_F(RegularGridDecompositionTest, testExchangeMigratingParticles) {
  * 2. Shrinking the active halo count below the retained _haloParticles buffer size (no stale halo particles leaked).
  * 3. Growing the active halo count well beyond the initial buffer size and volume estimate (dynamic parallel resize).
  */
-TEST_F(RegularGridDecompositionTest, testExchangeHaloParticlesParallelAndHighWaterMark) {
+TEST_F(RegularGridDecompositionTest, testExchangeHaloParticlesParallelAndBufferReuse) {
   int numRanks = 1;
   autopas::AutoPas_MPI_Comm_size(AUTOPAS_MPI_COMM_WORLD, &numRanks);
   if (numRanks != 1) {
