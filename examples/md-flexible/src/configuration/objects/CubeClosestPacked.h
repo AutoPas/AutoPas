@@ -31,7 +31,7 @@ class CubeClosestPacked : public Object {
    * @param boxLength
    * @param bottomLeftCorner
    * @param structure fcc (default) or hcp.
-   * @param centered If true, the cell offset moved inward by 1/4 * lattice constant.
+   * @param centered If true, places whole periodic unit cells centered symmetrically in the box.
    */
   CubeClosestPacked(const std::array<double, 3> &velocity, const size_t typeId, const double particleSpacing,
                     const std::array<double, 3> &boxLength, const std::array<double, 3> &bottomLeftCorner,
@@ -51,7 +51,7 @@ class CubeClosestPacked : public Object {
    * @param bottomLeftCorner
    * @param density Target particle density.
    * @param structure hcp (default) or fcc.
-   * @param centered If true, the cell offset moved inward by 1/4 * lattice constant.
+   * @param centered If true, places whole periodic unit cells centered symmetrically in the box.
    */
   CubeClosestPacked(const std::array<double, 3> &velocity, const size_t typeId, const std::array<double, 3> &boxLength,
                     const std::array<double, 3> &bottomLeftCorner, const double density,
@@ -145,7 +145,7 @@ class CubeClosestPacked : public Object {
    * @param boxLength
    * @param bottomLeftCorner
    * @param structure fcc (default) or hcp.
-   * @param centered If true, the cell offset moved inward by 1/4 * lattice constant.
+   * @param centered If true, places whole periodic unit cells centered symmetrically in the box.
    */
   CubeClosestPacked(const std::array<double, 3> &velocity, const size_t typeId, const std::array<double, 3> &boxLength,
                     const std::array<double, 3> &bottomLeftCorner,
