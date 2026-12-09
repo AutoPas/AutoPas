@@ -176,3 +176,43 @@ TEST_F(SortedSoAViewTest, testConcurrentForceWritesToSource) {
     }
   }
 }
+
+/**
+ * Verifies that SortedSoAView packs functor-specific extra SoA columns (from loadExtraSoAAttributes) in sorted order.
+ */
+TEST_F(SortedSoAViewTest, testPackingExtraSoAAttributes) {
+  using MixingFunctor = mdLib::LJFunctor<Molecule, /*applyShift=*/false, /*useMixing=*/true>;
+  using MixingView = autopas::SortedSoAView<Molecule, MixingFunctor>;
+
+  constexpr double cutoff = 5.0;
+  ParticlePropertiesLibrary<double, size_t> ppl(cutoff);
+  ppl.addSiteType(0, 1.0);
+  ppl.addLJParametersToSite(0, 1.0, 1.0);
+  ppl.addSiteType(1, 1.0);
+  ppl.addLJParametersToSite(1, 4.0, 2.0);
+  ppl.calculateMixingCoefficients();
+
+  FMCell cell;
+  cell.addParticle(Molecule({3.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, 0, /*typeId=*/0));
+  cell.addParticle(Molecule({1.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, 1, /*typeId=*/1));
+  cell.addParticle(Molecule({2.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, 2, /*typeId=*/0));
+
+  MixingFunctor functor(cutoff, ppl);
+  functor.SoALoader(cell, cell._particleSoABuffer, 0, /*skipSoAResize=*/false);
+
+  autopas::SoA<Molecule::SoAArraysType> sortedSoa;
+  std::vector<std::pair<double, size_t>> projIdx;
+  MixingView view(cell._particleSoABuffer.constructView(), {1.0, 0.0, 0.0}, sortedSoa, projIdx);
+
+  auto sortedView = view.getView();
+  const auto *sqrtEpsPtr = sortedView.template extraBegin<0>();
+  const auto *halfSigPtr = sortedView.template extraBegin<1>();
+
+  // Sorted order by x is: id=1 (x=1, type 1), id=2 (x=2, type 0), id=0 (x=3, type 0).
+  EXPECT_DOUBLE_EQ(sqrtEpsPtr[0], ppl.getSqrt24Epsilon(1));
+  EXPECT_DOUBLE_EQ(sqrtEpsPtr[1], ppl.getSqrt24Epsilon(0));
+  EXPECT_DOUBLE_EQ(sqrtEpsPtr[2], ppl.getSqrt24Epsilon(0));
+  EXPECT_DOUBLE_EQ(halfSigPtr[0], ppl.getHalfSigma(1));
+  EXPECT_DOUBLE_EQ(halfSigPtr[1], ppl.getHalfSigma(0));
+  EXPECT_DOUBLE_EQ(halfSigPtr[2], ppl.getHalfSigma(0));
+}
