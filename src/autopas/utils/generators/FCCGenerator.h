@@ -32,9 +32,13 @@ inline constexpr std::array<std::array<double, 3>, 4> fccBasis = {{
  * Layout parameters for centered periodic FCC unit-cell placement.
  */
 struct CenteredLayout {
+  /// Number of periodic unit cells placed along each axis.
   std::array<size_t, 3> numCells{0, 0, 0};
+  /// Symmetric wall margin from boxMin to the first atom plane along each axis.
   std::array<double, 3> offset{0.0, 0.0, 0.0};
+  /// Active basis atom offsets in absolute coordinates (first numActiveBasis entries are valid).
   std::array<std::array<double, 3>, 4> activeBasis{};
+  /// Number of active basis atoms per unit cell.
   size_t numActiveBasis{0};
 };
 
