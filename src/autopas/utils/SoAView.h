@@ -91,24 +91,32 @@ class SoAView {
 
   /**
    * Returns a pointer to the given extra column vector within this view.
-   * Caller must ensure the view is backed by a valid SoA and the extra column covers the full view range.
+   * Caller must ensure the view is backed by a valid SoA, the extra column holds elements of type T, and covers the
+   * full view range.
+   * @tparam T Element type of the extra column.
    * @tparam extraIndex 0-based index of the extra column.
    * @return Pointer to the beginning of the extra column vector within this view.
    */
-  template <size_t extraIndex>
-  [[nodiscard]] AUTOPAS_ALWAYS_INLINE double *extraBegin() {
-    return begin<SoA<SoAArraysType>::NumBaseAttrs + extraIndex>();
+  template <typename T, size_t extraIndex>
+  [[nodiscard]] AUTOPAS_ALWAYS_INLINE T *extraBegin() {
+    assert(_soa != nullptr);
+    assert(_soa->extraSize(extraIndex) >= _endIndex);
+    return _soa->template extraBegin<T, extraIndex>() + _startIndex;
   }
 
   /**
    * Returns a const pointer to the given extra column vector within this view.
-   * Caller must ensure the view is backed by a valid SoA and the extra column covers the full view range.
+   * Caller must ensure the view is backed by a valid SoA, the extra column holds elements of type T, and covers the
+   * full view range.
+   * @tparam T Element type of the extra column.
    * @tparam extraIndex 0-based index of the extra column.
    * @return Const pointer to the beginning of the extra column vector within this view.
    */
-  template <size_t extraIndex>
-  [[nodiscard]] AUTOPAS_ALWAYS_INLINE const double *extraBegin() const {
-    return begin<SoA<SoAArraysType>::NumBaseAttrs + extraIndex>();
+  template <typename T, size_t extraIndex>
+  [[nodiscard]] AUTOPAS_ALWAYS_INLINE const T *extraBegin() const {
+    assert(_soa != nullptr);
+    assert(_soa->extraSize(extraIndex) >= _endIndex);
+    return std::as_const(*_soa).template extraBegin<T, extraIndex>() + _startIndex;
   }
 
   /**
@@ -143,15 +151,33 @@ class SoAView {
   [[nodiscard]] size_t numExtraColumns() const { return _soa ? _soa->numExtraColumns() : 0; }
 
   /**
+   * Returns the number of available elements for the given extra column in this view.
+   * @param col Index of the extra column (0-based).
+   * @return Available number of elements for this extra column within the view.
+   */
+  [[nodiscard]] size_t extraSize(size_t col) const {
+    if (_soa == nullptr) {
+      return 0;
+    }
+    const size_t underlyingSize = _soa->extraSize(col);
+    if (underlyingSize <= _startIndex) {
+      return 0;
+    }
+    return std::min(underlyingSize - _startIndex, size());
+  }
+
+  /**
    * Returns a const span over the available elements of the given extra column in this view.
+   * @tparam T Element type of the extra column.
    * @param col Index of the extra column (0-based).
    * @return Span of elements within the view, or an empty span if unavailable.
    */
-  [[nodiscard]] std::span<const double> extraColumn(size_t col) const {
+  template <typename T>
+  [[nodiscard]] std::span<const T> extraColumn(size_t col) const {
     if (_soa == nullptr) {
       return {};
     }
-    const auto colSpan = _soa->extraColumn(col);
+    const auto colSpan = _soa->template extraColumn<T>(col);
     if (colSpan.size() <= _startIndex) {
       return {};
     }
