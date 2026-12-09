@@ -227,8 +227,8 @@ class LJFunctorHWY
     const double *__restrict sqrtEpsilonPtr = nullptr;
     const double *__restrict halfSigmaPtr = nullptr;
     if constexpr (useMixing) {
-      sqrtEpsilonPtr = soa.template extraBegin<ExtraAttr::sqrt24Epsilon>();
-      halfSigmaPtr = soa.template extraBegin<ExtraAttr::halfSigma>();
+      sqrtEpsilonPtr = soa.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigmaPtr = soa.template extraBegin<double, ExtraAttr::halfSigma>();
     }
 
     // initialize and declare vector variables
@@ -807,10 +807,10 @@ class LJFunctorHWY
     const double *__restrict sqrtEpsilon2Ptr = nullptr;
     const double *__restrict halfSigma2Ptr = nullptr;
     if constexpr (useMixing) {
-      sqrtEpsilon1Ptr = soa1.template extraBegin<ExtraAttr::sqrt24Epsilon>();
-      halfSigma1Ptr = soa1.template extraBegin<ExtraAttr::halfSigma>();
-      sqrtEpsilon2Ptr = soa2.template extraBegin<ExtraAttr::sqrt24Epsilon>();
-      halfSigma2Ptr = soa2.template extraBegin<ExtraAttr::halfSigma>();
+      sqrtEpsilon1Ptr = soa1.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigma1Ptr = soa1.template extraBegin<double, ExtraAttr::halfSigma>();
+      sqrtEpsilon2Ptr = soa2.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigma2Ptr = soa2.template extraBegin<double, ExtraAttr::halfSigma>();
     }
 
     const std::ptrdiff_t startI =
@@ -1277,8 +1277,8 @@ class LJFunctorHWY
     VectorDouble sigmaHalf1 = highway::Zero(tag_double);
 
     if constexpr (useMixing) {
-      sqrtEpsilonPtr = soa.template extraBegin<ExtraAttr::sqrt24Epsilon>();
-      halfSigmaPtr = soa.template extraBegin<ExtraAttr::halfSigma>();
+      sqrtEpsilonPtr = soa.template extraBegin<double, ExtraAttr::sqrt24Epsilon>();
+      halfSigmaPtr = soa.template extraBegin<double, ExtraAttr::halfSigma>();
       sqrtEpsilon1 = highway::Set(tag_double, sqrtEpsilonPtr[indexFirst]);
       sigmaHalf1 = highway::Set(tag_double, halfSigmaPtr[indexFirst]);
     }
