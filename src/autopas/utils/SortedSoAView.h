@@ -49,8 +49,7 @@ class SortedSoAView {
       : _source(source), _sortedSoa(cachedSoa), _projIdx(cachedProjIdx) {
     const size_t n = source.size();
     if (n == 0) {
-      resizeArraysImpl(std::make_index_sequence<Functor_T::getNeededAttr(std::false_type()).size()>{},
-                       std::make_index_sequence<Functor_T::numExtraSoAAttrs>{},
+      resizeArraysImpl(std::make_index_sequence<Functor_T::getAllNeededAttr(std::false_type()).size()>{},
                        std::make_index_sequence<Functor_T::getComputedAttr().size()>{}, 0);
       _projIdx.clear();
       return;
@@ -67,14 +66,12 @@ class SortedSoAView {
     std::sort(_projIdx.begin(), _projIdx.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
 
     // Step 2: resize arrays for needed (base + extra) and computed attributes.
-    resizeArraysImpl(std::make_index_sequence<Functor_T::getNeededAttr(std::false_type()).size()>{},
-                     std::make_index_sequence<Functor_T::numExtraSoAAttrs>{},
+    resizeArraysImpl(std::make_index_sequence<Functor_T::getAllNeededAttr(std::false_type()).size()>{},
                      std::make_index_sequence<Functor_T::getComputedAttr().size()>{}, n);
 
-    // Step 3: pack needed base and extra attributes from source in sorted order.
+    // Step 3: pack getAllNeededAttr(std::false_type) attributes from source in sorted order.
     // std::false_type as this variant includes only the read-only attributes, preventing race conditions.
-    packNeededImpl(std::make_index_sequence<Functor_T::getNeededAttr(std::false_type()).size()>{},
-                   std::make_index_sequence<Functor_T::numExtraSoAAttrs>{}, n);
+    packNeededImpl(std::make_index_sequence<Functor_T::getAllNeededAttr(std::false_type()).size()>{}, n);
 
     // Step 4: zero getComputedAttr() attributes so the functor accumulates from 0.
     zeroComputedImpl(std::make_index_sequence<Functor_T::getComputedAttr().size()>{}, n);
@@ -99,14 +96,14 @@ class SortedSoAView {
 
  private:
   /**
-   * Copies the base attribute at compile-time index attribute from _source into _sortedSoa in sorted order.
-   * @tparam attribute Index into Functor_T::getNeededAttr(std::false_type).
+   * Copies the attribute at compile-time index attribute from _source into _sortedSoa in sorted order.
+   * @tparam attribute Index into Functor_T::getAllNeededAttr(std::false_type).
    * @param n Number of particles.
    */
   template <size_t attribute>
-  void packBaseAttr(size_t n) {
+  void packAttr(size_t n) {
     // std::false_type as this variant includes only the read-only attributes, preventing race conditions.
-    constexpr auto attr = static_cast<size_t>(Functor_T::getNeededAttr(std::false_type())[attribute]);
+    constexpr auto attr = Functor_T::getAllNeededAttr(std::false_type())[attribute];
     auto *dst = _sortedSoa.template begin<attr>();
     const auto *src = _source.template begin<attr>();
     for (size_t i = 0; i < n; ++i) {
@@ -115,30 +112,13 @@ class SortedSoAView {
   }
 
   /**
-   * Copies the functor-specific extra column at 0-based index extraIdx from _source into _sortedSoa in sorted order.
-   * @tparam extraIdx 0-based extra column index.
+   * Expands the index sequence and calls packAttr for each needed attribute.
+   * @tparam attributes Indices into Functor_T::getAllNeededAttr(std::false_type).
    * @param n Number of particles.
    */
-  template <size_t extraIdx>
-  void packExtraAttr(size_t n) {
-    using ExtraT = typename Functor_T::template ExtraSoAAttrType<extraIdx>;
-    auto *dst = _sortedSoa.template extraBegin<ExtraT, extraIdx>();
-    const auto *src = _source.template extraBegin<ExtraT, extraIdx>();
-    for (size_t i = 0; i < n; ++i) {
-      dst[i] = src[_projIdx[i].second];
-    }
-  }
-
-  /**
-   * Expands the index sequences and packs each needed base and extra attribute.
-   * @tparam BaseI Indices into Functor_T::getNeededAttr(std::false_type).
-   * @tparam ExtraI 0-based indices into functor-specific extra columns.
-   * @param n Number of particles.
-   */
-  template <size_t... BaseI, size_t... ExtraI>
-  void packNeededImpl(std::index_sequence<BaseI...>, std::index_sequence<ExtraI...>, size_t n) {
-    (packBaseAttr<BaseI>(n), ...);
-    (packExtraAttr<ExtraI>(n), ...);
+  template <size_t... attributes>
+  void packNeededImpl(std::index_sequence<attributes...>, size_t n) {
+    (packAttr<attributes>(n), ...);
   }
 
   /**
@@ -164,21 +144,17 @@ class SortedSoAView {
   }
 
   /**
-   * Resizes _sortedSoa for all needed (base + typed extra) and computed attributes of Functor_T.
-   * @tparam BaseNeededI Indices into Functor_T::getNeededAttr(std::false_type()).
-   * @tparam ExtraI 0-based indices into functor-specific extra columns.
-   * @tparam ComputedI Indices into Functor_T::getComputedAttr().
+   * Resizes _sortedSoa for all needed (base + extra) and computed attributes of Functor_T.
+   * @tparam neededAttributes Indices into Functor_T::getAllNeededAttr(std::false_type()).
+   * @tparam computedAttributes Indices into Functor_T::getComputedAttr().
    * @param n Number of particles.
    */
-  template <size_t... BaseNeededI, size_t... ExtraI, size_t... ComputedI>
-  void resizeArraysImpl(std::index_sequence<BaseNeededI...>, std::index_sequence<ExtraI...>,
-                        std::index_sequence<ComputedI...>, size_t n) {
-    _sortedSoa.template resizeArraysForAttributes<static_cast<size_t>(
-                                                      Functor_T::getNeededAttr(std::false_type())[BaseNeededI])...,
-                                                  static_cast<size_t>(Functor_T::getComputedAttr()[ComputedI])...>(n);
-    if constexpr (sizeof...(ExtraI) > 0) {
-      _sortedSoa.template resizeExtraColumns<typename Functor_T::template ExtraSoAAttrType<ExtraI>...>(n);
-    }
+  template <size_t... neededAttributes, size_t... computedAttributes>
+  void resizeArraysImpl(std::index_sequence<neededAttributes...>, std::index_sequence<computedAttributes...>,
+                        size_t n) {
+    _sortedSoa.template resizeArraysForAttributes<
+        Functor_T::getAllNeededAttr(std::false_type())[neededAttributes]...,
+        static_cast<size_t>(Functor_T::getComputedAttr()[computedAttributes])...>(n);
   }
 
   /**

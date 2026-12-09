@@ -11,13 +11,13 @@
 #include <concepts>
 #include <span>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "autopas/utils/AlignedAllocator.h"
 #include "autopas/utils/AutoPasMacros.h"
 #include "autopas/utils/ExceptionHandler.h"
-#include "autopas/utils/ExtraSoAColumn.h"
 #include "autopas/utils/SoAStorage.h"
 #include "autopas/utils/SoAView.h"
 
@@ -79,117 +79,73 @@ class SoA {
   }
 
   /**
-   * Resizes only the base attribute arrays for the specified attributes.
-   * @tparam attributes Base attributes to resize (must be < NumBaseAttrs).
+   * Resizes only the arrays for the specified attributes, allocating extra columns as needed.
+   * @tparam attributes Attributes to resize.
    * @param length new length.
    */
   template <size_t... attributes>
   void resizeArraysForAttributes(const size_t length) {
-    static_assert(((attributes < NumBaseAttrs) and ...),
-                  "SoA::resizeArraysForAttributes only accepts base attributes; use resizeExtraColumn<T>() or "
-                  "resizeExtraColumns<Ts...>() for extra columns.");
     _size = length;
-    (soaStorage.template get<attributes>().resize(length), ...);
-  }
-
-  /**
-   * Resizes a single functor-specific extra column (0-based), binding or rebinding it to element type T.
-   * @tparam T Element type of the extra column.
-   * @param col 0-based index of the extra column.
-   * @param length new length.
-   */
-  template <typename T>
-  void resizeExtraColumn(size_t col, const size_t length) {
-    _size = length;
-    ensureExtraColumnCount(col + 1);
-    _extraColumns[col].template resize<T>(length);
-  }
-
-  /**
-   * Resizes extra columns 0..sizeof...(Ts)-1 with their corresponding element types Ts...
-   * @tparam Ts Element types for extra columns 0, 1, ...
-   * @param length new length.
-   */
-  template <typename... Ts>
-  void resizeExtraColumns(const size_t length) {
-    _size = length;
-    if constexpr (sizeof...(Ts) > 0) {
-      ensureExtraColumnCount(sizeof...(Ts));
-      resizeExtraColumnsImpl<Ts...>(length, std::index_sequence_for<Ts...>{});
+    if constexpr (sizeof...(attributes) > 0) {
+      constexpr size_t maxAttr = std::max({size_t{0}, attributes...});
+      if constexpr (maxAttr >= NumBaseAttrs) {
+        ensureExtraColumnCount(maxAttr - NumBaseAttrs + 1);
+      }
+      (resizeSingleAttributeUnchecked<attributes>(length), ...);
     }
   }
 
   /**
-   * Pushes a given value to the desired base attribute array.
-   * @tparam attribute Index of base array to push to.
+   * Pushes a given value to the desired attribute array.
+   * @tparam attribute Index of array to push to.
    * @param value Value to push.
    */
   template <size_t attribute>
   void push(const double value) {
-    static_assert(attribute < NumBaseAttrs, "Use extraPush<T>(col, value) for extra columns.");
-    auto &column = soaStorage.template get<attribute>();
+    auto &column = getOrCreateColumnVector<attribute>();
     column.push_back(value);
     _size = std::max(_size, column.size());
   }
 
   /**
-   * Pushes a given value of type T to the specified extra column (0-based).
-   * @tparam T Element type of the extra column.
-   * @param col 0-based index of the extra column.
-   * @param value Value to push.
-   */
-  template <typename T>
-  void extraPush(size_t col, const T &value) {
-    ensureExtraColumnCount(col + 1);
-    const size_t newColSize = _extraColumns[col].template push<T>(value);
-    _size = std::max(_size, newColSize);
-  }
-
-  /**
-   * Writes / updates the value of a base attribute for a specific particle.
-   * @tparam attribute Base attribute to update.
+   * Writes / updates the value of an attribute for a specific particle.
+   * @tparam attribute Attribute to update.
    * @tparam ValueType type of the attribute
    * @param particleId Particle to update.
    * @param value New value.
    */
   template <size_t attribute, class ValueType>
   void write(size_t particleId, const ValueType &value) {
-    static_assert(attribute < NumBaseAttrs, "Use extraWrite<T>(col, particleId, value) for extra columns.");
     if (particleId >= _size) {
       utils::ExceptionHandler::exception("SoA::write: requested particle id ({}) is out of range for SoA size ({}).",
                                          particleId, _size);
       return;
     }
-    auto &column = soaStorage.template get<attribute>();
-    if (particleId >= column.size()) {
-      utils::ExceptionHandler::exception(
-          "SoA::write: requested particle id ({}) is out of range for attribute array size ({}).", particleId,
-          column.size());
-      return;
+    if constexpr (attribute < NumBaseAttrs) {
+      auto &column = soaStorage.template get<attribute>();
+      if (particleId >= column.size()) {
+        utils::ExceptionHandler::exception(
+            "SoA::write: requested particle id ({}) is out of range for attribute array size ({}).", particleId,
+            column.size());
+        return;
+      }
+      column[particleId] = value;
+    } else {
+      constexpr size_t extraIdx = attribute - NumBaseAttrs;
+      if (extraIdx >= _extraColumns.size()) {
+        utils::ExceptionHandler::exception("SoA::write: requested extra column ({}) is out of range ({} allocated).",
+                                           extraIdx, _extraColumns.size());
+        return;
+      }
+      auto &column = _extraColumns[extraIdx];
+      if (particleId >= column.size()) {
+        utils::ExceptionHandler::exception(
+            "SoA::write: requested particle id ({}) is out of range for extra column size ({}).", particleId,
+            column.size());
+        return;
+      }
+      column[particleId] = value;
     }
-    column[particleId] = value;
-  }
-
-  /**
-   * Writes / updates the value of an extra column (0-based) for a specific particle.
-   * @tparam T Element type of the extra column.
-   * @param col 0-based index of the extra column.
-   * @param particleId Particle to update.
-   * @param value New value.
-   */
-  template <typename T>
-  void extraWrite(size_t col, size_t particleId, const T &value) {
-    if (particleId >= _size) {
-      utils::ExceptionHandler::exception(
-          "SoA::extraWrite: requested particle id ({}) is out of range for SoA size ({}).", particleId, _size);
-      return;
-    }
-    if (col >= _extraColumns.size()) {
-      utils::ExceptionHandler::exception("SoA::extraWrite: requested extra column ({}) is out of range ({} allocated).",
-                                         col, _extraColumns.size());
-      return;
-    }
-    _extraColumns[col].template write<T>(particleId, value);
   }
 
   /**
@@ -214,8 +170,8 @@ class SoA {
    * @param other Other buffer.
    */
   template <size_t... attributes, class SoASource_T>
-  requires(std::same_as<SoASource_T, SoA<SoAArraysType>> or
-           std::same_as<SoASource_T, SoAView<SoAArraysType>>) void append(const SoASource_T &other) {
+    requires(std::same_as<SoASource_T, SoA<SoAArraysType>> or std::same_as<SoASource_T, SoAView<SoAArraysType>>)
+  void append(const SoASource_T &other) {
     const size_t otherSize = other.size();
     if (otherSize > 0) {
       const size_t oldSize = _size;
@@ -277,103 +233,107 @@ class SoA {
   }
 
   /**
-   * Reads the value of a given base attribute of a given particle.
-   * @tparam attribute Base attribute to read from.
+   * Reads the value of a given attribute of a given particle.
+   * @tparam attribute Attribute to read from.
    * @param particleId Position to read from.
    * @return Attribute value.
    */
   template <size_t attribute>
   auto read(size_t particleId) const {
-    static_assert(attribute < NumBaseAttrs, "Use extraRead<T>(col, particleId) for extra columns.");
-    const auto &column = soaStorage.template get<attribute>();
-    using ValueT = typename std::remove_cvref_t<decltype(column)>::value_type;
-    if (particleId >= _size) {
-      utils::ExceptionHandler::exception("SoA::read: requested particle id ({}) is out of range for SoA size ({}).",
-                                         particleId, _size);
-      return ValueT{};
+    if constexpr (attribute < NumBaseAttrs) {
+      const auto &column = soaStorage.template get<attribute>();
+      using ValueT = typename std::remove_cvref_t<decltype(column)>::value_type;
+      if (particleId >= _size) {
+        utils::ExceptionHandler::exception("SoA::read: requested particle id ({}) is out of range for SoA size ({}).",
+                                           particleId, _size);
+        return ValueT{};
+      }
+      if (particleId >= column.size()) {
+        utils::ExceptionHandler::exception(
+            "SoA::read: requested particle id ({}) is out of range for attribute array size ({}).", particleId,
+            column.size());
+        return ValueT{};
+      }
+      return column[particleId];
+    } else {
+      constexpr size_t extraIdx = attribute - NumBaseAttrs;
+      if (particleId >= _size) {
+        utils::ExceptionHandler::exception("SoA::read: requested particle id ({}) is out of range for SoA size ({}).",
+                                           particleId, _size);
+        return 0.;
+      }
+      if (extraIdx >= _extraColumns.size()) {
+        utils::ExceptionHandler::exception("SoA::read: requested extra column ({}) is out of range ({} allocated).",
+                                           extraIdx, _extraColumns.size());
+        return 0.;
+      }
+      const auto &column = _extraColumns[extraIdx];
+      if (particleId >= column.size()) {
+        utils::ExceptionHandler::exception(
+            "SoA::read: requested particle id ({}) is out of range for extra column size ({}).", particleId,
+            column.size());
+        return 0.;
+      }
+      return column[particleId];
     }
-    if (particleId >= column.size()) {
-      utils::ExceptionHandler::exception(
-          "SoA::read: requested particle id ({}) is out of range for attribute array size ({}).", particleId,
-          column.size());
-      return ValueT{};
-    }
-    return column[particleId];
   }
 
   /**
-   * Reads the value of an extra column (0-based) for a specific particle.
-   * @tparam T Element type of the extra column.
-   * @param col 0-based index of the extra column.
-   * @param particleId Position to read from.
-   * @return Extra column value.
-   */
-  template <typename T>
-  [[nodiscard]] T extraRead(size_t col, size_t particleId) const {
-    if (particleId >= _size) {
-      utils::ExceptionHandler::exception(
-          "SoA::extraRead: requested particle id ({}) is out of range for SoA size ({}).", particleId, _size);
-      return T{};
-    }
-    if (col >= _extraColumns.size()) {
-      utils::ExceptionHandler::exception("SoA::extraRead: requested extra column ({}) is out of range ({} allocated).",
-                                         col, _extraColumns.size());
-      return T{};
-    }
-    return _extraColumns[col].template read<T>(particleId);
-  }
-
-  /**
-   * Returns a pointer to the given base attribute vector.
-   * @tparam attribute ID of the desired base attribute (must be < NumBaseAttrs).
+   * Returns a pointer to the given attribute vector.
+   * Caller must ensure any extra-column attribute has been allocated.
+   * @tparam attribute ID of the desired attribute.
    * @return Pointer to the beginning of the attribute vector.
    */
   template <size_t attribute>
   [[nodiscard]] AUTOPAS_ALWAYS_INLINE auto begin() {
-    static_assert(attribute < NumBaseAttrs, "Use extraBegin<T, extraIndex>() for extra columns.");
-    return soaStorage.template get<attribute>().data();
+    if constexpr (attribute < NumBaseAttrs) {
+      return soaStorage.template get<attribute>().data();
+    } else {
+      assert(_extraColumns.size() > attribute - NumBaseAttrs);
+      return _extraColumns[attribute - NumBaseAttrs].data();
+    }
   }
 
   /**
-   * Returns a const pointer to the given base attribute vector.
-   * @tparam attribute ID of the desired base attribute (must be < NumBaseAttrs).
+   * Returns a const pointer to the given attribute vector.
+   * Caller must ensure any extra-column attribute has been allocated.
+   * @tparam attribute ID of the desired attribute.
    * @return Pointer to the beginning of the attribute vector.
    */
   template <size_t attribute>
   [[nodiscard]] AUTOPAS_ALWAYS_INLINE auto begin() const {
-    static_assert(attribute < NumBaseAttrs, "Use extraBegin<T, extraIndex>() for extra columns.");
-    return soaStorage.template get<attribute>().data();
+    if constexpr (attribute < NumBaseAttrs) {
+      return soaStorage.template get<attribute>().data();
+    } else {
+      assert(_extraColumns.size() > attribute - NumBaseAttrs);
+      return _extraColumns[attribute - NumBaseAttrs].data();
+    }
   }
 
   /**
    * Returns a pointer to the given extra column vector.
-   * Caller must ensure the extra column has been allocated with element type T.
-   * @tparam T Element type of the extra column.
+   * Caller must ensure the extra column has been allocated.
    * @tparam extraIndex 0-based index of the extra column.
    * @return Pointer to the beginning of the extra column vector.
    */
-  template <typename T, size_t extraIndex>
-  [[nodiscard]] AUTOPAS_ALWAYS_INLINE T *extraBegin() {
-    assert(_extraColumns.size() > extraIndex);
-    return _extraColumns[extraIndex].template data<T>();
+  template <size_t extraIndex>
+  [[nodiscard]] AUTOPAS_ALWAYS_INLINE double *extraBegin() {
+    return begin<NumBaseAttrs + extraIndex>();
   }
 
   /**
    * Returns a const pointer to the given extra column vector.
-   * Caller must ensure the extra column has been allocated with element type T.
-   * @tparam T Element type of the extra column.
+   * Caller must ensure the extra column has been allocated.
    * @tparam extraIndex 0-based index of the extra column.
    * @return Const pointer to the beginning of the extra column vector.
    */
-  template <typename T, size_t extraIndex>
-  [[nodiscard]] AUTOPAS_ALWAYS_INLINE const T *extraBegin() const {
-    assert(_extraColumns.size() > extraIndex);
-    return _extraColumns[extraIndex].template data<T>();
+  template <size_t extraIndex>
+  [[nodiscard]] AUTOPAS_ALWAYS_INLINE const double *extraBegin() const {
+    return begin<NumBaseAttrs + extraIndex>();
   }
 
   /**
    * Returns the number of valid elements for the given attribute (clamped to size()).
-   * Works for both base attributes (< NumBaseAttrs) and extra columns (>= NumBaseAttrs).
    * @tparam attribute ID of the desired attribute.
    * @return Number of valid elements in the attribute's array.
    */
@@ -382,20 +342,11 @@ class SoA {
     if constexpr (attribute < NumBaseAttrs) {
       return std::min(soaStorage.template get<attribute>().size(), _size);
     } else {
-      return extraSize(attribute - NumBaseAttrs);
+      if (_extraColumns.size() <= attribute - NumBaseAttrs) {
+        return 0;
+      }
+      return std::min(_extraColumns[attribute - NumBaseAttrs].size(), _size);
     }
-  }
-
-  /**
-   * Returns the number of valid elements for the given extra column (clamped to size()).
-   * @param col Index of the extra column (0-based).
-   * @return Number of valid elements in the extra column.
-   */
-  [[nodiscard]] size_t extraSize(size_t col) const {
-    if (col >= _extraColumns.size()) {
-      return 0;
-    }
-    return std::min(_extraColumns[col].size(), _size);
   }
 
   /**
@@ -412,14 +363,13 @@ class SoA {
 
   /**
    * Returns a const span over the valid elements of the given extra column (clamped to size()).
-   * @tparam T Element type of the extra column.
    * @param col Index of the extra column (0-based).
-   * @return Span of elements, or an empty span if col is out of range or untyped.
+   * @return Span of elements, or an empty span if col is out of range.
    */
-  template <typename T>
-  [[nodiscard]] std::span<const T> extraColumn(size_t col) const {
+  [[nodiscard]] std::span<const double> extraColumn(size_t col) const {
     if (col < _extraColumns.size()) {
-      return _extraColumns[col].template span<T>(_size);
+      const auto &column = _extraColumns[col];
+      return {column.data(), std::min(column.size(), _size)};
     }
     return {};
   }
@@ -448,7 +398,9 @@ class SoA {
       }
     });
     for (auto &col : _extraColumns) {
-      col.swapElements(a, b);
+      if (a < col.size() and b < col.size()) {
+        std::swap(col[a], col[b]);
+      }
     }
   }
 
@@ -466,7 +418,9 @@ class SoA {
       }
     });
     for (auto &col : _extraColumns) {
-      col.popBackTo(_size);
+      if (col.size() > _size) {
+        col.resize(_size);
+      }
     }
   }
 
@@ -493,15 +447,32 @@ class SoA {
   // actual implementation of read
   template <size_t attribute, size_t... attributes, class ValueArrayType>
   void read_impl(size_t particleId, ValueArrayType &values, int _current = 0) const {
-    static_assert(attribute < NumBaseAttrs, "SoA::readMultiple only accepts base attributes.");
-    const auto &column = soaStorage.template get<attribute>();
-    if (particleId >= column.size()) {
-      utils::ExceptionHandler::exception(
-          "SoA::readMultiple: requested particle id ({}) is out of range for attribute array size ({}).", particleId,
-          column.size());
-      return;
+    if constexpr (attribute < NumBaseAttrs) {
+      const auto &column = soaStorage.template get<attribute>();
+      if (particleId >= column.size()) {
+        utils::ExceptionHandler::exception(
+            "SoA::readMultiple: requested particle id ({}) is out of range for attribute array size ({}).", particleId,
+            column.size());
+        return;
+      }
+      values[_current] = column[particleId];
+    } else {
+      constexpr size_t extraIdx = attribute - NumBaseAttrs;
+      if (extraIdx >= _extraColumns.size()) {
+        utils::ExceptionHandler::exception(
+            "SoA::readMultiple: requested extra column ({}) is out of range ({} allocated).", extraIdx,
+            _extraColumns.size());
+        return;
+      }
+      const auto &column = _extraColumns[extraIdx];
+      if (particleId >= column.size()) {
+        utils::ExceptionHandler::exception(
+            "SoA::readMultiple: requested particle id ({}) is out of range for extra column size ({}).", particleId,
+            column.size());
+        return;
+      }
+      values[_current] = column[particleId];
     }
-    values[_current] = column[particleId];
     read_impl<attributes...>(particleId, values, _current + 1);
   }
 
@@ -513,15 +484,32 @@ class SoA {
   // uses a recursive call.
   template <size_t attribute, size_t... attributes, class ValueArrayType>
   void write_impl(size_t particleId, const ValueArrayType &values, int _current = 0) {
-    static_assert(attribute < NumBaseAttrs, "SoA::writeMultiple only accepts base attributes.");
-    auto &column = soaStorage.template get<attribute>();
-    if (particleId >= column.size()) {
-      utils::ExceptionHandler::exception(
-          "SoA::writeMultiple: requested particle id ({}) is out of range for attribute array size ({}).", particleId,
-          column.size());
-      return;
+    if constexpr (attribute < NumBaseAttrs) {
+      auto &column = soaStorage.template get<attribute>();
+      if (particleId >= column.size()) {
+        utils::ExceptionHandler::exception(
+            "SoA::writeMultiple: requested particle id ({}) is out of range for attribute array size ({}).", particleId,
+            column.size());
+        return;
+      }
+      column[particleId] = values[_current];
+    } else {
+      constexpr size_t extraIdx = attribute - NumBaseAttrs;
+      if (extraIdx >= _extraColumns.size()) {
+        utils::ExceptionHandler::exception(
+            "SoA::writeMultiple: requested extra column ({}) is out of range ({} allocated).", extraIdx,
+            _extraColumns.size());
+        return;
+      }
+      auto &column = _extraColumns[extraIdx];
+      if (particleId >= column.size()) {
+        utils::ExceptionHandler::exception(
+            "SoA::writeMultiple: requested particle id ({}) is out of range for extra column size ({}).", particleId,
+            column.size());
+        return;
+      }
+      column[particleId] = values[_current];
     }
-    column[particleId] = values[_current];
     write_impl<attributes...>(particleId, values, _current + 1);
   }
 
@@ -529,16 +517,33 @@ class SoA {
   template <class ValueArrayType>
   void write_impl(size_t particleId, const ValueArrayType &values, int _current = 0) {}
 
-  // ensures _extraColumns holds at least minColumns columns
+  // ensures _extraColumns holds at least minColumns vectors
   void ensureExtraColumnCount(const size_t minColumns) {
     if (_extraColumns.size() < minColumns) {
       _extraColumns.resize(minColumns);
     }
   }
 
-  template <typename... Ts, size_t... Is>
-  void resizeExtraColumnsImpl(const size_t length, std::index_sequence<Is...>) {
-    (_extraColumns[Is].template resize<Ts>(length), ...);
+  // returns reference to the vector backing attribute, allocating extra columns if needed
+  template <size_t attribute>
+  auto &getOrCreateColumnVector() {
+    if constexpr (attribute < NumBaseAttrs) {
+      return soaStorage.template get<attribute>();
+    } else {
+      ensureExtraColumnCount(attribute - NumBaseAttrs + 1);
+      return _extraColumns[attribute - NumBaseAttrs];
+    }
+  }
+
+  // resizes a single attribute array, assuming any required extra column already exists
+  template <size_t attribute>
+  void resizeSingleAttributeUnchecked(size_t length) {
+    if constexpr (attribute < NumBaseAttrs) {
+      soaStorage.template get<attribute>().resize(length);
+    } else {
+      assert(_extraColumns.size() > attribute - NumBaseAttrs);
+      _extraColumns[attribute - NumBaseAttrs].resize(length);
+    }
   }
 
   // internal begin accessor matching SoAView::rawBegin for uniform use in appendSingleArray
@@ -555,16 +560,6 @@ class SoA {
 
   [[nodiscard]] static size_t sourceStartIndex(const SoAView<SoAArraysType> &other) { return other._startIndex; }
 
-  [[nodiscard]] static const internal::ExtraSoAColumn *sourceExtraColumn(const SoA<SoAArraysType> &other, size_t col) {
-    return col < other._extraColumns.size() ? &other._extraColumns[col] : nullptr;
-  }
-
-  [[nodiscard]] static const internal::ExtraSoAColumn *sourceExtraColumn(const SoAView<SoAArraysType> &other,
-                                                                         size_t col) {
-    return (other._soa != nullptr and col < other._soa->_extraColumns.size()) ? &other._soa->_extraColumns[col]
-                                                                              : nullptr;
-  }
-
   // aligns dst to oldSize and appends count elements from srcBegin (or from dst + selfStartIndex when self-aliasing)
   template <class Vec_T, class Elem_T>
   static void appendVectorRange(Vec_T &dst, const Elem_T *srcBegin, size_t selfStartIndex, size_t count, size_t oldSize,
@@ -580,30 +575,16 @@ class SoA {
     }
   }
 
-  // helper function to append a single base or extra column from a SoA or SoAView
+  // helper function to append a single array from a SoA or SoAView
   template <size_t attribute, class SoASource_T>
   void appendSingleArray(const SoASource_T &other, size_t oldSize, size_t otherSize) {
-    if constexpr (attribute < NumBaseAttrs) {
-      const size_t count = std::min(other.template size<attribute>(), otherSize);
-      if (count == 0) {
-        return;
-      }
-      auto &currentVector = soaStorage.template get<attribute>();
-      appendVectorRange(currentVector, other.template rawBegin<attribute>(), sourceStartIndex(other), count, oldSize,
-                        isAliasing(other));
-    } else {
-      constexpr size_t col = attribute - NumBaseAttrs;
-      const size_t count = std::min(other.extraSize(col), otherSize);
-      if (count == 0) {
-        return;
-      }
-      const bool selfAlias = isAliasing(other);
-      ensureExtraColumnCount(col + 1);
-      const auto *srcCol = selfAlias ? &_extraColumns[col] : sourceExtraColumn(other, col);
-      if (srcCol != nullptr) {
-        _extraColumns[col].appendFrom(*srcCol, sourceStartIndex(other), count, oldSize, selfAlias);
-      }
+    const size_t count = std::min(other.template size<attribute>(), otherSize);
+    if (count == 0) {
+      return;
     }
+    auto &currentVector = getOrCreateColumnVector<attribute>();
+    appendVectorRange(currentVector, other.template rawBegin<attribute>(), sourceStartIndex(other), count, oldSize,
+                      isAliasing(other));
   }
 
   // appends all base and extra columns from a SoA or SoAView
@@ -618,12 +599,8 @@ class SoA {
       const bool selfAlias = isAliasing(other);
       const size_t selfStart = sourceStartIndex(other);
       for (size_t col = 0; col < numExtra; ++col) {
-        const size_t count = std::min(other.extraSize(col), otherSize);
-        if (count > 0) {
-          const auto *srcCol = selfAlias ? &_extraColumns[col] : sourceExtraColumn(other, col);
-          if (srcCol != nullptr) {
-            _extraColumns[col].appendFrom(*srcCol, selfStart, count, oldSize, selfAlias);
-          }
+        if (const auto otherCol = other.extraColumn(col); not otherCol.empty()) {
+          appendVectorRange(_extraColumns[col], otherCol.data(), selfStart, otherCol.size(), oldSize, selfAlias);
         }
       }
       _size = oldSize + otherSize;
@@ -641,8 +618,8 @@ class SoA {
   // storage container for base SoA's
   utils::SoAStorage<SoAArraysType> soaStorage;
 
-  // storage container for dynamically allocated type-erased extra columns
-  std::vector<internal::ExtraSoAColumn> _extraColumns;
+  // storage container for dynamically allocated extra double columns
+  std::vector<std::vector<double, AlignedAllocator<double>>> _extraColumns;
 
   // tracked size of the SoA
   size_t _size{0};

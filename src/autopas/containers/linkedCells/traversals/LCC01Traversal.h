@@ -196,19 +196,14 @@ class LCC01Traversal : public C01BasedTraversal<ParticleCell, Functor, (combineS
 
   /**
    * Resizes all needed Attributes (including functor-specific extra columns) of the SoA buffer in cell to newSize.
-   * @tparam BaseI Indices into Functor::getNeededAttr(std::false_type()).
-   * @tparam ExtraI 0-based indices into functor-specific extra columns.
+   * @tparam I
    * @param cell
    * @param newSize
    */
-  template <std::size_t... BaseI, std::size_t... ExtraI>
-  void resizeNeeded(ParticleCell &cell, size_t newSize, std::index_sequence<BaseI...>, std::index_sequence<ExtraI...>) {
-    cell._particleSoABuffer.template resizeArraysForAttributes<static_cast<size_t>(
-        std::get<BaseI>(Functor::getNeededAttr(std::false_type())))...>(newSize);
-    if constexpr (sizeof...(ExtraI) > 0) {
-      cell._particleSoABuffer.template resizeExtraColumns<typename Functor::template ExtraSoAAttrType<ExtraI>...>(
-          newSize);
-    }
+  template <std::size_t... I>
+  void resizeNeeded(ParticleCell &cell, size_t newSize, std::index_sequence<I...>) {
+    cell._particleSoABuffer.template resizeArraysForAttributes<std::get<I>(
+        Functor::getAllNeededAttr(std::false_type()))...>(newSize);
   }
 
   /**
@@ -436,8 +431,7 @@ inline void LCC01Traversal<ParticleCell, Functor, combineSoA>::processBaseCellPa
           newSize += otherCell.size();
         }
         resizeNeeded(combinationSlice[slice], newSize,
-                     std::make_index_sequence<Functor::getNeededAttr(std::false_type()).size()>{},
-                     std::make_index_sequence<Functor::numExtraSoAAttrs>{});
+                     std::make_index_sequence<Functor::getAllNeededAttr(std::false_type()).size()>{});
       }
       // append buffers
       for (size_t slice = midSlice; slice != currentSlice; ++slice %= cOffSize, ++i) {
