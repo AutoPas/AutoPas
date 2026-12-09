@@ -15,7 +15,6 @@ RuleBasedTuning::RuleBasedTuning(const std::set<Configuration> &searchSpace, boo
 #ifdef AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING
     : _verifyModeEnabled(verifyModeEnabled),
       _tuningErrorPrinter(std::move(tuningErrorPrinter)),
-      _searchSpace(searchSpace),
       _originalSearchSpace(searchSpace.begin(), searchSpace.end()),
       _ruleFileName(std::move(ruleFileName)) {
   // Check if the given rule file exists and throw if not
@@ -23,6 +22,11 @@ RuleBasedTuning::RuleBasedTuning(const std::set<Configuration> &searchSpace, boo
   if (stat(_ruleFileName.c_str(), &buffer) != 0) {
     utils::ExceptionHandler::exception("Rule file {} does not exist!", _ruleFileName);
   }
+  std::ifstream ifs{_ruleFileName};
+  if (not ifs.is_open()) {
+    utils::ExceptionHandler::exception("Rule file {} could not be opened!", _ruleFileName);
+  }
+  _ruleFileContent.assign((std::istreambuf_iterator<char>(ifs)), (std::istreambuf_iterator<char>()));
   // By default, dump the rules for reproducibility reasons.
   int myRank{};
   AutoPas_MPI_Comm_rank(AUTOPAS_MPI_COMM_WORLD, &myRank);
@@ -74,8 +78,8 @@ bool RuleBasedTuning::reset(size_t iteration, size_t tuningPhase, std::vector<Co
   _tuningTime = 0;
   _wouldHaveSkippedTuningTime = 0;
   _removedConfigurations.clear();
-  _rulesTooHarsh = false;
-  optimizeSuggestions(configQueue, evidenceCollection);
+  _lastApplicableConfigurationOrders.clear();
+  applyRules(configQueue);
 #endif
 
   // RuleBasedTuning does no intentional config wipes to stop the tuning phase
@@ -88,21 +92,11 @@ long RuleBasedTuning::getLifetimeTuningTime() const { return _tuningTimeLifetime
 
 bool RuleBasedTuning::optimizeSuggestions(std::vector<Configuration> &configQueue,
                                           const EvidenceCollection &evidenceCollection) {
-#ifdef AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING
-  _lastApplicableConfigurationOrders = applyRules(configQueue);
-
-  // Don't apply rules if they would wipe the queue and nothing has been tested yet.
-  if (_rulesTooHarsh or (_searchSpace.empty() and _tuningTime == 0)) {
-    _rulesTooHarsh = true;
-    AutoPasLog(WARN, "Rules would remove all available options! Not applying them until next reset.");
-    return false;
-  }
-
-  if (not _verifyModeEnabled) {
-    configQueue.clear();
-    std::copy(_searchSpace.rbegin(), _searchSpace.rend(), std::back_inserter(configQueue));
-  }
-#endif
+  // Rules only depend on LiveInfo (updated at the start of a tuning phase) and the rule file,
+  // so reset() already applied them for the whole tuning phase.
+  AutoPasLog(TRACE,
+             "RuleBasedTuning: optimizeSuggestions called. This method does nothing, as reset() already updated the "
+             "config-queue.");
   // RuleBasedTuning does no intentional config wipes to stop the tuning phase
   return false;
 }
@@ -158,56 +152,81 @@ void RuleBasedTuning::verifyCurrentConfigTime(const Configuration &configuration
   }
 }
 
-std::vector<RuleSyntax::ConfigurationOrder> RuleBasedTuning::applyRules(const std::vector<Configuration> &searchSpace) {
-  AutoPasLog(DEBUG, _currentLiveInfo.toString());
-
-  std::vector<RuleVM::MemoryCell> initialStack;
-  std::vector<std::pair<std::string, RuleSyntax::Define>> defines{};
+void RuleBasedTuning::ensureProgramCompiled() {
+  std::vector<std::pair<std::string, size_t>> currentSignature{};
+  currentSignature.reserve(_currentLiveInfo.get().size());
   for (const auto &[name, value] : _currentLiveInfo.get()) {
-    initialStack.emplace_back(value);
+    currentSignature.emplace_back(name, value.index());
+  }
+
+  if (_programCompiled and _liveInfoSignature == currentSignature) {
+    return;
+  }
+
+  std::vector<std::pair<std::string, RuleSyntax::Define>> defines{};
+  defines.reserve(_currentLiveInfo.get().size());
+  for (const auto &[name, value] : _currentLiveInfo.get()) {
     defines.push_back({name, {name, std::make_shared<RuleSyntax::Literal>(value)}});
   }
 
-  std::ifstream ifs{_ruleFileName};
-  const std::string content((std::istreambuf_iterator<char>(ifs)), (std::istreambuf_iterator<char>()));
-
   RuleSyntax::RuleBasedProgramParser parser{defines};
-  auto [programTree, context] = parser.parse(content);
+  auto [programTree, context] = parser.parse(_ruleFileContent);
 
-  const auto generatedProgram = programTree.generateCode(context);
+  _compiledProgram = programTree.generateCode(context);
+  _configurationOrders = context.getConfigurationOrders();
+  _liveInfoSignature = std::move(currentSignature);
+  _programCompiled = true;
+}
+
+void RuleBasedTuning::applyRules(std::vector<Configuration> &configQueue) {
+  AutoPasLog(DEBUG, _currentLiveInfo.toString());
+
+  ensureProgramCompiled();
+
+  std::vector<RuleVM::MemoryCell> initialStack;
+  initialStack.reserve(_currentLiveInfo.get().size());
+  for (const auto &[name, value] : _currentLiveInfo.get()) {
+    initialStack.emplace_back(value);
+  }
 
   RuleVM vm{};
-  const auto removePatterns = vm.execute(generatedProgram, initialStack);
+  const auto removePatterns = vm.execute(_compiledProgram, initialStack);
 
   AutoPasLog(DEBUG, "Remove patterns (Count {}):", removePatterns.size());
   std::vector<ConfigurationPattern> toRemovePatterns{};
-  std::vector<RuleSyntax::ConfigurationOrder> applicableConfigurationOrders{};
+  toRemovePatterns.reserve(removePatterns.size());
+  _lastApplicableConfigurationOrders.reserve(removePatterns.size());
   for (const auto &patternIdx : removePatterns) {
-    const auto pattern = context.smallerConfigurationPatternByIndex(patternIdx);
-    toRemovePatterns.push_back(pattern);
-    AutoPasLog(DEBUG, "Remove {}", pattern.toString());
+    const auto &order = _configurationOrders.at(patternIdx);
+    toRemovePatterns.push_back(order.smaller);
+    AutoPasLog(DEBUG, "Remove {}", order.smaller.toString());
 
-    applicableConfigurationOrders.push_back(context.getConfigurationOrders().at(patternIdx));
+    _lastApplicableConfigurationOrders.push_back(order);
   }
 
-  std::list<Configuration> newSearchSpace{searchSpace.begin(), searchSpace.end()};
-  newSearchSpace.remove_if([&](const Configuration &configuration) {
+  std::vector<Configuration> remainingConfigs{};
+  remainingConfigs.reserve(configQueue.size());
+  for (const auto &configuration : configQueue) {
     const bool remove = std::any_of(toRemovePatterns.begin(), toRemovePatterns.end(),
                                     [&configuration](const auto &pattern) { return pattern.matches(configuration); });
     if (remove) {
       _removedConfigurations.insert(configuration);
+    } else {
+      remainingConfigs.push_back(configuration);
     }
-    return remove;
-  });
+  }
   // log number of removed configurations in this call to applyRules.
-  AutoPasLog(DEBUG, "Rules remove {} out of {} configurations", searchSpace.size() - newSearchSpace.size(),
-             searchSpace.size());
-  if (not _verifyModeEnabled) {
-    _searchSpace.clear();
-    _searchSpace.insert(newSearchSpace.begin(), newSearchSpace.end());
+  AutoPasLog(DEBUG, "Rules remove {} out of {} configurations", configQueue.size() - remainingConfigs.size(),
+             configQueue.size());
+
+  if (remainingConfigs.empty()) {
+    AutoPasLog(WARN, "Rules would remove all available options! Not applying them until next reset.");
+    return;
   }
 
-  return applicableConfigurationOrders;
+  if (not _verifyModeEnabled) {
+    configQueue = std::move(remainingConfigs);
+  }
 }
 
 #endif

@@ -30,7 +30,8 @@ namespace autopas {
  *
  * This "knowledge" is encoded as rules in a rule file. The rules are defined by the user in a domain specific language,
  * formally described in RuleLanguage.g4, which is parsed by the RuleBasedProgramParser with the help of antlr4.
- * The rules are dynamically loaded and executed as a program for the RuleVM in the beginning of each tuning phase.
+ * The rules are loaded and compiled once (lazily when the LiveInfo layout is first seen) and executed as a program
+ * for the RuleVM at the beginning of each tuning phase.
  *
  *
  * <b>Summary of the Rule Language:</b>
@@ -149,10 +150,16 @@ class RuleBasedTuning : public TuningStrategyInterface {
   void verifyCurrentConfigTime(const Configuration &configuration) const;
 
   /**
-   * Executes the rule file for the current simulation state.
-   * Puts all known live info as "defines" (=definition of variables) in front of the program.
+   * Ensures the rule program is parsed and compiled for the current LiveInfo variable signature.
+   * Parses and generates VM bytecode only on the first call or if the LiveInfo key/type layout changes.
    */
-  std::vector<RuleSyntax::ConfigurationOrder> applyRules(const std::vector<Configuration> &searchSpace);
+  void ensureProgramCompiled();
+
+  /**
+   * Executes the compiled rule program for the current simulation state and filters configQueue accordingly.
+   * @param configQueue Queue of configurations to filter.
+   */
+  void applyRules(std::vector<Configuration> &configQueue);
 
   std::vector<RuleSyntax::ConfigurationOrder> _lastApplicableConfigurationOrders{};
 
@@ -165,14 +172,15 @@ class RuleBasedTuning : public TuningStrategyInterface {
    */
   long _tuningTime{0};
   long _wouldHaveSkippedTuningTime{0};
-  /**
-   * If the rules would immediately remove all options deactivate the whole strategy until the next reset.
-   */
-  bool _rulesTooHarsh{false};
   PrintTuningErrorFunType _tuningErrorPrinter{};
+
+  std::string _ruleFileContent{};
+  RuleVM::Program _compiledProgram{};
+  std::vector<RuleSyntax::ConfigurationOrder> _configurationOrders{};
+  std::vector<std::pair<std::string, size_t>> _liveInfoSignature{};
+  bool _programCompiled{false};
 #endif
 
-  std::set<Configuration> _searchSpace{};
   std::list<Configuration> _originalSearchSpace{};
   std::set<Configuration> _removedConfigurations{};
 
