@@ -471,24 +471,26 @@ TEST_F(GeneratorsTest, CubeClosestPackedDensityScenarios) {
       }
     }
 
-    // Verify alignment offset of first particle
+    // Verify alignment offset and centering symmetry
     const double spacing = cube.getParticleSpacing();
     if (not centered) {
       for (size_t d = 0; d < 3; ++d) {
         EXPECT_NEAR(particles[0].getR()[d], bottomLeft[d], 1e-10);
       }
     } else {
-      if (structure == CubeClosestPacked::LatticeStructure::FCC) {
-        const double a = std::sqrt(2.0) * spacing;
+      std::array<double, 3> minCoord = particles[0].getR();
+      std::array<double, 3> maxCoord = particles[0].getR();
+      for (const auto &p : particles) {
         for (size_t d = 0; d < 3; ++d) {
-          EXPECT_NEAR(particles[0].getR()[d], bottomLeft[d] + a / 4.0, 1e-10);
+          minCoord[d] = std::min(minCoord[d], p.getR()[d]);
+          maxCoord[d] = std::max(maxCoord[d], p.getR()[d]);
         }
-      } else {
-        const double yOffset = spacing * std::sqrt(1. / 12.);
-        const double spacingLayer = spacing * std::sqrt(2. / 3.);
-        EXPECT_NEAR(particles[0].getR()[0], bottomLeft[0] + spacing / 4.0, 1e-10);
-        EXPECT_NEAR(particles[0].getR()[1], bottomLeft[1] + yOffset, 1e-10);
-        EXPECT_NEAR(particles[0].getR()[2], bottomLeft[2] + spacingLayer / 2.0, 1e-10);
+      }
+      for (size_t d = 0; d < 3; ++d) {
+        const double lowerMargin = minCoord[d] - bottomLeft[d];
+        const double upperMargin = (bottomLeft[d] + boxLength[d]) - maxCoord[d];
+        EXPECT_GT(lowerMargin, 0.0);
+        EXPECT_NEAR(lowerMargin, upperMargin, 1e-10);
       }
     }
 
@@ -657,12 +659,14 @@ TEST_F(GeneratorsTest, CubeClosestPackedDensityOptimizationNoCompression) {
   constexpr std::array<double, 3> bottomLeft = {0., 0., 0.};
   const double s0 = std::cbrt(std::sqrt(2.0) / targetDensity);
 
-  // For centered HCP in 4x4x4, count at s0 is 56 <= targetParticles 64.
-  // Optimization must NOT compress particles (must not reduce s below s0).
+  // For centered HCP in 4x4x4, count at s0 is 48 <= targetParticles 64 (3x2x2 unit cells).
+  // Optimization must NOT compress particles below s0; instead it expands spacing uniformly to fit the tightest
+  // dimension (y: 4 / (2 * sqrt(3)) = 2 / sqrt(3)) while keeping the exact same 48 particles.
   const CubeClosestPacked hcp(velocity, typeId, boxLength, bottomLeft, targetDensity,
                               CubeClosestPacked::LatticeStructure::HCP, true);
-  EXPECT_DOUBLE_EQ(hcp.getParticleSpacing(), s0);
-  EXPECT_EQ(hcp.getParticlesTotal(), 56);
+  EXPECT_GE(hcp.getParticleSpacing(), s0);
+  EXPECT_NEAR(hcp.getParticleSpacing(), 2.0 / std::sqrt(3.0), 1e-10);
+  EXPECT_EQ(hcp.getParticlesTotal(), 48);
 }
 
 /**
@@ -688,21 +692,37 @@ TEST_F(GeneratorsTest, CubeClosestPackedAlignment) {
     EXPECT_NEAR(particles[0].getR()[2], bottomLeft[2], 1e-10);
   }
 
-  // 2. FCC centered: standoff is a / 4.0 in each dimension
+  // 2. FCC centered on exact multiple box: standoff is a / 4.0 in each dimension
   {
-    const CubeClosestPacked fccCentered(velocity, typeId, spacing, boxLength, bottomLeft,
+    const double a = std::sqrt(2.0) * spacing;
+    const std::array<double, 3> exactBoxLength = {2.0 * a, 2.0 * a, 2.0 * a};
+    const CubeClosestPacked fccCentered(velocity, typeId, spacing, exactBoxLength, bottomLeft,
                                         CubeClosestPacked::LatticeStructure::FCC, true);
     std::vector<ParticleType> particles;
     fccCentered.generate(particles);
-    ASSERT_GT(particles.size(), 0);
+    ASSERT_EQ(particles.size(), 32);
     EXPECT_EQ(particles.size(), fccCentered.getParticlesTotal());
-    const double a = std::sqrt(2.0) * spacing;
     EXPECT_NEAR(particles[0].getR()[0], bottomLeft[0] + a / 4.0, 1e-10);
     EXPECT_NEAR(particles[0].getR()[1], bottomLeft[1] + a / 4.0, 1e-10);
     EXPECT_NEAR(particles[0].getR()[2], bottomLeft[2] + a / 4.0, 1e-10);
   }
 
-  // 3. HCP uncentered: first particle is at bottomLeft
+  // 3. FCC centered on non-multiple box: symmetric margins around whole unit cells
+  {
+    const double a = std::sqrt(2.0) * spacing;
+    const CubeClosestPacked fccCentered(velocity, typeId, spacing, boxLength, bottomLeft,
+                                        CubeClosestPacked::LatticeStructure::FCC, true);
+    std::vector<ParticleType> particles;
+    fccCentered.generate(particles);
+    ASSERT_EQ(particles.size(), 32);
+    EXPECT_EQ(particles.size(), fccCentered.getParticlesTotal());
+    const double expectedMargin = 0.5 * (boxLength[0] - 1.5 * a);
+    EXPECT_NEAR(particles[0].getR()[0], bottomLeft[0] + expectedMargin, 1e-10);
+    EXPECT_NEAR(particles[0].getR()[1], bottomLeft[1] + expectedMargin, 1e-10);
+    EXPECT_NEAR(particles[0].getR()[2], bottomLeft[2] + expectedMargin, 1e-10);
+  }
+
+  // 4. HCP uncentered: first particle is at bottomLeft
   {
     const CubeClosestPacked hcpUncentered(velocity, typeId, spacing, boxLength, bottomLeft,
                                           CubeClosestPacked::LatticeStructure::HCP, false);
@@ -715,7 +735,24 @@ TEST_F(GeneratorsTest, CubeClosestPackedAlignment) {
     EXPECT_NEAR(particles[0].getR()[2], bottomLeft[2], 1e-10);
   }
 
-  // 4. HCP centered: standoff is (s / 4.0, yOffset, spacingLayer / 2.0)
+  // 5. HCP centered on exact multiple box: standoff is (s / 4.0, yOffset, spacingLayer / 2.0)
+  {
+    const double spacingRow = spacing * std::sqrt(3. / 4.);
+    const double spacingLayer = spacing * std::sqrt(2. / 3.);
+    const double yOffset = spacing * std::sqrt(1. / 12.);
+    const std::array<double, 3> exactBoxLength = {2.0 * spacing, 4.0 * spacingRow, 4.0 * spacingLayer};
+    const CubeClosestPacked hcpCentered(velocity, typeId, spacing, exactBoxLength, bottomLeft,
+                                        CubeClosestPacked::LatticeStructure::HCP, true);
+    std::vector<ParticleType> particles;
+    hcpCentered.generate(particles);
+    ASSERT_EQ(particles.size(), 32);
+    EXPECT_EQ(particles.size(), hcpCentered.getParticlesTotal());
+    EXPECT_NEAR(particles[0].getR()[0], bottomLeft[0] + spacing / 4.0, 1e-10);
+    EXPECT_NEAR(particles[0].getR()[1], bottomLeft[1] + yOffset, 1e-10);
+    EXPECT_NEAR(particles[0].getR()[2], bottomLeft[2] + spacingLayer / 2.0, 1e-10);
+  }
+
+  // 6. HCP centered on non-multiple box: symmetric margins around whole unit cells
   {
     const CubeClosestPacked hcpCentered(velocity, typeId, spacing, boxLength, bottomLeft,
                                         CubeClosestPacked::LatticeStructure::HCP, true);
@@ -723,11 +760,418 @@ TEST_F(GeneratorsTest, CubeClosestPackedAlignment) {
     hcpCentered.generate(particles);
     ASSERT_GT(particles.size(), 0);
     EXPECT_EQ(particles.size(), hcpCentered.getParticlesTotal());
-    const double yOffset = spacing * std::sqrt(1. / 12.);
-    const double spacingLayer = spacing * std::sqrt(2. / 3.);
-    EXPECT_NEAR(particles[0].getR()[0], bottomLeft[0] + spacing / 4.0, 1e-10);
-    EXPECT_NEAR(particles[0].getR()[1], bottomLeft[1] + yOffset, 1e-10);
-    EXPECT_NEAR(particles[0].getR()[2], bottomLeft[2] + spacingLayer / 2.0, 1e-10);
+    std::array<double, 3> minCoord = particles[0].getR();
+    std::array<double, 3> maxCoord = particles[0].getR();
+    for (const auto &p : particles) {
+      for (size_t d = 0; d < 3; ++d) {
+        minCoord[d] = std::min(minCoord[d], p.getR()[d]);
+        maxCoord[d] = std::max(maxCoord[d], p.getR()[d]);
+      }
+    }
+    for (size_t d = 0; d < 3; ++d) {
+      EXPECT_NEAR(minCoord[d] - bottomLeft[d], (bottomLeft[d] + boxLength[d]) - maxCoord[d], 1e-10);
+    }
+  }
+}
+
+/**
+ * Checks that centered FCC and HCP lattices maintain minimum periodic pair distance >= spacing across all periodic
+ * boundaries (faces, edges, and corners) and symmetric wall margins for commensurate, non-commensurate, and thin
+ * boxes (regression test for GitHub issue #1245).
+ */
+TEST_F(GeneratorsTest, CubeClosestPackedCenteredPeriodicDistance) {
+  constexpr std::array<double, 3> velocity = {0., 0., 0.};
+  constexpr unsigned long typeId = 0;
+
+  struct PeriodicScenario {
+    CubeClosestPacked::LatticeStructure structure;
+    std::array<double, 3> boxLength;
+    std::array<double, 3> bottomLeft;
+    double spacing;
+    bool expectExactSeamlessDistance;
+    std::string description;
+  };
+
+  constexpr double fccA = 1.4142135623730951;  // sqrt(2) * 1.0
+  const double hcpPy = 2.0 * std::sqrt(3. / 4.);
+  const double hcpPz = 2.0 * std::sqrt(2. / 3.);
+  const double issue1245Spacing = std::cbrt(std::sqrt(2.0) / 1.0);
+
+  const std::vector<PeriodicScenario> scenarios = {
+      // Issue #1245: 10x10x10 at density 1.0
+      {CubeClosestPacked::LatticeStructure::FCC,
+       {10.0, 10.0, 10.0},
+       {0.0, 0.0, 0.0},
+       issue1245Spacing,
+       false,
+       "FCC issue #1245 10x10x10"},
+      {CubeClosestPacked::LatticeStructure::HCP,
+       {10.0, 10.0, 10.0},
+       {0.0, 0.0, 0.0},
+       issue1245Spacing,
+       false,
+       "HCP issue #1245 10x10x10"},
+
+      // explodingLiquid.yaml geometry: 15x6x15 at spacing 1.0
+      {CubeClosestPacked::LatticeStructure::FCC,
+       {15.0, 6.0, 15.0},
+       {0.0, 0.0, 0.0},
+       1.0,
+       false,
+       "FCC explodingLiquid 15x6x15"},
+      {CubeClosestPacked::LatticeStructure::HCP,
+       {15.0, 6.0, 15.0},
+       {0.0, 0.0, 0.0},
+       1.0,
+       false,
+       "HCP explodingLiquid 15x6x15"},
+
+      // Exact periodic multiples: seamless distance == spacing across periodic boundaries
+      {CubeClosestPacked::LatticeStructure::FCC,
+       {3.0 * fccA, 2.0 * fccA, 3.0 * fccA},
+       {-1.0, 2.0, 0.5},
+       1.0,
+       true,
+       "FCC exact multiple"},
+      {CubeClosestPacked::LatticeStructure::HCP,
+       {3.0, 2.0 * hcpPy, 2.0 * hcpPz},
+       {-1.0, 2.0, 0.5},
+       1.0,
+       true,
+       "HCP exact multiple"},
+
+      // Just below and just above unit-cell multiples
+      {CubeClosestPacked::LatticeStructure::FCC,
+       {2.99 * fccA, 3.01 * fccA, 2.5 * fccA},
+       {0.0, 0.0, 0.0},
+       1.0,
+       false,
+       "FCC near-multiple boundaries"},
+      {CubeClosestPacked::LatticeStructure::HCP,
+       {2.99, 1.99 * hcpPy, 2.01 * hcpPz},
+       {0.0, 0.0, 0.0},
+       1.0,
+       false,
+       "HCP near-multiple boundaries"},
+
+      // Thin boxes (spacing <= boxLength < unit cell period in 1, 2, or 3 dimensions)
+      {CubeClosestPacked::LatticeStructure::FCC, {4.0, 4.0, 1.2}, {0.0, 0.0, 0.0}, 1.0, false, "FCC thin 1D"},
+      {CubeClosestPacked::LatticeStructure::FCC, {4.0, 1.2, 1.2}, {0.0, 0.0, 0.0}, 1.0, false, "FCC thin 2D"},
+      {CubeClosestPacked::LatticeStructure::FCC, {1.2, 1.2, 1.2}, {0.0, 0.0, 0.0}, 1.0, false, "FCC thin 3D"},
+      {CubeClosestPacked::LatticeStructure::HCP, {4.0, 4.0, 1.3}, {0.0, 0.0, 0.0}, 1.0, false, "HCP thin Z"},
+      {CubeClosestPacked::LatticeStructure::HCP, {4.0, 1.3, 4.0}, {0.0, 0.0, 0.0}, 1.0, false, "HCP thin Y"},
+      {CubeClosestPacked::LatticeStructure::HCP, {4.0, 1.3, 1.3}, {0.0, 0.0, 0.0}, 1.0, false, "HCP thin YZ"},
+      {CubeClosestPacked::LatticeStructure::HCP, {1.1, 1.3, 1.3}, {0.0, 0.0, 0.0}, 1.0, false, "HCP thin YZ narrow X"},
+  };
+
+  for (const auto &[structure, boxLength, bottomLeft, spacing, expectExactSeamlessDistance, description] : scenarios) {
+    SCOPED_TRACE(description);
+    const CubeClosestPacked cube(velocity, typeId, spacing, boxLength, bottomLeft, structure, true);
+    std::vector<ParticleType> particles;
+    cube.generate(particles);
+
+    ASSERT_EQ(particles.size(), cube.getParticlesTotal());
+    ASSERT_GT(particles.size(), 0);
+
+    std::array<double, 3> minCoord = particles[0].getR();
+    std::array<double, 3> maxCoord = particles[0].getR();
+    for (const auto &p : particles) {
+      for (size_t d = 0; d < 3; ++d) {
+        EXPECT_GE(p.getR()[d], bottomLeft[d]);
+        EXPECT_LT(p.getR()[d], bottomLeft[d] + boxLength[d]);
+        minCoord[d] = std::min(minCoord[d], p.getR()[d]);
+        maxCoord[d] = std::max(maxCoord[d], p.getR()[d]);
+      }
+    }
+
+    for (size_t d = 0; d < 3; ++d) {
+      EXPECT_NEAR(minCoord[d] - bottomLeft[d], (bottomLeft[d] + boxLength[d]) - maxCoord[d], 1e-10);
+    }
+
+    double minPeriodicDistSq = std::numeric_limits<double>::max();
+    for (size_t i = 0; i < particles.size(); ++i) {
+      for (size_t j = i + 1; j < particles.size(); ++j) {
+        auto diff = autopas::utils::ArrayMath::sub(particles[i].getR(), particles[j].getR());
+        for (size_t d = 0; d < 3; ++d) {
+          diff[d] -= boxLength[d] * std::round(diff[d] / boxLength[d]);
+        }
+        minPeriodicDistSq = std::min(minPeriodicDistSq, autopas::utils::ArrayMath::dot(diff, diff));
+      }
+    }
+
+    if (particles.size() > 1) {
+      const double minPeriodicDist = std::sqrt(minPeriodicDistSq);
+      EXPECT_GE(minPeriodicDist, spacing - 1e-10);
+      if (expectExactSeamlessDistance) {
+        EXPECT_NEAR(minPeriodicDist, spacing, 1e-10);
+      }
+    }
+  }
+}
+
+/**
+ * Checks that density-driven centered closest-packed generation expands spacing uniformly to fit the box without
+ * compressing below s0, producing a seamless periodic FCC lattice on cubic boxes (e.g. Issue #1245's 10x10x10 box) and
+ * closing the tightest axis on non-cubic / HCP boxes.
+ */
+TEST_F(GeneratorsTest, CubeClosestPackedDensityCenteredUniformFit) {
+  constexpr std::array<double, 3> velocity = {0., 0., 0.};
+  constexpr unsigned long typeId = 0;
+
+  // 1. Issue #1245 cubic FCC box: 10x10x10 at density 1.0 -> 6x6x6 cells = 864 particles, seamlessly periodic
+  {
+    constexpr std::array<double, 3> boxLength = {10.0, 10.0, 10.0};
+    constexpr std::array<double, 3> bottomLeft = {0.0, 0.0, 0.0};
+    constexpr double density = 1.0;
+    const double s0 = std::cbrt(std::sqrt(2.0) / density);
+    const double expectedSpacing = 10.0 / (6.0 * std::sqrt(2.0));
+    const double expectedA = std::sqrt(2.0) * expectedSpacing;
+
+    const CubeClosestPacked cube(velocity, typeId, boxLength, bottomLeft, density,
+                                 CubeClosestPacked::LatticeStructure::FCC, true);
+    EXPECT_GE(cube.getParticleSpacing(), s0);
+    EXPECT_NEAR(cube.getParticleSpacing(), expectedSpacing, 1e-10);
+    EXPECT_EQ(cube.getParticlesTotal(), 864);
+
+    std::vector<ParticleType> particles;
+    cube.generate(particles);
+    ASSERT_EQ(particles.size(), 864);
+
+    // Exact a/4 standoff in all 3 dimensions because boxLength == 6 * a
+    for (size_t d = 0; d < 3; ++d) {
+      EXPECT_NEAR(particles[0].getR()[d], bottomLeft[d] + expectedA / 4.0, 1e-10);
+    }
+
+    // All-pairs periodic distance is seamlessly >= expectedSpacing (and nearest neighbors == expectedSpacing),
+    // including specifically across the periodic seams between the first and last planes in each dimension.
+    double minPeriodicDistSq = std::numeric_limits<double>::max();
+    std::array<double, 3> minSeamDistSq = {std::numeric_limits<double>::max(), std::numeric_limits<double>::max(),
+                                           std::numeric_limits<double>::max()};
+    for (size_t i = 0; i < particles.size(); ++i) {
+      for (size_t j = i + 1; j < particles.size(); ++j) {
+        auto diff = autopas::utils::ArrayMath::sub(particles[i].getR(), particles[j].getR());
+        for (size_t d = 0; d < 3; ++d) {
+          diff[d] -= boxLength[d] * std::round(diff[d] / boxLength[d]);
+        }
+        const double distSq = autopas::utils::ArrayMath::dot(diff, diff);
+        minPeriodicDistSq = std::min(minPeriodicDistSq, distSq);
+        for (size_t d = 0; d < 3; ++d) {
+          const bool iLow = particles[i].getR()[d] < bottomLeft[d] + 0.5 * expectedA;
+          const bool iHigh = particles[i].getR()[d] > bottomLeft[d] + boxLength[d] - 0.5 * expectedA;
+          const bool jLow = particles[j].getR()[d] < bottomLeft[d] + 0.5 * expectedA;
+          const bool jHigh = particles[j].getR()[d] > bottomLeft[d] + boxLength[d] - 0.5 * expectedA;
+          if ((iLow and jHigh) or (iHigh and jLow)) {
+            minSeamDistSq[d] = std::min(minSeamDistSq[d], distSq);
+          }
+        }
+      }
+    }
+    EXPECT_NEAR(std::sqrt(minPeriodicDistSq), expectedSpacing, 1e-10);
+    for (size_t d = 0; d < 3; ++d) {
+      EXPECT_NEAR(std::sqrt(minSeamDistSq[d]), expectedSpacing, 1e-10);
+    }
+  }
+
+  // 2. Non-cubic FCC box: closes the tightest axis seamlessly while staying isotropic
+  {
+    constexpr std::array<double, 3> boxLength = {10.0, 6.0, 8.0};
+    constexpr std::array<double, 3> bottomLeft = {1.0, -2.0, 0.5};
+    constexpr double density = 1.0;
+    const double s0 = std::cbrt(std::sqrt(2.0) / density);
+
+    const CubeClosestPacked cube(velocity, typeId, boxLength, bottomLeft, density,
+                                 CubeClosestPacked::LatticeStructure::FCC, true);
+    const double spacing = cube.getParticleSpacing();
+    const double a = std::sqrt(2.0) * spacing;
+    EXPECT_GE(spacing, s0);
+
+    std::vector<ParticleType> particles;
+    cube.generate(particles);
+    ASSERT_EQ(particles.size(), cube.getParticlesTotal());
+
+    // At least one axis fits an exact integer number of unit cells (margin == a / 4)
+    bool hasSeamlessAxis = false;
+    for (size_t d = 0; d < 3; ++d) {
+      if (std::abs((particles[0].getR()[d] - bottomLeft[d]) - a / 4.0) < 1e-10) {
+        hasSeamlessAxis = true;
+      }
+    }
+    EXPECT_TRUE(hasSeamlessAxis);
+
+    double minPeriodicDistSq = std::numeric_limits<double>::max();
+    for (size_t i = 0; i < particles.size(); ++i) {
+      for (size_t j = i + 1; j < particles.size(); ++j) {
+        auto diff = autopas::utils::ArrayMath::sub(particles[i].getR(), particles[j].getR());
+        for (size_t d = 0; d < 3; ++d) {
+          diff[d] -= boxLength[d] * std::round(diff[d] / boxLength[d]);
+        }
+        minPeriodicDistSq = std::min(minPeriodicDistSq, autopas::utils::ArrayMath::dot(diff, diff));
+      }
+    }
+    EXPECT_NEAR(std::sqrt(minPeriodicDistSq), spacing, 1e-10);
+  }
+
+  // 3. Cubic HCP box: closes the tightest HCP axis (y: 5 cells -> spacing = 2 / sqrt(3)) while keeping distance >= s0
+  {
+    constexpr std::array<double, 3> boxLength = {10.0, 10.0, 10.0};
+    constexpr std::array<double, 3> bottomLeft = {0.0, 0.0, 0.0};
+    constexpr double density = 1.0;
+    const double s0 = std::cbrt(std::sqrt(2.0) / density);
+    const double expectedSpacing = 2.0 / std::sqrt(3.0);
+    const double expectedYOffset = expectedSpacing * std::sqrt(1. / 12.);
+
+    const CubeClosestPacked cube(velocity, typeId, boxLength, bottomLeft, density,
+                                 CubeClosestPacked::LatticeStructure::HCP, true);
+    const double spacing = cube.getParticleSpacing();
+    EXPECT_GE(spacing, s0);
+    EXPECT_NEAR(spacing, expectedSpacing, 1e-10);
+    EXPECT_EQ(cube.getParticlesTotal(), 800);
+
+    std::vector<ParticleType> particles;
+    cube.generate(particles);
+    ASSERT_EQ(particles.size(), 800);
+    EXPECT_NEAR(particles[0].getR()[1], bottomLeft[1] + expectedYOffset, 1e-10);
+
+    double minPeriodicDistSq = std::numeric_limits<double>::max();
+    for (size_t i = 0; i < particles.size(); ++i) {
+      for (size_t j = i + 1; j < particles.size(); ++j) {
+        auto diff = autopas::utils::ArrayMath::sub(particles[i].getR(), particles[j].getR());
+        for (size_t d = 0; d < 3; ++d) {
+          diff[d] -= boxLength[d] * std::round(diff[d] / boxLength[d]);
+        }
+        minPeriodicDistSq = std::min(minPeriodicDistSq, autopas::utils::ArrayMath::dot(diff, diff));
+      }
+    }
+    EXPECT_NEAR(std::sqrt(minPeriodicDistSq), spacing, 1e-10);
+  }
+}
+
+/**
+ * Checks centered FCC/HCP generator edge cases: degenerate inputs (non-positive spacing, zero/inverted boxes),
+ * sub-spacing thin dimensions (including HCP thin X), and density optimization edge paths (thin slabs requiring binary
+ * search + uniform expansion, all-thin 1-particle boxes, and large cell counts for relative floor tolerance).
+ */
+TEST_F(GeneratorsTest, CubeClosestPackedCenteredEdgeCases) {
+  using autopas::generators::ClosestPackedGenerator::LatticeStructure;
+
+  // 1. Degenerate inputs (non-positive spacing, zero or inverted box extents)
+  for (const auto structure : {LatticeStructure::FCC, LatticeStructure::HCP}) {
+    const std::vector<std::tuple<std::array<double, 3>, std::array<double, 3>, double>> degenerateCases = {
+        {{0.0, 0.0, 0.0}, {4.0, 4.0, 4.0}, 0.0},
+        {{0.0, 0.0, 0.0}, {4.0, 4.0, 4.0}, -1.0},
+        {{0.0, 0.0, 0.0}, {4.0, 0.0, 4.0}, 1.0},
+        {{0.0, 2.0, 0.0}, {4.0, 1.0, 4.0}, 1.0},
+    };
+    for (const auto &[boxMin, boxMax, spacing] : degenerateCases) {
+      EXPECT_EQ(
+          autopas::generators::ClosestPackedGenerator::calculateParticleCount(boxMin, boxMax, spacing, structure, true),
+          0);
+      std::vector<ParticleType> particles;
+      autopas::generators::PseudoContainer container(particles);
+      autopas::generators::ClosestPackedGenerator::fillWithParticles(container, boxMin, boxMax, ParticleType{}, spacing,
+                                                                     structure, true);
+      EXPECT_TRUE(particles.empty());
+    }
+  }
+
+  // 2. Sub-spacing thin dimensions (boxLength < spacing, including HCP thin X and all-thin boxes)
+  for (const auto structure : {LatticeStructure::FCC, LatticeStructure::HCP}) {
+    const std::vector<std::array<double, 3>> subSpacingBoxes = {
+        {0.5, 4.0, 4.0},
+        {0.5, 0.5, 0.5},
+    };
+    for (const auto &boxLength : subSpacingBoxes) {
+      constexpr std::array<double, 3> boxMin = {1.0, -1.0, 2.0};
+      const std::array<double, 3> boxMax = autopas::utils::ArrayMath::add(boxMin, boxLength);
+      constexpr double spacing = 1.0;
+
+      const size_t expectedCount =
+          autopas::generators::ClosestPackedGenerator::calculateParticleCount(boxMin, boxMax, spacing, structure, true);
+      std::vector<ParticleType> particles;
+      autopas::generators::PseudoContainer container(particles);
+      autopas::generators::ClosestPackedGenerator::fillWithParticles(container, boxMin, boxMax, ParticleType{}, spacing,
+                                                                     structure, true);
+      ASSERT_EQ(particles.size(), expectedCount);
+      ASSERT_GT(particles.size(), 0);
+
+      std::array<double, 3> minCoord = particles[0].getR();
+      std::array<double, 3> maxCoord = particles[0].getR();
+      for (const auto &p : particles) {
+        for (size_t d = 0; d < 3; ++d) {
+          EXPECT_GE(p.getR()[d], boxMin[d]);
+          EXPECT_LT(p.getR()[d], boxMax[d]);
+          minCoord[d] = std::min(minCoord[d], p.getR()[d]);
+          maxCoord[d] = std::max(maxCoord[d], p.getR()[d]);
+        }
+      }
+      for (size_t d = 0; d < 3; ++d) {
+        EXPECT_NEAR(minCoord[d] - boxMin[d], boxMax[d] - maxCoord[d], 1e-10);
+      }
+    }
+  }
+
+  // 3. Density optimization edge paths with centered = true
+  for (const auto structure : {LatticeStructure::FCC, LatticeStructure::HCP}) {
+    constexpr double density = 1.0;
+    const double s0 = std::cbrt(std::sqrt(2.0) / density);
+
+    // 3a. Thin slab where countAtExactSpacing > targetParticles (exercises binary search + uniform fit expansion)
+    {
+      constexpr std::array<double, 3> boxMin = {0.0, 0.0, 0.0};
+      constexpr std::array<double, 3> boxMax = {10.0, 10.0, 0.2};
+      const size_t countAtS0 =
+          autopas::generators::ClosestPackedGenerator::calculateParticleCount(boxMin, boxMax, s0, structure, true);
+      ASSERT_GT(countAtS0, 20);  // targetParticles = round(1.0 * 20.0) = 20
+
+      const double optimizedSpacing = autopas::generators::ClosestPackedGenerator::optimizeSpacingForDensity(
+          boxMin, boxMax, density, structure, true);
+      EXPECT_GE(optimizedSpacing, s0);
+
+      const size_t expectedCount = autopas::generators::ClosestPackedGenerator::calculateParticleCount(
+          boxMin, boxMax, optimizedSpacing, structure, true);
+      std::vector<ParticleType> particles;
+      autopas::generators::PseudoContainer container(particles);
+      autopas::generators::ClosestPackedGenerator::fillWithParticles(container, boxMin, boxMax, ParticleType{},
+                                                                     optimizedSpacing, structure, true);
+      ASSERT_EQ(particles.size(), expectedCount);
+      EXPECT_LT(particles.size(), countAtS0);
+      // All particles sit on the z-midpoint plane
+      for (const auto &p : particles) {
+        EXPECT_NEAR(p.getR()[2], 0.1, 1e-10);
+      }
+    }
+
+    // 3b. All-thin tiny box (cells == 0 in all dimensions, exercises non-finite maxFittingSpacing guard)
+    {
+      constexpr std::array<double, 3> boxMin = {0.0, 0.0, 0.0};
+      constexpr std::array<double, 3> boxMax = {0.5, 0.5, 0.5};
+      const double optimizedSpacing = autopas::generators::ClosestPackedGenerator::optimizeSpacingForDensity(
+          boxMin, boxMax, density, structure, true);
+      EXPECT_GE(optimizedSpacing, s0);
+
+      std::vector<ParticleType> particles;
+      autopas::generators::PseudoContainer container(particles);
+      autopas::generators::ClosestPackedGenerator::fillWithParticles(container, boxMin, boxMax, ParticleType{},
+                                                                     optimizedSpacing, structure, true);
+      ASSERT_EQ(particles.size(), 1);
+      for (size_t d = 0; d < 3; ++d) {
+        EXPECT_NEAR(particles[0].getR()[d], 0.25, 1e-10);
+      }
+    }
+
+    // 3c. Large cell count O(1) check (relative floorTolerance preserves exact count under uniform fit expansion)
+    {
+      constexpr std::array<double, 3> boxMin = {0.0, 0.0, 0.0};
+      constexpr std::array<double, 3> boxMax = {1000.0, 1000.0, 1000.0};
+      const size_t countAtS0 =
+          autopas::generators::ClosestPackedGenerator::calculateParticleCount(boxMin, boxMax, s0, structure, true);
+      const double optimizedSpacing = autopas::generators::ClosestPackedGenerator::optimizeSpacingForDensity(
+          boxMin, boxMax, density, structure, true);
+      EXPECT_GE(optimizedSpacing, s0);
+      const size_t countAtOptimized = autopas::generators::ClosestPackedGenerator::calculateParticleCount(
+          boxMin, boxMax, optimizedSpacing, structure, true);
+      EXPECT_EQ(countAtOptimized, countAtS0);
+    }
   }
 }
 
