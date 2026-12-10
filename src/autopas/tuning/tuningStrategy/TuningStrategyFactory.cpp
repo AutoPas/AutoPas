@@ -10,6 +10,7 @@
 #include "autopas/tuning/tuningStrategy/MPIParallelizedStrategy.h"
 #include "autopas/tuning/tuningStrategy/PredictiveTuning.h"
 #include "autopas/tuning/tuningStrategy/RandomSearch.h"
+#include "autopas/tuning/tuningStrategy/SimulatedAnnealing.h"
 #include "autopas/tuning/tuningStrategy/SlowConfigFilter.h"
 #include "autopas/tuning/tuningStrategy/SortByName.h"
 #include "autopas/tuning/tuningStrategy/TuningStrategyFactoryInfo.h"
@@ -28,7 +29,16 @@ std::unique_ptr<TuningStrategyInterface> generateTuningStrategy(const std::set<C
   std::unique_ptr<TuningStrategyInterface> tuningStrategy = nullptr;
   switch (static_cast<TuningStrategyOption>(tuningStrategyOption)) {
     case TuningStrategyOption::randomSearch: {
-      tuningStrategy = std::make_unique<RandomSearch>(info.maxEvidence, std::random_device()());
+      const auto seed = info.tuningStrategySeed == 0 ? std::random_device()() : info.tuningStrategySeed;
+      tuningStrategy = std::make_unique<RandomSearch>(info.maxEvidence, seed);
+      break;
+    }
+
+    case TuningStrategyOption::simulatedAnnealing: {
+      const auto seed = info.tuningStrategySeed == 0 ? std::random_device()() : info.tuningStrategySeed;
+      tuningStrategy =
+          std::make_unique<SimulatedAnnealing>(info.maxEvidence, seed, info.saInitialTemperature, info.saEndTemperature,
+                                               info.saExclusionFactor, info.saLevelChangeVariance);
       break;
     }
 

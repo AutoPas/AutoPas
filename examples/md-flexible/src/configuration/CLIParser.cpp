@@ -101,6 +101,11 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       config.tuningPhases,
       config.tuningSamples,
       config.tuningStrategyOptions,
+      config.tuningStrategySeed,
+      config.saInitialTemperature,
+      config.saEndTemperature,
+      config.saExclusionFactor,
+      config.saLevelChangeVariance,
       config.useLOESSSmoothening,
       config.useThermostat,
       config.useTuningLogger,
@@ -280,6 +285,67 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
           }
         } catch (const exception &) {
           cerr << "Error parsing number of tuning max evidence: " << optarg << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.tuningStrategySeed)::getoptChar: {
+        try {
+          config.tuningStrategySeed.value = stoul(strArg);
+        } catch (const exception &) {
+          cerr << "Error parsing tuning strategy seed: " << optarg << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.saInitialTemperature)::getoptChar: {
+        try {
+          config.saInitialTemperature.value = stod(strArg);
+          if (config.saInitialTemperature.value <= 0) {
+            cerr << "Initial temperature has to be greater than zero." << endl;
+            displayHelp = true;
+          }
+        } catch (const exception &) {
+          cerr << "Error parsing initial temperature: " << optarg << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.saEndTemperature)::getoptChar: {
+        try {
+          config.saEndTemperature.value = stod(strArg);
+          if (config.saEndTemperature.value <= 0) {
+            cerr << "End temperature has to be greater than zero." << endl;
+            displayHelp = true;
+          }
+        } catch (const exception &) {
+          cerr << "Error parsing end temperature: " << optarg << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.saExclusionFactor)::getoptChar: {
+        try {
+          config.saExclusionFactor.value = stod(strArg);
+          if (config.saExclusionFactor.value <= 0) {
+            cerr << "Exclusion factor has to be greater than zero." << endl;
+            displayHelp = true;
+          }
+        } catch (const exception &) {
+          cerr << "Error parsing exclusion factor: " << optarg << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.saLevelChangeVariance)::getoptChar: {
+        try {
+          config.saLevelChangeVariance.value = stod(strArg);
+          if (config.saLevelChangeVariance.value <= 0) {
+            cerr << "Level change variance has to be greater than zero." << endl;
+            displayHelp = true;
+          }
+        } catch (const exception &) {
+          cerr << "Error parsing level change variance: " << optarg << endl;
           displayHelp = true;
         }
         break;
