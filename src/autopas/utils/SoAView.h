@@ -97,7 +97,27 @@ class SoAView {
     return (addr % alignment) == 0;
   }
 
+  /**
+   * Whether all selected attributes allow full blocks of the requested lane count.
+   * Any excess lanes must be constructed padding after the logical end of each
+   * attribute. Interior views can use this path only if their size is a multiple of lanes.
+   * Alignment must be checked separately. Recheck after modifying the underlying SoA.
+   * @param lanes Number of elements per SIMD block.
+   * @return True if all selected attributes cover the view rounded up to full blocks.
+   */
+  template <size_t... attributes>
+  [[nodiscard]] bool hasPaddedTail(size_t lanes) const {
+    if (_soa == nullptr or lanes == 0) return false;
+    const size_t extra = (lanes - size() % lanes) % lanes;
+    if (extra == 0) return ((_endIndex <= _soa->_lengths[attributes]) and ...);
+    if (_endIndex != _soa->size()) return false;
+    return (((_endIndex == _soa->_lengths[attributes]) and
+             (extra <= _soa->soaStorage.template get<attributes>().size() - _endIndex)) and
+            ...);
+  }
+
  private:
+  friend class SoA<SoAArraysType>;
   /**
    * The underlying SoA.
    */

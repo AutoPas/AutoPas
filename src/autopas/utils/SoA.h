@@ -7,8 +7,10 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
 #include <map>
+#include <stdexcept>
 #include <tuple>
 #include <vector>
 
@@ -21,7 +23,9 @@
 namespace autopas {
 
 /**
- * Structur of the array class.
+ * Structure of arrays with independent logical attribute lengths. Each attribute owns
+ * value-initialized SIMD padding, rounded in elements to a cache-line-sized block.
+ * Raw pointers may access padding only after checking SoAView::hasPaddedTail().
  * @tparam SoAArraysType The SoAArrayType to be used for storage.
  */
 template <class SoAArraysType>
@@ -43,7 +47,7 @@ class SoA {
    * @param length new length.
    */
   void resizeArrays(size_t length) {
-    soaStorage.apply([=](auto &list) { list.resize(length); });
+    forEachAttribute([&](auto index) { resizeAttribute<index.value>(length); });
   }
 
   /**
@@ -53,7 +57,9 @@ class SoA {
    */
   template <std::size_t attribute>
   void push(const double value) {
-    soaStorage.template get<attribute>().push_back(value);
+    const auto index = _lengths[attribute];
+    resizeAttribute<attribute>(index + 1);
+    begin<attribute>()[index] = value;
   }
 
   /**
@@ -65,7 +71,8 @@ class SoA {
    */
   template <int attribute, class ValueType>
   void write(size_t particleId, const ValueType &value) {
-    soaStorage.template get<attribute>().at(particleId) = value;
+    checkIndex<attribute>(particleId);
+    begin<attribute>()[particleId] = value;
   }
 
   /**
@@ -74,7 +81,7 @@ class SoA {
    */
   void append(const SoA<SoAArraysType> &other) {
     if (other.size() > 0) {
-      append_impl(other.soaStorage, std::make_index_sequence<std::tuple_size<SoAArraysType>::value>{});
+      append_impl(other, std::make_index_sequence<std::tuple_size<SoAArraysType>::value>{});
     }
   }
 
@@ -97,7 +104,7 @@ class SoA {
   void append(const SoA<SoAArraysType> &other) {
     if (other.size() > 0) {
       const auto newSize = size() + other.size();
-      append_impl(other.soaStorage, std::index_sequence<attributes...>{});
+      append_impl(other, std::index_sequence<attributes...>{});
       resizeArrays(newSize);
     }
   }
@@ -154,7 +161,8 @@ class SoA {
    */
   template <std::size_t attribute>
   auto read(size_t particleId) const {
-    return soaStorage.template get<attribute>().at(particleId);
+    checkIndex<attribute>(particleId);
+    return begin<attribute>()[particleId];
   }
 
   /**
@@ -185,17 +193,14 @@ class SoA {
    * @return Number of particles.
    */
   inline size_t size() const {
-    size_t maxLength = 0;
-    utils::TupleUtils::for_each(soaStorage.getTuple(), [&](auto &v) { maxLength = std::max(maxLength, v.size()); });
-    return maxLength;
+    if constexpr (std::tuple_size_v<SoAArraysType> == 0) return 0;
+    return *std::max_element(_lengths.begin(), _lengths.end());
   }
 
   /**
    * delete all particles in the soa
    */
-  void clear() {
-    soaStorage.apply([](auto &list) { list.clear(); });
-  }
+  void clear() { resizeArrays(0); }
 
   /**
    * swap the position of two particles in the soa
@@ -203,6 +208,10 @@ class SoA {
    * @param b position of the second particle
    */
   void swap(std::size_t a, std::size_t b) {
+    // A logical particle must exist in every column being swapped.
+    for (const auto length : _lengths) {
+      if (a >= length or b >= length) throw std::out_of_range("SoA swap exceeds logical attribute size");
+    }
     soaStorage.apply([=](auto &list) { std::swap(list[a], list[b]); });
   }
 
@@ -210,7 +219,10 @@ class SoA {
    * Delete the last particle in the SoA.
    */
   void pop_back() {
-    soaStorage.apply([](auto &list) { list.pop_back(); });
+    forEachAttribute([&](auto index) {
+      const auto length = _lengths[index];
+      if (length > 0) resizeAttribute<index.value>(length - 1);
+    });
   }
 
   /**
@@ -234,7 +246,7 @@ class SoA {
   // actual implementation of read
   template <int attribute, int... attributes, class ValueArrayType>
   void read_impl(size_t particleId, ValueArrayType &values, int _current = 0) const {
-    values[_current] = soaStorage.template get<attribute>().at(particleId);
+    values[_current] = read<attribute>(particleId);
     read_impl<attributes...>(particleId, values, _current + 1);
   }
 
@@ -246,7 +258,7 @@ class SoA {
   // uses a recursive call.
   template <int attribute, int... attributes, class ValueArrayType>
   void write_impl(size_t particleId, const ValueArrayType &values, int _current = 0) {
-    soaStorage.template get<attribute>().at(particleId) = values[_current];
+    write<attribute>(particleId, values[_current]);
     write_impl<attributes...>(particleId, values, _current + 1);
   }
 
@@ -254,35 +266,66 @@ class SoA {
   template <class ValueArrayType>
   void write_impl(size_t particleId, const ValueArrayType &values, int _current = 0) {}
 
-  // helper function to append a single array
-  template <std::size_t attribute>
-  void appendSingleArray(const utils::SoAStorage<SoAArraysType> &valArrays) {
-    auto &currentVector = soaStorage.template get<attribute>();
-    auto &otherVector = valArrays.template get<attribute>();
-    currentVector.insert(currentVector.end(), otherVector.begin(), otherVector.end());
+  template <size_t attribute>
+  void checkIndex(size_t index) const {
+    if (index >= _lengths[attribute]) throw std::out_of_range("SoA attribute index out of range");
   }
 
-  // helper function to append a single array
-  template <std::size_t attribute>
-  void appendSingleArray(const SoAView<SoAArraysType> &valArrays) {
-    auto &currentVector = soaStorage.template get<attribute>();
-    auto otherVectorIterator = valArrays.template begin<attribute>();
-    currentVector.insert(currentVector.end(), otherVectorIterator, otherVectorIterator + valArrays.size());
+  template <size_t attribute>
+  void resizeAttribute(size_t length) {
+    auto &data = soaStorage.template get<attribute>();
+    using T = typename std::tuple_element_t<attribute, SoAArraysType>::value_type;
+    // Keep up to a cache line of constructed elements per final SIMD block.
+    constexpr size_t block = std::max<size_t>(1, DEFAULT_CACHE_LINE_SIZE / sizeof(T));
+    const size_t extra = (block - length % block) % block;
+    if (length > data.max_size() - extra) throw std::length_error("SoA attribute too large");
+    const auto oldLength = _lengths[attribute];
+    if (length == oldLength) return;
+    const auto oldStorageSize = data.size();
+    data.resize(length + extra);
+    // Discard removed particles and clear any former writable padding that becomes logical.
+    if (length < oldLength) {
+      std::fill(data.begin() + length, data.end(), T{});
+    } else {
+      std::fill(data.begin() + oldLength, data.begin() + std::min(length, oldStorageSize), T{});
+    }
+    _lengths[attribute] = length;
   }
 
-  // actual implementation of append
+  template <class F>
+  static void forEachAttribute(F f) {
+    [&]<size_t... I>(std::index_sequence<I...>) { (f(std::integral_constant<size_t, I>{}), ...); }
+    (std::make_index_sequence<std::tuple_size_v<SoAArraysType>>{});
+  }
+
+  template <size_t attribute>
+  void appendRange(const SoA &source, size_t start, size_t count) {
+    if (count == 0) return;
+    if (start > source._lengths[attribute] or count > source._lengths[attribute] - start)
+      throw std::out_of_range("SoA view exceeds logical attribute size");
+    const size_t offset = _lengths[attribute];
+    if (count > soaStorage.template get<attribute>().max_size() - offset)
+      throw std::length_error("SoA attribute too large");
+    resizeAttribute<attribute>(offset + count);
+    // Resolve the source pointer after resizing: the source may refer to this SoA.
+    std::copy_n(source.template begin<attribute>() + start, count, begin<attribute>() + offset);
+  }
+
   template <std::size_t... Is>
-  void append_impl(const utils::SoAStorage<SoAArraysType> &valArrays, std::index_sequence<Is...>) {
-    // fold expression
-    (appendSingleArray<Is>(valArrays), ...);
+  void append_impl(const SoA &source, std::index_sequence<Is...>) {
+    (appendRange<Is>(source, 0, source._lengths[Is]), ...);
   }
 
-  // actual implementation of append
   template <std::size_t... Is>
-  void append_impl(const SoAView<SoAArraysType> &valArrays, std::index_sequence<Is...>) {
-    // fold expression
-    (appendSingleArray<Is>(valArrays), ...);
+  void append_impl(const SoAView<SoAArraysType> &view, std::index_sequence<Is...>) {
+    // Before changing the target, perform a preliminary check of the sparse columns.
+    if (((view._endIndex > view._soa->_lengths[Is]) or ...))
+      throw std::out_of_range("SoA view exceeds logical attribute size");
+    (appendRange<Is>(*view._soa, view._startIndex, view.size()), ...);
   }
+
+  friend class SoAView<SoAArraysType>;
+  std::array<size_t, std::tuple_size_v<SoAArraysType>> _lengths{};
 
   // ------------- members ---------------
 
