@@ -6,6 +6,11 @@
 
 #include "ATMFunctorHWYTest.h"
 
+#include <algorithm>
+#include <bit>
+#include <cstdint>
+#include <limits>
+
 #include "autopas/cells/FullParticleCell.h"
 #include "autopas/particles/ParticleDefinitions.h"
 #include "autopas/utils/generators/UniformGenerator.h"
@@ -202,8 +207,8 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYThreeCells(bool newton3, bo
   atmFunctorHWY.initTraversal();
   atmFunctorNoHWY.initTraversal();
 
-  assertTripletEqual(cell1HWY, cell1NoHWY, cell2HWY, cell2NoHWY, cell3HWY, cell3NoHWY, AoSParticlesEqual,
-                     "after copy initialization.");
+  ASSERT_NO_FATAL_FAILURE(assertTripletEqual(cell1HWY, cell1NoHWY, cell2HWY, cell2NoHWY, cell3HWY, cell3NoHWY,
+                                             AoSParticlesEqual, "after copy initialization."));
 
   atmFunctorNoHWY.SoALoader(cell1NoHWY, cell1NoHWY._particleSoABuffer, 0, /*skipSoAResize*/ false);
   atmFunctorNoHWY.SoALoader(cell2NoHWY, cell2NoHWY._particleSoABuffer, 0, /*skipSoAResize*/ false);
@@ -212,21 +217,21 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYThreeCells(bool newton3, bo
   atmFunctorHWY.SoALoader(cell2HWY, cell2HWY._particleSoABuffer, 0, /*skipSoAResize*/ false);
   atmFunctorHWY.SoALoader(cell3HWY, cell3HWY._particleSoABuffer, 0, /*skipSoAResize*/ false);
 
-  assertTripletEqual(
+  ASSERT_NO_FATAL_FAILURE(assertTripletEqual(
       cell1HWY._particleSoABuffer, cell1NoHWY._particleSoABuffer, cell2HWY._particleSoABuffer,
       cell2NoHWY._particleSoABuffer, cell3HWY._particleSoABuffer, cell3NoHWY._particleSoABuffer,
-      [](const auto &a, const auto &b) { return ATMFunctorHWYTest::SoAParticlesEqual(a, b); }, "after loading.");
+      [](const auto &a, const auto &b) { return ATMFunctorHWYTest::SoAParticlesEqual(a, b); }, "after loading."));
 
   atmFunctorNoHWY.SoAFunctorTriple(cell1NoHWY._particleSoABuffer, cell2NoHWY._particleSoABuffer,
                                    cell3NoHWY._particleSoABuffer, newton3);
   atmFunctorHWY.SoAFunctorTriple(cell1HWY._particleSoABuffer, cell2HWY._particleSoABuffer, cell3HWY._particleSoABuffer,
                                  newton3);
 
-  assertTripletEqual(
+  ASSERT_NO_FATAL_FAILURE(assertTripletEqual(
       cell1HWY._particleSoABuffer, cell1NoHWY._particleSoABuffer, cell2HWY._particleSoABuffer,
       cell2NoHWY._particleSoABuffer, cell3HWY._particleSoABuffer, cell3NoHWY._particleSoABuffer,
       [](const auto &a, const auto &b) { return ATMFunctorHWYTest::SoAParticlesEqual(a, b); },
-      "after applying functor.");
+      "after applying functor."));
 
   atmFunctorHWY.SoAExtractor(cell1HWY, cell1HWY._particleSoABuffer, 0);
   atmFunctorHWY.SoAExtractor(cell2HWY, cell2HWY._particleSoABuffer, 0);
@@ -235,8 +240,8 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYThreeCells(bool newton3, bo
   atmFunctorHWY.SoAExtractor(cell2NoHWY, cell2NoHWY._particleSoABuffer, 0);
   atmFunctorHWY.SoAExtractor(cell3NoHWY, cell3NoHWY._particleSoABuffer, 0);
 
-  assertTripletEqual(cell1HWY, cell1NoHWY, cell2HWY, cell2NoHWY, cell3HWY, cell3NoHWY, AoSParticlesEqual,
-                     "after extracting.");
+  ASSERT_NO_FATAL_FAILURE(assertTripletEqual(cell1HWY, cell1NoHWY, cell2HWY, cell2NoHWY, cell3HWY, cell3NoHWY,
+                                             AoSParticlesEqual, "after extracting."));
 
   atmFunctorHWY.endTraversal(newton3);
   atmFunctorNoHWY.endTraversal(newton3);
@@ -308,33 +313,35 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYTwoCells(bool newton3, bool
   atmFunctorHWY.initTraversal();
   atmFunctorNoHWY.initTraversal();
 
-  assertPairEqual(cell1HWY, cell1NoHWY, cell2HWY, cell2NoHWY, AoSParticlesEqual, "after copy initialization.");
+  ASSERT_NO_FATAL_FAILURE(
+      assertPairEqual(cell1HWY, cell1NoHWY, cell2HWY, cell2NoHWY, AoSParticlesEqual, "after copy initialization."));
 
   atmFunctorNoHWY.SoALoader(cell1NoHWY, cell1NoHWY._particleSoABuffer, 0, /*skipSoAResize*/ false);
   atmFunctorNoHWY.SoALoader(cell2NoHWY, cell2NoHWY._particleSoABuffer, 0, /*skipSoAResize*/ false);
   atmFunctorHWY.SoALoader(cell1HWY, cell1HWY._particleSoABuffer, 0, /*skipSoAResize*/ false);
   atmFunctorHWY.SoALoader(cell2HWY, cell2HWY._particleSoABuffer, 0, /*skipSoAResize*/ false);
 
-  assertPairEqual(
+  ASSERT_NO_FATAL_FAILURE(assertPairEqual(
       cell1HWY._particleSoABuffer, cell1NoHWY._particleSoABuffer, cell2HWY._particleSoABuffer,
       cell2NoHWY._particleSoABuffer,
-      [](const auto &a, const auto &b) { return ATMFunctorHWYTest::SoAParticlesEqual(a, b); }, "after loading.");
+      [](const auto &a, const auto &b) { return ATMFunctorHWYTest::SoAParticlesEqual(a, b); }, "after loading."));
 
   atmFunctorNoHWY.SoAFunctorPair(cell1NoHWY._particleSoABuffer, cell2NoHWY._particleSoABuffer, newton3);
   atmFunctorHWY.SoAFunctorPair(cell1HWY._particleSoABuffer, cell2HWY._particleSoABuffer, newton3);
 
-  assertPairEqual(
+  ASSERT_NO_FATAL_FAILURE(assertPairEqual(
       cell1HWY._particleSoABuffer, cell1NoHWY._particleSoABuffer, cell2HWY._particleSoABuffer,
       cell2NoHWY._particleSoABuffer,
       [](const auto &a, const auto &b) { return ATMFunctorHWYTest::SoAParticlesEqual(a, b); },
-      "after applying functor.");
+      "after applying functor."));
 
   atmFunctorHWY.SoAExtractor(cell1HWY, cell1HWY._particleSoABuffer, 0);
   atmFunctorHWY.SoAExtractor(cell2HWY, cell2HWY._particleSoABuffer, 0);
   atmFunctorHWY.SoAExtractor(cell1NoHWY, cell1NoHWY._particleSoABuffer, 0);
   atmFunctorHWY.SoAExtractor(cell2NoHWY, cell2NoHWY._particleSoABuffer, 0);
 
-  assertPairEqual(cell1HWY, cell1NoHWY, cell2HWY, cell2NoHWY, AoSParticlesEqual, "after extracting.");
+  ASSERT_NO_FATAL_FAILURE(
+      assertPairEqual(cell1HWY, cell1NoHWY, cell2HWY, cell2NoHWY, AoSParticlesEqual, "after extracting."));
 
   atmFunctorHWY.endTraversal(newton3);
   atmFunctorNoHWY.endTraversal(newton3);
@@ -486,6 +493,38 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYAoS(bool newton3, bool doDe
 
   EXPECT_NEAR(atmFunctorHWY.getPotentialEnergy(), atmFunctorNoHWY.getPotentialEnergy(), _maxError) << "global uPot";
   EXPECT_NEAR(atmFunctorHWY.getVirial(), atmFunctorNoHWY.getVirial(), _maxError) << "global virial";
+}
+
+TEST(ATMFunctorHWYViewTest, newton3PreservesForcesBeyondAlignedView) {
+  const size_t lanes = mdLib::_vecLengthDouble;
+  if (lanes == 1) GTEST_SKIP() << "A partial vector requires multiple lanes.";
+
+  mdLib::AxilrodTellerMutoFunctorHWY<Molecule> functor(5.);
+  functor.setParticleProperties(1.);
+  FMCell first, second, third;
+  first.addParticle(Molecule({0., 0., 0.}, {}, 0, 0));
+  second.addParticle(Molecule({1., 0., 0.}, {}, 1, 0));
+  const size_t viewSize = lanes + 1;
+  for (size_t k = 0; k < 2 * lanes; ++k) {
+    third.addParticle(Molecule({0., 1., static_cast<double>(k) / viewSize}, {}, k + 2, 0));
+  }
+  functor.SoALoader(first, first._particleSoABuffer, 0, false);
+  functor.SoALoader(second, second._particleSoABuffer, 0, false);
+  functor.SoALoader(third, third._particleSoABuffer, 0, false);
+
+  // Even adding zero can quiet a signaling NaN. Compare bits to detect writes past the view.
+  auto *fx = third._particleSoABuffer.begin<Molecule::AttributeNames::forceX>();
+  const double sentinel = std::numeric_limits<double>::signaling_NaN();
+  std::fill(fx + viewSize, fx + 2 * lanes, sentinel);
+  auto view = third._particleSoABuffer.constructView(0, viewSize);
+  functor.initTraversal();
+  functor.SoAFunctorTriple(first._particleSoABuffer, second._particleSoABuffer, view, true);
+  functor.endTraversal(true);
+
+  EXPECT_NE(fx[viewSize - 1], 0.);
+  for (size_t k = viewSize; k < 2 * lanes; ++k) {
+    EXPECT_EQ(std::bit_cast<uint64_t>(fx[k]), std::bit_cast<uint64_t>(sentinel));
+  }
 }
 
 TEST_P(ATMFunctorHWYTest, testATMFunctorVSATMFunctorHWYAoS) {

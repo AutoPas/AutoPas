@@ -1100,10 +1100,12 @@ class AxilrodTellerMutoFunctorHWY
     const auto distYKIVec = highway::Neg(distYKIVecNeg);
     const auto distZKIVec = highway::Neg(distZKIVecNeg);
 
-    // Since autopas::OwnershipState::dummy == 0, we can use MaskedLoad in the remainder-case, as it sets the remaining
-    // lanes to 0
-    const auto ownershipK =
-        highway::MaskedLoad(remainderMask, tag_long, reinterpret_cast<const int64_t *>(&ownedStatePtr[k]));
+    // LoadN zeroes inactive lanes, which corresponds to dummy ownership.
+    const auto loadParticleIndices = [&](const int64_t *ptr) {
+      if (numLanesToProcess == _vecLengthDouble) return highway::Load(tag_long, ptr);
+      return highway::LoadN(tag_long, ptr, numLanesToProcess);
+    };
+    const auto ownershipK = loadParticleIndices(reinterpret_cast<const int64_t *>(&ownedStatePtr[k]));
 
     // calculate cutoff-masks between i<->k and j<->k
     const auto maskJK = highway::Le(distSquaredJKVec, highway::Set(tag_double, _cutoffSquared));
@@ -1125,8 +1127,7 @@ class AxilrodTellerMutoFunctorHWY
     // load nus
     auto nu = highway::Set(tag_double, const_nu);
     if constexpr (useMixing) {
-      const auto typeKIndices =
-          highway::MaskedLoad(remainderMask, tag_long, reinterpret_cast<const int64_t *>(&typePtrK[k]));
+      const auto typeKIndices = loadParticleIndices(reinterpret_cast<const int64_t *>(&typePtrK[k]));
       nu = _PPLibrary->get().getMixingNuHWY(typePtrI[i], typePtrJ[j], typeKIndices, numLanesToProcess);
     }
 
@@ -1221,17 +1222,17 @@ class AxilrodTellerMutoFunctorHWY
       const auto forceKZ = highway::Neg(forceIZ + forceJZ);
 
       // Store force acting on particle k.
-      const VectorDouble fxK = loadPacked(tag_double, &fxPtr[k]);
-      const VectorDouble fyK = loadPacked(tag_double, &fyPtr[k]);
-      const VectorDouble fzK = loadPacked(tag_double, &fzPtr[k]);
-
-      const VectorDouble fxKNew = fxK + forceKX;
-      const VectorDouble fyKNew = fyK + forceKY;
-      const VectorDouble fzKNew = fzK + forceKZ;
-
-      storePacked(tag_double, &fxPtr[k], fxKNew);
-      storePacked(tag_double, &fyPtr[k], fyKNew);
-      storePacked(tag_double, &fzPtr[k], fzKNew);
+      const auto addForce = [&](SoAFloatPrecision *forces, VectorDouble delta) {
+        if (numLanesToProcess == _vecLengthDouble) {
+          highway::Store(highway::Load(tag_double, forces) + delta, tag_double, forces);
+        } else {
+          const auto oldForce = highway::LoadN(tag_double, forces, numLanesToProcess);
+          highway::StoreN(oldForce + delta, tag_double, forces, numLanesToProcess);
+        }
+      };
+      addForce(&fxPtr[k], forceKX);
+      addForce(&fyPtr[k], forceKY);
+      addForce(&fzPtr[k], forceKZ);
 
       if constexpr (countFLOPs) {
         numKernelCallsN3Sum += numLanesToProcess;
@@ -1386,16 +1387,6 @@ class AxilrodTellerMutoFunctorHWY
     }
   }
 
-  template <class Tag, typename T>
-  HWY_INLINE static auto loadPacked(const Tag tag, const T *HWY_RESTRICT ptr) {
-    return highway::Load(tag, ptr);
-  }
-
-  template <class Tag, typename T, typename Vec>
-  HWY_INLINE static void storePacked(const Tag tag, T *HWY_RESTRICT ptr, const Vec &v) {
-    highway::Store(v, tag, ptr);
-  }
-
   template <class... SoAs>
   bool areAllSoAsAligned(const SoAs &...soas) {
     return (isSoAAligned(soas) and ...);
@@ -1424,8 +1415,6 @@ class AxilrodTellerMutoFunctorHWY
    * used to save memory space. In the case of inter-SoA data, a full matrix is occupied. Both data structures allow
    * vectorized loads and stores. However, in the case of a lower packed triangle matrix, no aligned vector instructions
    * are used.
-   *
-   * @tparam LowerTriangle If the matrix should use a lower packed triangle layout
    */
   struct PrecomputeBuffer {
    public:
@@ -1480,10 +1469,9 @@ class AxilrodTellerMutoFunctorHWY
         if constexpr (LowerTriangle) {
           assert(rows == cols and "LowerTriangle requires a square matrix");
 
+          // Packed rows can start at any lane offset. Allow a full LoadU even at the last element.
           const size_t logicalSize = (rows * rows - rows) / 2;
-
-          // SIMD padding so that full vector loads are always safe
-          return ((logicalSize + _vecLengthDouble - 1) / _vecLengthDouble) * _vecLengthDouble;
+          return logicalSize + (_vecLengthDouble - 1);
         } else {
           return rows * _nColsPadded;
         }
@@ -1562,10 +1550,10 @@ class AxilrodTellerMutoFunctorHWY
     }
 
     template <bool LowerTriangle>
-    __attribute__((no_sanitize("address"))) HWY_INLINE void fillHighway(
-        const SoAFloatPrecision *xptr1, const SoAFloatPrecision *yptr1, const SoAFloatPrecision *zptr1,
-        const SoAFloatPrecision *xptr2, const SoAFloatPrecision *yptr2, const SoAFloatPrecision *zptr2,
-        const SoAFloatPrecision cutoffSquared) {
+    HWY_INLINE void fillHighway(const SoAFloatPrecision *xptr1, const SoAFloatPrecision *yptr1,
+                                const SoAFloatPrecision *zptr1, const SoAFloatPrecision *xptr2,
+                                const SoAFloatPrecision *yptr2, const SoAFloatPrecision *zptr2,
+                                const SoAFloatPrecision cutoffSquared) {
       for (size_t i = 0; i < _nRows; ++i) {
         const auto x1v = highway::Set(tag_double, xptr1[i]);
         const auto y1v = highway::Set(tag_double, yptr1[i]);
@@ -1574,27 +1562,12 @@ class AxilrodTellerMutoFunctorHWY
         const auto cutoffSquaredV = highway::Set(tag_double, cutoffSquared);
 
         size_t j = 0;
-        size_t rowLength = 0;
-
-        if constexpr (LowerTriangle) {
-          rowLength = i;
-          if (i == 0) continue;
-        } else {
-          rowLength = _nColsPadded;
-        }
-
-        auto checkLoopCondition = [&]() {
-          if constexpr (LowerTriangle) {
-            return j + _vecLengthDouble <= rowLength;
-          } else {
-            return j < rowLength;
-          }
-        };
-
-        for (; checkLoopCondition(); j += _vecLengthDouble) {
-          const auto x2v = loadPacked(tag_double, &xptr2[j]);
-          const auto y2v = loadPacked(tag_double, &yptr2[j]);
-          const auto z2v = loadPacked(tag_double, &zptr2[j]);
+        // Only the precompute buffer has padded rows. Read positions up to the logical row end.
+        const size_t rowLength = LowerTriangle ? i : _nCols;
+        for (; j + _vecLengthDouble <= rowLength; j += _vecLengthDouble) {
+          const auto x2v = highway::Load(tag_double, &xptr2[j]);
+          const auto y2v = highway::Load(tag_double, &yptr2[j]);
+          const auto z2v = highway::Load(tag_double, &zptr2[j]);
 
           const auto dx = x2v - x1v;
           const auto dy = y2v - y1v;
@@ -1623,7 +1596,6 @@ class AxilrodTellerMutoFunctorHWY
           }
         }
 
-        // Remainder (only used in the LowerTriangle case)
         if (j < rowLength) {
           const size_t width = rowLength - j;
 
