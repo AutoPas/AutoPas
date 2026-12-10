@@ -24,6 +24,7 @@ selector-strategy                    :  Fastest-Absolute-Value
 tuning-metric                        :  time # alternatively: energy
 tuning-strategies                    :  [slow-config-filter, rule-based-tuning, predictive-tuning]
 tuning-interval                      :  5000
+tuning-interval-from-phase-end       :  false
 tuning-samples                       :  3
 output-suffix                        :  usefulNameForLogFiles
 use-LOESS-smoothening                :  false
@@ -35,6 +36,7 @@ box-max                              :  [7.25, 7.25, 7.25]
 cell-size                            :  [1]
 deltaT                               :  0.000001
 pause-simulation-during-tuning       :  true
+mpi-align-tuning-phases              :  true
 aos-sorting-threshold                :  8
 soa-sorting-threshold                :  100
 use-sorting-threshold-benchmark      :  false

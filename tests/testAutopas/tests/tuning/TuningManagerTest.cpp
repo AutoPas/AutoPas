@@ -1159,10 +1159,8 @@ TEST_F(TuningManagerTest, testLiveInfoRouting) {
                              const autopas::EvidenceCollection &evidenceCollection) override {
       return true;
     }
-    bool reset(size_t iteration, size_t tuningPhase, std::vector<autopas::Configuration> &configQueue,
-               const autopas::EvidenceCollection &evidenceCollection) override {
-      return true;
-    }
+    void reset(size_t iteration, size_t tuningPhase, std::vector<autopas::Configuration> &configQueue,
+               const autopas::EvidenceCollection &evidenceCollection) override {}
   };
 
   // Dummy strategy 2: Only needs Domain Similarity Statistics (before a phase begins)
@@ -1175,10 +1173,8 @@ TEST_F(TuningManagerTest, testLiveInfoRouting) {
                              const autopas::EvidenceCollection &evidenceCollection) override {
       return true;
     }
-    bool reset(size_t iteration, size_t tuningPhase, std::vector<autopas::Configuration> &configQueue,
-               const autopas::EvidenceCollection &evidenceCollection) override {
-      return true;
-    }
+    void reset(size_t iteration, size_t tuningPhase, std::vector<autopas::Configuration> &configQueue,
+               const autopas::EvidenceCollection &evidenceCollection) override {}
   };
 
   // Loop over all 4 permutations:
@@ -1220,4 +1216,82 @@ TEST_F(TuningManagerTest, testLiveInfoRouting) {
           << " and includeDomainStatsStrat=" << includeDomainStatsStrat;
     }
   }
+}
+
+/**
+ * Test that requesting aligned tuning phases without an MPI communicator throws.
+ */
+TEST_F(TuningManagerTest, testMPIAlignTuningPhasesWithoutCommunicatorThrows) {
+  constexpr autopas::AutoTunerInfo autoTunerInfo{.mpiAlignTuningPhases = true};
+  EXPECT_THROW({ autopas::TuningManager tuningManager{autoTunerInfo}; },
+               autopas::utils::ExceptionHandler::AutoPasException);
+}
+
+/**
+ * Test that inFirstConfigurationLastSample() is true exactly in the iteration of the last sample of the first
+ * configuration of each tuning phase. The LogicHandler estimates the rebuild frequency in this iteration.
+ */
+TEST_F(TuningManagerTest, testInFirstConfigurationLastSample) {
+  constexpr unsigned int tuningInterval = 100;
+  constexpr unsigned int maxSamples = 3;
+  constexpr autopas::AutoTunerInfo autoTunerInfo{.tuningInterval = tuningInterval, .maxSamples = maxSamples};
+  const autopas::TuningManager tuningManager{autoTunerInfo};
+
+  for (size_t iteration = 0; iteration < 3 * tuningInterval; ++iteration) {
+    EXPECT_EQ(tuningManager.inFirstConfigurationLastSample(iteration), iteration % tuningInterval == maxSamples - 1)
+        << "Iteration " << iteration;
+  }
+}
+
+/**
+ * Test that with tuningIntervalFromPhaseEnd, every tuning phase starts tuningInterval iterations after the previous one
+ * ended, also after a forced retune, and that inFirstConfigurationLastSample() follows these tuning phases.
+ */
+TEST_F(TuningManagerTest, testTuningIntervalFromPhaseEnd) {
+  constexpr unsigned int tuningInterval = 10;
+  constexpr autopas::AutoTunerInfo autoTunerInfo{
+      .tuningInterval = tuningInterval, .tuningIntervalFromPhaseEnd = true, .maxSamples = 2};
+  autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
+  // Three configurations with two samples each: every tuning phase takes six iterations.
+  const autopas::AutoTuner::SearchSpaceType searchSpace{arbitraryConfigurations::_arbitrary_config_2B_0,
+                                                        arbitraryConfigurations::_arbitrary_config_2B_1,
+                                                        arbitraryConfigurations::_arbitrary_config_2B_2};
+  autopas::TuningManager tuningManager{autoTunerInfo};
+  tuningManager.addAutoTuner(
+      std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, /*rebuildFrequency*/ 10, ""),
+      autopas::InteractionTypeOption::pairwise);
+
+  // Between the third and the fourth regular tuning phase.
+  constexpr size_t forcedRetuneIteration = 40;
+  const autopas::LiveInfo info{};
+  std::vector<size_t> starts{};
+  std::vector<size_t> ends{};
+  std::vector<size_t> firstConfigurationLastSamples{};
+  bool wasTuning = false;
+  for (size_t iteration = 0; iteration < 70; ++iteration) {
+    if (iteration == forcedRetuneIteration) {
+      tuningManager.forceRetune();
+    }
+    // Like the LogicHandler, ask before tune() in each iteration.
+    if (tuningManager.inFirstConfigurationLastSample(iteration)) {
+      firstConfigurationLastSamples.push_back(iteration);
+    }
+    const bool stillTuning = tuningManager.tune(iteration, info);
+    tuningManager.addMeasurement(100, 10, /*neighborListRebuilt*/ true, iteration,
+                                 autopas::InteractionTypeOption::pairwise);
+    if (stillTuning and not wasTuning) {
+      starts.push_back(iteration);
+    }
+    if (wasTuning and not stillTuning) {
+      ends.push_back(iteration);
+    }
+    wasTuning = stillTuning;
+  }
+
+  // Each tuning phase takes six iterations and the next one starts ten iterations after it ended. The forced retune
+  // starts a tuning phase early, and the next one counts from its end.
+  EXPECT_THAT(starts, ::testing::ElementsAre(0, 16, 32, 40, 56));
+  EXPECT_THAT(ends, ::testing::ElementsAre(6, 22, 38, 46, 62));
+  // Like with the default tuning interval, forced retunes do not trigger the rebuild frequency estimation.
+  EXPECT_THAT(firstConfigurationLastSamples, ::testing::ElementsAre(1, 17, 33, 57));
 }

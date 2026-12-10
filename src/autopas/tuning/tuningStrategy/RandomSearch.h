@@ -30,7 +30,7 @@ class RandomSearch final : public TuningStrategyInterface {
 
   TuningStrategyOption getOptionType() const override;
 
-  bool reset(size_t, size_t tuningPhase, std::vector<Configuration> &configQueue,
+  void reset(size_t, size_t tuningPhase, std::vector<Configuration> &configQueue,
              const autopas::EvidenceCollection &evidenceCollection) override;
 
   bool optimizeSuggestions(std::vector<Configuration> &configQueue,

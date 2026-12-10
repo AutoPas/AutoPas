@@ -407,6 +407,11 @@ bool MDFlexParser::YamlParser::parseYamlFile(MDFlexConfig &config) {
         description = config.pauseSimulationDuringTuning.description;
 
         config.pauseSimulationDuringTuning.value = node[key].as<bool>();
+      } else if (key == config.mpiAlignTuningPhases.name) {
+        expected = "Boolean Value";
+        description = config.mpiAlignTuningPhases.description;
+
+        config.mpiAlignTuningPhases.value = node[key].as<bool>();
       } else if (key == config.aosSortingThreshold.name) {
         expected = "Unsigned Integer >= 0.";
         description = config.aosSortingThreshold.description;
@@ -463,6 +468,11 @@ bool MDFlexParser::YamlParser::parseYamlFile(MDFlexConfig &config) {
         if (config.tuningInterval.value < 1) {
           throw std::runtime_error("Tuning interval has to be a positive integer!");
         }
+      } else if (key == config.tuningIntervalFromPhaseEnd.name) {
+        expected = "Boolean Value";
+        description = config.tuningIntervalFromPhaseEnd.description;
+
+        config.tuningIntervalFromPhaseEnd.value = node[key].as<bool>();
       } else if (key == config.tuningSamples.name) {
         expected = "Unsigned Integer >= 1";
         description = config.tuningSamples.description;

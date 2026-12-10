@@ -8,6 +8,7 @@
 
 #include <limits>
 #include <memory>
+#include <optional>
 #include <set>
 #include <tuple>
 #include <unordered_map>
@@ -15,6 +16,7 @@
 #include "autopas/options/ContainerOption.h"
 #include "autopas/options/InteractionTypeOption.h"
 #include "autopas/tuning/AutoTuner.h"
+#include "autopas/utils/WrapMPI.h"
 
 namespace autopas {
 
@@ -28,9 +30,11 @@ class TuningManager {
  public:
   /**
    * Constructor of the TuningManager.
-   * @param autoTunerInfo to get the tuning interval
+   * @param autoTunerInfo to get the tuning interval and whether tuning phases are aligned across MPI ranks.
+   * @param comm MPI communicator whose ranks align their tuning phases. Only used if
+   * AutoTunerInfo::mpiAlignTuningPhases is set and the communicator has more than one rank.
    */
-  explicit TuningManager(const AutoTunerInfo &autoTunerInfo);
+  explicit TuningManager(const AutoTunerInfo &autoTunerInfo, AutoPas_MPI_Comm comm = AUTOPAS_MPI_COMM_NULL);
 
   /**
    * Add an AutoTuner to the TuningManager, which will take over ownership.
@@ -166,6 +170,8 @@ class TuningManager {
    * tuning phase as just finished.
    * To be called whenever the AutoTuners might have finished tuning, i.e. after they selected the configuration for the
    * next iteration in tuneConfigurations() and after a configuration was rejected in rejectConfiguration().
+   * With aligned tuning phases on, the tuning phase only ends once the AutoTuners of all ranks finished, checked with
+   * a blocking MPI reduction.
    */
   void handleEndOfTuningPhase();
 
@@ -200,9 +206,21 @@ class TuningManager {
   size_t _tuningPhase = 0;
 
   /**
-   * New tuning phase starting at multiples of _tuningInterval.
+   * New tuning phase starting at multiples of _tuningInterval, or with _tuningIntervalFromPhaseEnd true _tuningInterval
+   * iterations after the previous tuning phase ended.
    */
   size_t _tuningInterval = 0;
+
+  /**
+   * If true, the tuning interval is counted from the end of the previous tuning phase.
+   */
+  bool _tuningIntervalFromPhaseEnd{false};
+
+  /**
+   * Iteration in which the last tuning phase ended, i.e. the first iteration after it. Empty before any tuning phase
+   * ended.
+   */
+  std::optional<size_t> _lastTuningPhaseEnd{};
 
   /**
    * Number of samples taken for each configuration.
@@ -215,9 +233,10 @@ class TuningManager {
   bool _tuningFinished = true;
 
   /**
-   * Stores the iteration number of the last tuning iteration.
+   * Iteration of the last call to tune(). Used to act only once per iteration, even if tune() is called for several
+   * interaction types.
    */
-  size_t _lastTuningIteration{std::numeric_limits<size_t>::max()};
+  size_t _lastTuneCallIteration{std::numeric_limits<size_t>::max()};
 
   /**
    * Boolean flag that is only true between the last tuning iteration and the next non-tuning iteration.
@@ -230,6 +249,17 @@ class TuningManager {
    * in the next iteration.
    */
   bool _forceRetunePending{false};
+
+  /**
+   * True, if tuning phases are aligned across MPI ranks, so that applications can act on tuning phases on all ranks
+   * together, e.g. pause the simulation while tuning.
+   */
+  bool _mpiAlignTuningPhases{false};
+
+  /**
+   * Communicator for the reduction that aligns the end of tuning phases.
+   */
+  AutoPas_MPI_Comm _alignmentComm{AUTOPAS_MPI_COMM_NULL};
 };
 
 }  // namespace autopas

@@ -110,7 +110,7 @@ class RuleBasedTuning : public TuningStrategyInterface {
 
   void addEvidence(const Configuration &configuration, const Evidence &evidence) override;
 
-  bool reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
+  void reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
              const autopas::EvidenceCollection &evidenceCollection) override;
 
   /**

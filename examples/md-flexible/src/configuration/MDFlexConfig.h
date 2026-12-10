@@ -392,6 +392,13 @@ class MDFlexConfig {
   MDFlexOption<unsigned int, __LINE__> tuningInterval{5000, "tuning-interval", true,
                                                       "Number of iterations between two tuning phases."};
   /**
+   * tuningIntervalFromPhaseEnd
+   */
+  MDFlexOption<bool, __LINE__> tuningIntervalFromPhaseEnd{
+      false, "tuning-interval-from-phase-end", false,
+      "Starts a tuning phase tuning-interval iterations after the previous one ended instead of at multiples of "
+      "tuning-interval. Recommended normally off, unless pause-simulation-during-tuning is true."};
+  /**
    * tuningSamples
    */
   MDFlexOption<unsigned int, __LINE__> tuningSamples{3, "tuning-samples", true,
@@ -586,6 +593,13 @@ class MDFlexConfig {
    */
   MDFlexOption<bool, __LINE__> pauseSimulationDuringTuning{false, "pause-simulation-during-tuning", false,
                                                            "Pauses the update of the simulation during tuning phases."};
+  /**
+   * mpiAlignTuningPhases
+   */
+  MDFlexOption<bool, __LINE__> mpiAlignTuningPhases{
+      false, "mpi-align-tuning-phases", false,
+      "Makes all MPI ranks end every tuning phase in the same iteration, at the cost of an all-to-all MPI reduction "
+      "per tuning phase iteration. Required for pause-simulation-during-tuning with more than one rank."};
   /**
    * aosSortingThreshold
    * This value is used in traversal that use the CellFunctor. If the sum of the number of particles in two cells is

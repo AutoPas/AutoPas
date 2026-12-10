@@ -83,7 +83,7 @@ void AutoPas<Particle_T>::init() {
     }
   }();
 
-  _tuningManager = std::make_shared<TuningManager>(_autoTunerInfo);
+  _tuningManager = std::make_shared<TuningManager>(_autoTunerInfo, _tuningStrategyFactoryInfo.autopasMpiCommunicator);
   // Create autotuners for each interaction type
   for (const auto &interactionType : _allowedInteractionTypeOptions) {
     const auto searchSpace = SearchSpaceGenerators::cartesianProduct(

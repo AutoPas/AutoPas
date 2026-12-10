@@ -13,9 +13,9 @@ bool autopas::SortByName::optimizeSuggestions(std::vector<Configuration> &config
   // SortByName does no intentional config wipes to stop the tuning phase
   return false;
 }
-bool autopas::SortByName::reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
+void autopas::SortByName::reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
                                 const autopas::EvidenceCollection &evidenceCollection) {
-  return optimizeSuggestions(configQueue, evidenceCollection);
+  optimizeSuggestions(configQueue, evidenceCollection);
 }
 
 autopas::TuningStrategyOption autopas::SortByName::getOptionType() const { return TuningStrategyOption::sortByName; }

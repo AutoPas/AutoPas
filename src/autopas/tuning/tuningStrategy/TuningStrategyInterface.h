@@ -67,9 +67,8 @@ class TuningStrategyInterface {
    * @param tuningPhase Gives the current tuning phase to the tuning strategy.
    * @param configQueue Queue of configurations to be tested. The tuning strategy should edit this queue.
    * @param evidenceCollection All collected evidence until now.
-   * @return boolean value to signal if the tuning strategy has intentionally wiped the config queue
    */
-  virtual bool reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
+  virtual void reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
                      const autopas::EvidenceCollection &evidenceCollection) = 0;
 
   /**
