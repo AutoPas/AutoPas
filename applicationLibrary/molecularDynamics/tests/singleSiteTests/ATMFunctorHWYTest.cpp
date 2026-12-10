@@ -136,9 +136,9 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYThreeCells(bool newton3, bo
   autopas::generators::UniformGenerator::fillWithParticles(
       cell2HWY, defaultParticle, {_highCorner[0] / 3.0, _lowCorner[1], _lowCorner[2]},
       {(_highCorner[0] / 3.0) * 2.0, _highCorner[1], _highCorner[2]}, numParticles);
-  autopas::generators::UniformGenerator::fillWithParticles(
-      cell3HWY, defaultParticle, {(_highCorner[0] / 3.0) * 2.0, _lowCorner[1], _lowCorner[2]}, _highCorner,
-      numParticles);
+  autopas::generators::UniformGenerator::fillWithParticles(cell3HWY, defaultParticle,
+                                                           {(_highCorner[0] / 3.0) * 2.0, _lowCorner[1], _lowCorner[2]},
+                                                           _highCorner, numParticles);
 
   for (auto &particle : cell1HWY) {
     if (doDeleteSomeParticles) {
@@ -351,7 +351,7 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYOneCell(bool newton3, bool 
 
   Molecule defaultParticle({0, 0, 0}, {0, 0, 0}, 0, 0);
   autopas::generators::UniformGenerator::fillWithParticles(cellHWY, defaultParticle, _lowCorner, _highCorner,
-                                                                numParticles);
+                                                           numParticles);
 
   for (auto &particle : cellHWY) {
     if (doDeleteSomeParticles) {
@@ -425,7 +425,7 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYAoS(bool newton3, bool doDe
 
   Molecule defaultParticle({0, 0, 0}, {0, 0, 0}, 0, 0);
   autopas::generators::UniformGenerator::fillWithParticles(cellHWY, defaultParticle, _lowCorner, _highCorner,
-                                                                numParticles);
+                                                           numParticles);
 
   for (auto &particle : cellHWY) {
     if (doDeleteSomeParticles) {

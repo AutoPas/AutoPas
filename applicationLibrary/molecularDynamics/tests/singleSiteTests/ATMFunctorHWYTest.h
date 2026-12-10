@@ -8,8 +8,8 @@
 
 #include "AutoPasTestBase.h"
 #include "autopas/utils/SoA.h"
-#include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
 #include "commonTypedefs.h"
+#include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
 
 using ATMFunctorAVXTestingTuple = std::tuple<bool /*mixing*/, bool /*newton3*/, bool /*doDeleteSomeParticles*/>;
 
