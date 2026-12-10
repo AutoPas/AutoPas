@@ -171,13 +171,35 @@ class RuleBasedTuning : public TuningStrategyInterface {
    * trying out configurations.
    */
   long _tuningTime{0};
+
+  /**
+   * Sum of all evidences since the last result that would have been normally skipped but were run anyways due to
+   * _verifyModeEnabled being set to true.
+   */
   long _wouldHaveSkippedTuningTime{0};
+
   PrintTuningErrorFunType _tuningErrorPrinter{};
 
+  /**
+   * A multi-line string representation of all rules contained in the given rule file.
+   */
   std::string _ruleFileContent{};
+
+  /**
+   * Compiled program based on rule file and with variables in live info as arguments.
+   */
   RuleVM::Program _compiledProgram{};
+
   std::vector<RuleSyntax::ConfigurationOrder> _configurationOrders{};
+
+  /**
+   * List of live info variables that determine how the rule file is compiled into a program.
+   */
   std::vector<std::pair<std::string, size_t>> _liveInfoSignature{};
+
+  /**
+   * Whether the rule file is parsed and compiled as a program for current live info.
+   */
   bool _programCompiled{false};
 #endif
 
