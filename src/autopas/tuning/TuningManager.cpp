@@ -55,7 +55,9 @@ void TuningManager::setRebuildFrequency(const double rebuildFrequency) {
 }
 
 double TuningManager::getRebuildFrequency() const {
-  return _autoTuners.at(InteractionTypeOption::pairwise)->getRebuildFrequency();
+  for (const auto &autoTuner : _autoTuners | std::views::values) {
+    return autoTuner->getRebuildFrequency();
+  }
 }
 
 std::tuple<Configuration, bool> TuningManager::rejectConfiguration(const Configuration &rejectedConfig,
