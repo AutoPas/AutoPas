@@ -17,7 +17,7 @@
 
 /**
  * Generator for closest packed particle lattices (FCC or HCP), including the choice of the particle spacing for a
- * target density. Moved here from md-flexible's CubeClosestPacked.
+ * target density.
  */
 namespace autopas::generators::ClosestPackedGenerator {
 
