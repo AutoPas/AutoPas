@@ -356,3 +356,51 @@ TEST_F(SoATest, SoATestComplicatedAccess) {
   EXPECT_EQ(res[1], 8.);
   EXPECT_EQ(res[2], 9.);
 }
+TEST_F(SoATest, paddingIsStorageOnly) {
+  using A = autopas::ParticleBaseFP64::AttributeNames;
+  autopas::SoA<autopas::ParticleBaseFP64::SoAArraysType> soa;
+  soa.resizeArrays(9);
+  auto full = soa.constructView();
+  ASSERT_TRUE((full.hasPaddedTail<A::ownershipState, A::forceX>(8)));
+  EXPECT_FALSE(full.hasPaddedTail<A::forceX>(32));
+  EXPECT_FALSE(soa.constructView(0, 7).hasPaddedTail<A::forceX>(8));
+  EXPECT_TRUE(soa.constructView(8, 9).hasPaddedTail<A::forceX>(8));
+  for (size_t i = 9; i < 16; ++i) {
+    EXPECT_EQ(soa.begin<A::ownershipState>()[i], autopas::OwnershipState::dummy);
+    EXPECT_EQ(soa.begin<A::forceX>()[i], 0.);
+  }
+  soa.begin<A::forceX>()[9] = 123.;  // Simulate a SIMD write into padding.
+  EXPECT_THROW(soa.read<A::forceX>(9), std::out_of_range);
+  EXPECT_THROW(soa.write<A::forceX>(9, 1.), std::out_of_range);
+  soa.resizeArrays(10);
+  EXPECT_DOUBLE_EQ(soa.read<A::forceX>(9), 0.);
+  soa.write<A::ownershipState>(9, autopas::OwnershipState::owned);
+  soa.pop_back();
+  EXPECT_EQ(soa.begin<A::ownershipState>()[9], autopas::OwnershipState::dummy);
+  EXPECT_EQ(soa.size(), 9);
+  soa.clear();
+  EXPECT_EQ(soa.size(), 0);
+}
+
+TEST_F(SoATest, appendAndPushUseLogicalAttributeSizes) {
+  autopas::SoA<soatype> soa;
+  soa.push<0>(11);
+  soa.push<0>(22);
+  soa.push<1>(3.);
+  EXPECT_FALSE((soa.constructView().hasPaddedTail<0, 1>(8)));
+  soa.append(soa);
+  EXPECT_EQ(soa.size(), 4);
+  EXPECT_EQ(soa.read<0>(2), 11);
+  EXPECT_EQ(soa.read<1>(1), 3.);
+  EXPECT_THROW(soa.read<1>(2), std::out_of_range);
+  soa.resizeArrays(4);
+  soa.append(soa.constructView(1, 3));
+  EXPECT_EQ(soa.size(), 6);
+  EXPECT_EQ(soa.read<0>(4), 22);
+  EXPECT_EQ(soa.read<0>(5), 11);
+  autopas::SoA<soatype> selected;
+  selected.append<1>(soa);
+  EXPECT_EQ(selected.size(), 6);
+  EXPECT_EQ(selected.read<0>(0), 0);
+  EXPECT_EQ(selected.read<1>(0), 3.);
+}

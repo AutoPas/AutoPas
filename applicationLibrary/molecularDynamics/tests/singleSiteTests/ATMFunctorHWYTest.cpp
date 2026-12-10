@@ -7,9 +7,6 @@
 #include "ATMFunctorHWYTest.h"
 
 #include <algorithm>
-#include <bit>
-#include <cstdint>
-#include <limits>
 
 #include "autopas/cells/FullParticleCell.h"
 #include "autopas/particles/ParticleDefinitions.h"
@@ -495,36 +492,19 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYAoS(bool newton3, bool doDe
   EXPECT_NEAR(atmFunctorHWY.getVirial(), atmFunctorNoHWY.getVirial(), _maxError) << "global virial";
 }
 
-TEST(ATMFunctorHWYViewTest, newton3PreservesForcesBeyondAlignedView) {
+TEST(ATMFunctorHWYViewTest, rejectsInteriorPartialBlocks) {
   const size_t lanes = mdLib::_vecLengthDouble;
   if (lanes == 1) GTEST_SKIP() << "A partial vector requires multiple lanes.";
 
   mdLib::AxilrodTellerMutoFunctorHWY<Molecule> functor(5.);
-  functor.setParticleProperties(1.);
-  FMCell first, second, third;
-  first.addParticle(Molecule({0., 0., 0.}, {}, 0, 0));
-  second.addParticle(Molecule({1., 0., 0.}, {}, 1, 0));
-  const size_t viewSize = lanes + 1;
-  for (size_t k = 0; k < 2 * lanes; ++k) {
-    third.addParticle(Molecule({0., 1., static_cast<double>(k) / viewSize}, {}, k + 2, 0));
-  }
-  functor.SoALoader(first, first._particleSoABuffer, 0, false);
-  functor.SoALoader(second, second._particleSoABuffer, 0, false);
-  functor.SoALoader(third, third._particleSoABuffer, 0, false);
-
-  // Even adding zero can quiet a signaling NaN. Compare bits to detect writes past the view.
-  auto *fx = third._particleSoABuffer.begin<Molecule::AttributeNames::forceX>();
-  const double sentinel = std::numeric_limits<double>::signaling_NaN();
-  std::fill(fx + viewSize, fx + 2 * lanes, sentinel);
-  auto view = third._particleSoABuffer.constructView(0, viewSize);
-  functor.initTraversal();
-  functor.SoAFunctorTriple(first._particleSoABuffer, second._particleSoABuffer, view, true);
-  functor.endTraversal(true);
-
-  EXPECT_NE(fx[viewSize - 1], 0.);
-  for (size_t k = viewSize; k < 2 * lanes; ++k) {
-    EXPECT_EQ(std::bit_cast<uint64_t>(fx[k]), std::bit_cast<uint64_t>(sentinel));
-  }
+  FMCell cell;
+  cell._particleSoABuffer.resizeArrays(2 * lanes);
+  auto partial = cell._particleSoABuffer.constructView(0, lanes + 1);
+  auto whole = cell._particleSoABuffer.constructView();
+  using Exception = autopas::utils::ExceptionHandler::AutoPasException;
+  EXPECT_THROW(functor.SoAFunctorSingle(partial, true), Exception);
+  EXPECT_THROW(functor.SoAFunctorPair(whole, partial, true), Exception);
+  EXPECT_THROW(functor.SoAFunctorTriple(whole, whole, partial, true), Exception);
 }
 
 TEST_P(ATMFunctorHWYTest, testATMFunctorVSATMFunctorHWYAoS) {
