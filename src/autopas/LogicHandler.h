@@ -1119,11 +1119,12 @@ void LogicHandler<Particle_T>::estimateTunerRebFreqWeight() {
 template <typename Particle_T>
 void LogicHandler<Particle_T>::updateRebuildPositions() {
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
-  // All the owned particles need to be reset as even buffer particles will be added to the container during rebuilding.
-  // This is not required for halo particles as all halo particles in container are deleted and new ones are added, so
-  // the _rAtRebuild is correct.
+  // All the owned and halo particles need to be reset as even buffer particles will be added to the container during
+  // rebuilding. Owned particles trigger rebuild or get added to fast particles buffer based on displacement since last
+  // rebuild. Halo particles are added to buffer instead of being updated if they have moved more than halfSkin compared
+  // to _rAtRebuild.
   AUTOPAS_OPENMP(parallel)
-  for (auto iter = this->begin(IteratorBehavior::owned); iter.isValid(); ++iter) {
+  for (auto iter = this->begin(IteratorBehavior::ownedOrHalo); iter.isValid(); ++iter) {
     iter->resetRAtRebuild();
   }
 #endif
