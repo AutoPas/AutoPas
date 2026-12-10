@@ -67,20 +67,22 @@ jobs:
         run: |
           # Define the FULL Matrix, which includes configurations for:
           # 1:   Debug Mode  => Test for subtleties between Debug and Release
-          # 2/3: Clang with Address/Thread sanitizer. 
+          # 2:   Clang with Address sanitizer and without OpenMP.
+          # 3:   Clang with Thread sanitizer. This config has a high (serial) start-up cost per test, so oversubscribing
+          #         the cores is typically faster.
           # 4:   GCC
           # 5:   MPI
           # 6:   Multisite (as AVX + HWY functors not yet supported, compile md-flexible with AutoVec)
           # 7:   Multisite + MPI (as AVX + HWY functors not yet supported, compile md-flexible with AutoVec)
           read -r -d '' full_matrix << EOM || true
           [
-            { "name": "Clang-Debug-CompileOnly", "container": "autopas-build-clang", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Debug", "omp": "ON", "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite" },
-            { "name": "Clang-Release-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "OFF", "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite" },
-            { "name": "Clang-Release-OMP-TSan", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "OFF",  "avx": "ON", "hwy": "ON",  "site": "singlesite" },
-            { "name": "GCC-Release-OMP", "container": "autopas-build-gcc",    "cc": "gcc",   "cxx": "g++",     "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite" },
-            { "name": "MPI-Release-OMP-ASan", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite" },
-            { "name": "Clang-OMP-TSan-MultiSite", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "ON",  "avx": "OFF", "hwy": "OFF", "site": "multisite" },
-            { "name": "MPI-MultiSite", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "ON", "avx": "OFF", "hwy": "OFF", "site": "multisite" }
+            { "name": "Clang-Debug-CompileOnly", "container": "autopas-build-clang", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Debug", "omp": "ON", "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "ompThreads": 2, "oversubscription": 1 },
+            { "name": "Clang-Release-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "OFF", "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 1, "oversubscription": 1 },
+            { "name": "Clang-Release-OMP-TSan", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "OFF",  "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 2 },
+            { "name": "GCC-Release-OMP", "container": "autopas-build-gcc",    "cc": "gcc",   "cxx": "g++",     "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 1 },
+            { "name": "MPI-Release-OMP-ASan", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "ompThreads": 2, "oversubscription": 1 },
+            { "name": "Clang-OMP-TSan-MultiSite", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "ON",  "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 2 },
+            { "name": "MPI-MultiSite", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "ON", "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 1 }
           ]
           EOM
 
@@ -88,7 +90,7 @@ jobs:
           # Basic configuration without sanitizers or AVX
           read -r -d '' light_matrix << EOM || true
           [
-            { "name": "Clang-Release-OMP-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON", "asan": "OFF",  "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "ON",  "site": "singlesite" }
+            { "name": "Clang-Release-OMP-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON", "asan": "OFF",  "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 1 }
           ]
           EOM
           
@@ -255,6 +257,15 @@ jobs:
       - name: Run tests
         run: |
           cd build
+
+          # Number of tests to run in parallel.
+          # Derived from the number of cores, the config-matrix-defined number of OpenMP threads per parallel test,
+          # and the oversubscription factor (e.g. 1 => 1 thread per core, 2 => 2 threads per core).
+          numParallelTests=$(( $(nproc) * ${{ matrix.config.oversubscription }} / ${{ matrix.config.ompThreads }} ))
+          (( numParallelTests > 0 )) || numParallelTests=1
+
+          # Export only after calling nproc: nproc returns OMP_NUM_THREADS instead of the core count if it is set.
+          export OMP_NUM_THREADS=${{ matrix.config.ompThreads }}
           
           # --- CASE 1: Single-Site (Standard) ---
           if [[ "${{ matrix.config.site }}" == 'singlesite' ]]; then
@@ -262,19 +273,19 @@ jobs:
             # Non-MPI: Run split tests
             if [[ "${{ matrix.config.cc }}" != 'mpicc' ]]; then
                # Run tests split in 4
-               ctest --output-on-failure -I ${{ matrix.part }},,4 -j $(nproc)
+               ctest --output-on-failure -I ${{ matrix.part }},,4 -j ${numParallelTests}
           
                cd applicationLibrary
-               ctest --output-on-failure -I ${{ matrix.part }},,4 -j $(nproc)
+               ctest --output-on-failure -I ${{ matrix.part }},,4 -j ${numParallelTests}
           
                cd ../examples
-               ctest --output-on-failure --build-config checkExamples -I ${{ matrix.part }},,4 -j $(nproc)
+               ctest --output-on-failure --build-config checkExamples -I ${{ matrix.part }},,4 -j ${numParallelTests}
           
             # MPI: Run all tests
             else
-               ctest --output-on-failure --tests-regex MPIParallelAutoPasTests -j $(nproc)
+               ctest --output-on-failure --tests-regex MPIParallelAutoPasTests -j ${numParallelTests}
                cd examples
-               ctest --output-on-failure --build-config checkExamples --exclude-regex 'sph-((main.test)|(diagram.*))' -j $(nproc)
+               ctest --output-on-failure --build-config checkExamples --exclude-regex 'sph-((main.test)|(diagram.*))' -j ${numParallelTests}
             fi
           fi
           
