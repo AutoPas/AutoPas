@@ -18,7 +18,7 @@ namespace autopas {
 /// configurations are proposed for sampling is guided by a temperature parameter. At high temperatures, the next
 /// candidate configuration may vary significantly in its parameters from the current candidate. At lower temperatures,
 /// the next candidate configuration is more likely to be similar in its parameters to the current candidate. The
-/// temperature decreases geometrically over the tuning interval, so initially, the parameter space is explored and
+/// temperature decreases geometrically over the tuning phase, so initially, the parameter space is explored and
 /// later on the search settles down. The sampled proposal configuration is compared to the current configuration by
 /// computation of  Δ = f(proposed)/f(current) - 1. Any configuration with Δ ≤ 0 is accepted. Any configuration with Δ >
 /// 0 is accepted only with probability exp(-Δ / T_current).
