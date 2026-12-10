@@ -39,12 +39,11 @@ class RemainderTimeEstimator {
    * @param remainderTraversalTime The measured remainder traversal time for the given numParticleBuffer.
    */
   void addNewPoint(const long numParticleBuffer, const long remainderTraversalTime) {
-    _sumRemainderTraversalTime += remainderTraversalTime;
-
-    if (_sumRemainderTraversalTime < remainderTraversalTime) {
+    if (remainderTraversalTime > std::numeric_limits<long>::max() - _sumRemainderTraversalTime) {
       throw autopas::utils::ExceptionHandler::AutoPasException(
           "Overflow detected in remainder traversal time manager.");
     }
+    _sumRemainderTraversalTime += remainderTraversalTime;
 
     // We include the new sample for linear regression if numParticleBuffer (x-value) is more than previous samples.
     // This is not a strict requirement but helps improve the quality of linear fit.

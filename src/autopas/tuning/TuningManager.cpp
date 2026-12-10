@@ -10,8 +10,6 @@
 #include <iterator>
 #include <ranges>
 
-#include "autopas/tuning/TuningManager.h"
-
 namespace autopas {
 
 TuningManager::TuningManager(const AutoTunerInfo &autoTunerInfo)

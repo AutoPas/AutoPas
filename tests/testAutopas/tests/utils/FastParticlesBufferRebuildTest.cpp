@@ -8,9 +8,9 @@
 
 #include <cmath>
 
-#include "../../../../src/autopas/utils/fastParticlesBufferRebuild/FPBRebuildDecider.h"
-#include "../../../../src/autopas/utils/fastParticlesBufferRebuild/RebuildTimeEstimator.h"
-#include "../../../../src/autopas/utils/fastParticlesBufferRebuild/RemainderTimeEstimator.h"
+#include "autopas/utils/fastParticlesBufferRebuild/FPBRebuildDecider.h"
+#include "autopas/utils/fastParticlesBufferRebuild/RebuildTimeEstimator.h"
+#include "autopas/utils/fastParticlesBufferRebuild/RemainderTimeEstimator.h"
 
 using namespace autopas::utils::fastParticlesBufferRebuild;
 

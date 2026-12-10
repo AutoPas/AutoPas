@@ -33,11 +33,11 @@ class RebuildTimeEstimator {
   void addNewPoint(long const rebuildTime) {
     _rebuildTimesSum -= _rebuildTimes[_currentIndex];
     _rebuildTimes[_currentIndex] = rebuildTime;
-    _rebuildTimesSum += rebuildTime;
 
-    if (_rebuildTimesSum < rebuildTime) {
+    if (rebuildTime > std::numeric_limits<long>::max() - _rebuildTimesSum) {
       throw autopas::utils::ExceptionHandler::AutoPasException("Overflow detected in rebuild time manager.");
     }
+    _rebuildTimesSum += rebuildTime;
 
     _currentIndex = (_currentIndex + 1) % _numMaxSamples;
     _numSamples++;
