@@ -11,7 +11,6 @@
 #include "autopas/LogicHandlerInfo.h"
 #include "autopas/containers/ParticleContainerInterface.h"
 #include "autopas/options//ExtrapolationMethodOption.h"
-#include "autopas/options/AcquisitionFunctionOption.h"
 #include "autopas/options/ContainerOption.h"
 #include "autopas/options/DataLayoutOption.h"
 #include "autopas/options/EnergySensorOption.h"
@@ -25,10 +24,12 @@
 #include "autopas/options/VectorizationPatternOption.h"
 #include "autopas/tuning/AutoTuner.h"
 #include "autopas/tuning/Configuration.h"
+#include "autopas/tuning/TuningManager.h"
 #include "autopas/tuning/tuningStrategy/TuningStrategyFactoryInfo.h"
 #include "autopas/utils/NumberSet.h"
 #include "autopas/utils/StaticContainerSelector.h"
 #include "autopas/utils/WrapMPI.h"
+#include "autopas/utils/logging/Logger.h"
 
 namespace autopas {
 
@@ -38,10 +39,32 @@ template <class Particle_T>
 class LogicHandler;
 
 /**
+ * Temporary deprecation helper struct.
+ *
+ * AutoPas::deleteParticle(Particle_T &particle) used to return a bool. As deleting a particle now only marks it as
+ * deleted, this bool is always false and thus redundant so we want to move it to a void function. As the return type is
+ * not part of the function signature, we cannot have a new void deleteParticle alongside a deprecated bool
+ * deleteParticle. So instead, we return this struct which will implicitly convert to bool with a deprecation warning,
+ * but will be treated silently where the return struct is not used.
+ *
+ * @note This type will be removed in AutoPas v3, when AutoPas::deleteParticle(Particle_T &particle) returns void.
+ */
+struct DeleteParticleResult {
+  /**
+   * Conversion to the bool that AutoPas::deleteParticle(Particle_T &particle) used to return.
+   * @return Always false.
+   */
+  [[deprecated(
+      "The return value of AutoPas::deleteParticle(Particle_T &) is always false and will be removed in AutoPas v3.")]]
+  operator bool() const {
+    return false;
+  }
+};
+
+/**
  * The AutoPas class is intended to be the main point of Interaction for the user.
  * It acts as an interface from where all features of the library can be triggered and configured.
  * @tparam Particle_T Class for particles
- * @tparam ParticleCell Class for the particle cells
  */
 template <class Particle_T>
 class AutoPas {
@@ -76,10 +99,17 @@ class AutoPas {
   using RegionConstIteratorT = autopas::ContainerIterator<Particle_T, false, true>;
 
   /**
-   * Constructor for the autopas class.
-   * @param logOutputStream Stream where log output should go to. Default is std::out.
+   * Constructor for the AutoPas class.
+   * @param logOutputStream Stream where log output should go to. Default is std::cout.
    */
   explicit AutoPas(std::ostream &logOutputStream = std::cout);
+
+  /**
+   * Constructor for the AutoPas class.
+   * This constructor can be used when the logging should be directed to a file.
+   * @param logFileName Name of the log file.
+   */
+  explicit AutoPas(const std::string &logFileName);
 
   ~AutoPas();
 
@@ -167,7 +197,8 @@ class AutoPas {
   /**
    * Adds all particles from the collection to the container.
    * @note This function uses reserve().
-   * @note This function uses addParticle().
+   * @note This function delegates directly to LogicHandler::addParticle() with batched counter updates and unlocked
+   * thread-private buffer insertion, performing the same position checks as addParticle().
    * @tparam Collection Collection type that contains the particles (e.g. std::vector). Needs to support `.size()`.
    * @param particles
    */
@@ -177,7 +208,8 @@ class AutoPas {
   /**
    * Adds all particles for which predicate(particle) == true to the container.
    * @note This function uses reserve().
-   * @note This function uses addParticle().
+   * @note This function delegates directly to LogicHandler::addParticle() with batched counter updates and unlocked
+   * thread-private buffer insertion, performing the same position checks as addParticle().
    * @tparam Collection Collection type that contains the particles (e.g. std::vector). Needs to support `.size()`.
    * @tparam F Function type of predicate. Should be of the form: (const Particle_T &) -> bool.
    * @param particles Particles that are potentially added.
@@ -191,6 +223,8 @@ class AutoPas {
    * @param haloParticle Particle to be added.
    * @note An exception is thrown if the halo particle is added and it is inside of the owned domain (defined by boxMin
    * and boxMax) of the container.
+   * @note Several halo particles may have the same ID only if they are different periodic copies of the same particle.
+   * Such copies are expected to be at least cutoff + skin apart.
    * @note This function is NOT thread-safe if the container is Octree.
    */
   void addHaloParticle(const Particle_T &haloParticle);
@@ -198,7 +232,8 @@ class AutoPas {
   /**
    * Adds all halo particles from the collection to the container.
    * @note This function uses reserve().
-   * @note This function uses addHaloParticle().
+   * @note This function delegates directly to LogicHandler::addHaloParticle() with batched counter updates and unlocked
+   * thread-private buffer insertion, performing the same position checks as addHaloParticle().
    * @tparam Collection Collection type that contains the particles (e.g. std::vector). Needs to support `.size()`.
    * @param particles
    */
@@ -208,7 +243,8 @@ class AutoPas {
   /**
    * Adds all halo particles for which predicate(particle) == true to the container.
    * @note This function uses reserve().
-   * @note This function uses addHaloParticle().
+   * @note This function delegates directly to LogicHandler::addHaloParticle() with batched counter updates and unlocked
+   * thread-private buffer insertion, performing the same position checks as addHaloParticle().
    * @tparam Collection Collection type that contains the particles (e.g. std::vector). Needs to support `.size()`.
    * @tparam F Function type of predicate. Should be of the form: (const Particle_T &) -> bool.
    * @param particles Particles that are potentially added.
@@ -226,8 +262,8 @@ class AutoPas {
   /**
    * Deletes the particle behind the current iterator position and leaves the container in a valid state.
    *
-   * Internally, depending on the container, this might just mark the particle as deleted without actually removing it.
-   * If this can not be done without compromising e.g. a VerletList reference structure the particle is only marked.
+   * Internally, the particle is only marked as deleted (i.e. a dummy particle) and removed when the container
+   * is rebuilt.
    *
    * @param iter Needs to be a modify-able iterator.
    */
@@ -243,16 +279,16 @@ class AutoPas {
   /**
    * Deletes the given particle and leaves the container in a valid state.
    *
-   * Internally, depending on the container, this might just mark the particle as deleted without actually removing it.
-   * If this can not be done without compromising e.g. a VerletList reference structure the particle is only marked.
-   *
-   * @note This function might invalidate iterators.
+   * Internally, the particle is only marked as deleted (i.e. a dummy particle) and removed when the container is
+   * rebuilt.
    *
    * @param particle Reference to the particle that should be deleted.
    *
-   * @return True iff the reference still points to a valid particle.
+   * @return Deprecated: True iff the reference still points to a valid particle. After changing AutoPas to always mark
+   * deleted particles as dummies, this always returns false, and is therefore redundant. Using the return value
+   * triggers a deprecation warning. In AutoPas v3, this function will return void.
    */
-  bool deleteParticle(Particle_T &particle);
+  DeleteParticleResult deleteParticle(Particle_T &particle);
 
   /**
    * Function to iterate over all inter-particle interactions in the container
@@ -573,7 +609,7 @@ class AutoPas {
    * get the bool value indicating if the search space is trivial (not more than one configuration to test).
    * @return bool indicating if search space is trivial.
    */
-  [[nodiscard]] bool searchSpaceIsTrivial();
+  [[nodiscard]] bool searchSpaceIsTrivial() const;
 
   /**
    * Set coordinates of the lower corner of the domain.
@@ -638,6 +674,13 @@ class AutoPas {
    * @param verletSkin
    */
   void setVerletSkin(double verletSkin) { _logicHandlerInfo.verletSkin = verletSkin; }
+
+  /**
+   * Set time step of the simulation.
+   * This is currently used for estimating the rebuild frequency.
+   * @param deltaT
+   */
+  void setDeltaT(double deltaT) { _logicHandlerInfo.deltaT = deltaT; }
 
   /**
    * Get Verlet rebuild frequency.
@@ -780,24 +823,6 @@ class AutoPas {
    */
   void setEvidenceFirstPrediction(unsigned int evidenceFirstPrediction) {
     _tuningStrategyFactoryInfo.minNumberOfEvidence = evidenceFirstPrediction;
-  }
-
-  /**
-   * Get acquisition function used for tuning
-   * @return
-   */
-  [[nodiscard]] AcquisitionFunctionOption getAcquisitionFunction() const {
-    return _tuningStrategyFactoryInfo.acquisitionFunctionOption;
-  }
-
-  /**
-   * Set acquisition function for tuning.
-   * For possible acquisition function choices see options::AcquisitionFunctionOption::Value.
-   * @note This function is only relevant for the bayesian based searches.
-   * @param acqFun acquisition function
-   */
-  void setAcquisitionFunction(AcquisitionFunctionOption acqFun) {
-    _tuningStrategyFactoryInfo.acquisitionFunctionOption = acqFun;
   }
 
   /**
@@ -950,6 +975,9 @@ class AutoPas {
 
   /**
    * Get the list of allowed vectorization pattern options.
+   *
+   * @note This is only relevant for SoA. The not-applicable (N/A) pattern, which every AoS configuration uses, is
+   * always allowed implicitly and therefore never part of the returned set.
    * @param interactionType Get allowed vectorization pattern options for this interaction type. Defaults to
    * InteractionTypeOption::pairwise.
    * @return
@@ -962,18 +990,29 @@ class AutoPas {
   /**
    * Set the list of allowed vectorization pattern options
    * For possible options, see options::VectorizationOption::Value
+   *
+   * @note This is only relevant for SoA. The not-applicable (N/A) pattern, which every AoS configuration uses, is
+   * always included implicitly when generating the search space, so it does not need to be set. If it is given, it is
+   * removed with a warning. To allow SoA configurations, at least one applicable pattern (see
+   * VectorizationPatternOption::getAllApplicablePatterns()) must be given.
    * @param allowedVecPatterns
    * @param interactionType Set allowed vectorization pattern options for this interaction type. Defaults to
    * InteractionTypeOption::pairwise
    */
   void setAllowedVecPatterns(const std::set<VectorizationPatternOption> &allowedVecPatterns,
                              const InteractionTypeOption interactionType = InteractionTypeOption::pairwise) {
+    auto applicableVecPatterns = allowedVecPatterns;
+    if (applicableVecPatterns.erase(VectorizationPatternOption::NA) > 0) {
+      AutoPasLog(WARN,
+                 "The not-applicable (N/A) vectorization pattern is always included implicitly and does not need to "
+                 "be set. It is removed from the allowed vectorization patterns.");
+    }
     if (interactionType == InteractionTypeOption::all) {
       for (auto iType : InteractionTypeOption::getMostOptions()) {
-        _allowedVecPatternsOptions[iType] = allowedVecPatterns;
+        _allowedVecPatternsOptions[iType] = applicableVecPatterns;
       }
     } else {
-      _allowedVecPatternsOptions[interactionType] = allowedVecPatterns;
+      _allowedVecPatternsOptions[interactionType] = applicableVecPatterns;
     }
   }
 
@@ -994,9 +1033,9 @@ class AutoPas {
   [[nodiscard]] std::unordered_map<InteractionTypeOption::Value, std::reference_wrapper<const Configuration>>
   getCurrentConfigs() const {
     std::unordered_map<InteractionTypeOption::Value, std::reference_wrapper<const Configuration>> currentConfigs;
-    currentConfigs.reserve(_autoTuners.size());
+    currentConfigs.reserve(_tuningManager->getAutoTuners().size());
 
-    for (const auto &[type, tuner] : _autoTuners) {
+    for (const auto &[type, tuner] : _tuningManager->getAutoTuners()) {
       currentConfigs.emplace(type, std::cref(tuner->getCurrentConfig()));
     }
     return currentConfigs;
@@ -1123,18 +1162,42 @@ class AutoPas {
   const std::string &getRuleFileName() const { return _tuningStrategyFactoryInfo.ruleFileName; }
 
   /**
-   * Set the sorting-threshold for traversals that use the CellFunctor
+   * Set the aos-sorting-threshold for traversals that use the CellFunctor
    * If the sum of the number of particles in two cells is greater or equal to that value, the CellFunctor creates a
    * sorted view of the particles to avoid unnecessary distance checks.
-   * @param sortingThreshold Sum of the number of particles in two cells from which sorting should be enabled.
+   * @param aosSortingThreshold Sum of the number of particles in two cells from which sorting should be enabled.
    */
-  void setSortingThreshold(size_t sortingThreshold) { _sortingThreshold = sortingThreshold; }
+  void setAoSSortingThreshold(size_t aosSortingThreshold) { _autoTunerInfo.aosSortingThreshold = aosSortingThreshold; }
 
   /**
-   * Get the sorting-threshold for traversals that use the CellFunctor.
-   * @return sorting-threshold
+   * Get the aos-sorting-threshold for traversals that use the CellFunctor.
+   * @return aos-sorting-threshold
    */
-  size_t getSortingThreshold() const { return _sortingThreshold; }
+  size_t getAoSSortingThreshold() const { return _autoTunerInfo.aosSortingThreshold; }
+
+  /**
+   * Set the SoA sorting-threshold.
+   * If the sum of the SoA buffer sizes of two cells exceeds this value, the SoA path uses SoAFunctorPairSorted.
+   * @param soaSortingThreshold Sum of the SoA buffer sizes from which SoA sorting should be enabled.
+   */
+  void setSoASortingThreshold(size_t soaSortingThreshold) { _autoTunerInfo.soaSortingThreshold = soaSortingThreshold; }
+
+  /**
+   * Get the SoA sorting-threshold.
+   * @return SoA sorting-threshold
+   */
+  size_t getSoASortingThreshold() const { return _autoTunerInfo.soaSortingThreshold; }
+
+  /**
+   * Enable or disable benchmark-based AoS/SoA pair-sorting threshold selection.
+   * When enabled, AutoPas runs a micro-benchmark (once per interaction type) to determine per-direction-type
+   * thresholds. SoA thresholds are only benchmarked for functors that support SoA sorting; otherwise the fixed fallback
+   * remains.
+   * @param useSortingThresholdBenchmark
+   */
+  void setUseSortingThresholdBenchmark(bool useSortingThresholdBenchmark) {
+    _logicHandlerInfo.useSortingThresholdBenchmark = useSortingThresholdBenchmark;
+  }
 
  private:
   autopas::ParticleContainerInterface<Particle_T> &getContainer();
@@ -1195,7 +1258,7 @@ class AutoPas {
    * Vector Interaction Patterns
    */
   std::unordered_map<InteractionTypeOption::Value, std::set<VectorizationPatternOption>> _allowedVecPatternsOptions{
-      {InteractionTypeOption::pairwise, VectorizationPatternOption::getMostOptions()},
+      {InteractionTypeOption::pairwise, VectorizationPatternOption::getAllApplicablePatterns()},
       // Note: Currently Vectorization Patterns are not implemented for threebody interactions. p1xVec is used as
       // default.
       {InteractionTypeOption::triwise, std::set<VectorizationPatternOption>{VectorizationPatternOption::p1xVec}}};
@@ -1217,14 +1280,12 @@ class AutoPas {
   /**
    * LogicHandler of autopas.
    */
-  std::unique_ptr<autopas::LogicHandler<Particle_T>> _logicHandler;
+  std::unique_ptr<LogicHandler<Particle_T>> _logicHandler;
 
   /**
-   * All AutoTuners used in this instance of AutoPas.
-   * There can be up to one per interaction type.
+   * TuningManager which contains all the AutoTuner objects and coordinates them.
    */
-  std::unordered_map<InteractionTypeOption::Value, std::unique_ptr<autopas::AutoTuner>> _autoTuners;
-
+  std::shared_ptr<TuningManager> _tuningManager;
   /**
    * Stores whether the mpi communicator was provided externally or not
    */
@@ -1235,18 +1296,14 @@ class AutoPas {
    */
   std::string _outputSuffix{""};
   /**
-   * Number of particles in two cells from which sorting should be performed for traversal that use the CellFunctor
-   */
-  size_t _sortingThreshold{8};
-  /**
    * Helper function to reduce code duplication for all forms of addParticle while minimizing overhead through loops.
    * Triggers reserve() and provides a parallel loop with deliberate scheduling.
-   * @tparam F Function type of loopBody: (int) -> void.
+   * @tparam F Function type of loopBody: (size_t) -> void.
    * @param numParticlesToAdd For how many new owned particles should space be allocated.
    * @param numHalosToAdd For how many new halo particles should space be allocated.
    * @param collectionSize Size of the collection from which particles are added.
    * @param loopBody Function to be called in the parallel loop over collectionSize.
-   * Typically `[&](auto i) {addParticle(collection[i]);}`.
+   * Typically, `[&](auto i) {addParticle(collection[i]);}`.
    */
   template <class F>
   void addParticlesAux(size_t numParticlesToAdd, size_t numHalosToAdd, size_t collectionSize, F loopBody);

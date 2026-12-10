@@ -26,10 +26,10 @@ TYPED_TEST_P(LJFunctorTestVs, testSetPropertiesVSPPLSoA) {
   Molecule defaultParticle;
   FMCell cell1NoPPL;
   FMCell cell2NoPPL;
-  autopasTools::generators::UniformGenerator::fillWithParticles(cell1NoPPL, defaultParticle, {0, 0, 0}, {5, 5, 5},
-                                                                numParticlesPerCell, 42);
-  autopasTools::generators::UniformGenerator::fillWithParticles(cell2NoPPL, defaultParticle, {0, 0, 0}, {5, 5, 5},
-                                                                numParticlesPerCell, 43);
+  autopas::generators::UniformGenerator::fillWithParticles(cell1NoPPL, defaultParticle, {0, 0, 0}, {5, 5, 5},
+                                                           numParticlesPerCell, 42);
+  autopas::generators::UniformGenerator::fillWithParticles(cell2NoPPL, defaultParticle, {0, 0, 0}, {5, 5, 5},
+                                                           numParticlesPerCell, 43);
 
   funNoPPL.SoALoader(cell1NoPPL, cell1NoPPL._particleSoABuffer, 0, /*skipSoAResize*/ false);
   funNoPPL.SoALoader(cell2NoPPL, cell2NoPPL._particleSoABuffer, 0, /*skipSoAResize*/ false);
@@ -82,7 +82,7 @@ TYPED_TEST_P(LJFunctorTestVs, testSetPropertiesVSPPLAoS) {
   // sanity check
   ASSERT_GT(moleculesPPL.size(), 0);
   // Molecules should be exactly the same
-  EXPECT_THAT(moleculesNoPPL, testing::ElementsAreArray(moleculesPPL));
+  EXPECT_THAT(moleculesNoPPL, ::testing::Pointwise(ParticleEq(), moleculesPPL));
 }
 
 REGISTER_TYPED_TEST_SUITE_P(LJFunctorTestVs, testSetPropertiesVSPPLSoA, testSetPropertiesVSPPLAoS);

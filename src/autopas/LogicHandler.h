@@ -18,14 +18,19 @@
 #include "autopas/containers/TraversalInterface.h"
 #include "autopas/iterators/ContainerIterator.h"
 #include "autopas/options/IteratorBehavior.h"
+#include "autopas/remainder/RemainderPairwiseInteractionHandler.h"
+#include "autopas/remainder/RemainderTriwiseInteractionHandler.h"
 #include "autopas/tuning/AutoTuner.h"
 #include "autopas/tuning/Configuration.h"
+#include "autopas/tuning/TuningManager.h"
 #include "autopas/tuning/selectors/ContainerSelector.h"
 #include "autopas/tuning/selectors/ContainerSelectorInfo.h"
 #include "autopas/tuning/selectors/TraversalSelector.h"
+#include "autopas/utils/ArrayUtils.h"
 #include "autopas/utils/NumParticlesEstimator.h"
 #include "autopas/utils/StaticContainerSelector.h"
 #include "autopas/utils/Timer.h"
+#include "autopas/utils/TraceTimer.h"
 #include "autopas/utils/WrapOpenMP.h"
 #include "autopas/utils/logging/FLOPLogger.h"
 #include "autopas/utils/logging/IterationLogger.h"
@@ -46,40 +51,45 @@ class LogicHandler {
  public:
   /**
    * Constructor of the LogicHandler.
-   * @param autotuners Unordered map with interaction types and respective autotuner instances.
+   * @param tunerManager Shared pointer to the tuner manager instance holding the AutoTuner(s)
    * @param logicHandlerInfo
    * @param rebuildFrequency
    * @param outputSuffix
+   * @param aosSortingThresholdFallback Default AoS sorting threshold used to seed newly generated containers.
+   * Mirrors AutoTunerInfo::aosSortingThreshold, which independently seeds each AutoTuner's
+   * SortingThresholdBenchmark. Passed here explicitly since LogicHandler has no other access to AutoTunerInfo.
+   * @param soaSortingThresholdFallback Default SoA sorting threshold used to seed newly generated containers.
+   * @see AutoTunerInfo::aosSortingThreshold, AutoTunerInfo::soaSortingThreshold
    */
-  LogicHandler(std::unordered_map<InteractionTypeOption::Value, std::unique_ptr<AutoTuner>> &autotuners,
-               const LogicHandlerInfo &logicHandlerInfo, unsigned int rebuildFrequency, const std::string &outputSuffix)
-      : _autoTunerRefs(autotuners),
+  LogicHandler(const std::shared_ptr<TuningManager> &tunerManager, const LogicHandlerInfo &logicHandlerInfo,
+               unsigned int rebuildFrequency, const std::string &outputSuffix, size_t aosSortingThresholdFallback,
+               size_t soaSortingThresholdFallback)
+      : _tuningManager(tunerManager),
         _logicHandlerInfo(logicHandlerInfo),
         _neighborListRebuildFrequency{rebuildFrequency},
         _particleBuffer(autopas_get_max_threads()),
         _haloParticleBuffer(autopas_get_max_threads()),
+        _remainderPairwiseInteractionHandler(_spatialLocks),
+        _remainderTriwiseInteractionHandler(_spatialLocks),
         _verletClusterSize(logicHandlerInfo.verletClusterSize),
-        _sortingThreshold(logicHandlerInfo.sortingThreshold),
-        _iterationLogger(outputSuffix, std::any_of(autotuners.begin(), autotuners.end(),
-                                                   [](const auto &tuner) { return tuner.second->canMeasureEnergy(); })),
+        _aosSortingThresholdFallback(aosSortingThresholdFallback),
+        _soaSortingThresholdFallback(soaSortingThresholdFallback),
+        _iterationLogger(outputSuffix,
+                         std::any_of(tunerManager->getAutoTuners().begin(), tunerManager->getAutoTuners().end(),
+                                     [](const auto &tuner) { return tuner.second->canMeasureEnergy(); })),
         _flopLogger(outputSuffix),
-        _liveInfoLogger(outputSuffix),
-        _bufferLocks(std::max(2, autopas::autopas_get_max_threads())) {
+        _liveInfoLogger(outputSuffix) {
     using namespace autopas::utils::ArrayMath::literals;
     // Initialize AutoPas with tuners for given interaction types
-    for (const auto &[interactionType, tuner] : autotuners) {
+    for (const auto &[interactionType, tuner] : tunerManager->getAutoTuners()) {
       _interactionTypes.insert(interactionType);
 
       const auto configuration = tuner->getCurrentConfig();
       // initialize the container and make sure it is valid
-      _currentContainerSelectorInfo = ContainerSelectorInfo{_logicHandlerInfo.boxMin,
-                                                            _logicHandlerInfo.boxMax,
-                                                            _logicHandlerInfo.cutoff,
-                                                            configuration.cellSizeFactor,
-                                                            _logicHandlerInfo.verletSkin,
-                                                            _verletClusterSize,
-                                                            _sortingThreshold,
-                                                            configuration.loadEstimator};
+      _currentContainerSelectorInfo = ContainerSelectorInfo{
+          _logicHandlerInfo.boxMin,     _logicHandlerInfo.boxMax,     _logicHandlerInfo.cutoff,
+          configuration.cellSizeFactor, _logicHandlerInfo.verletSkin, _verletClusterSize,
+          _aosSortingThresholdFallback, _soaSortingThresholdFallback, configuration.loadEstimator};
       _currentContainer =
           ContainerSelector<Particle_T>::generateContainer(configuration.container, _currentContainerSelectorInfo);
       checkMinimalSize();
@@ -89,10 +99,7 @@ class LogicHandler {
     const auto interactionLength = logicHandlerInfo.cutoff + logicHandlerInfo.verletSkin;
     const auto interactionLengthInv = 1. / interactionLength;
     const auto boxLengthWithHalo = logicHandlerInfo.boxMax - logicHandlerInfo.boxMin + (2 * interactionLength);
-    initSpacialLocks(boxLengthWithHalo, interactionLengthInv);
-    for (auto &lockPtr : _bufferLocks) {
-      lockPtr = std::make_unique<std::mutex>();
-    }
+    initSpatialLocks(boxLengthWithHalo, interactionLengthInv);
   }
 
   /**
@@ -159,31 +166,45 @@ class LogicHandler {
   /**
    * @copydoc AutoPas::updateContainer()
    */
-  [[nodiscard]] std::vector<Particle_T> updateContainer() {
+  std::vector<Particle_T> updateContainer() {
+    ++_iteration;
+
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
     this->checkNeighborListsInvalidDoDynamicRebuild();
+
+    if (_tuningManager->isStartOfTuningPhase(_iteration)) {
+      _numRebuildsInNonTuningPhase = 0;
+    }
+
+    // Rebuild frequency estimation should be triggered early in the tuning phase.
+    // This is necessary because runtime prediction for each trial configuration
+    // depends on the rebuild frequency.
+    // To avoid the influence of poorly initialized velocities at the start of the simulation,
+    // the rebuild frequency is estimated at iteration corresponding to the last sample of the first configuration.
+    // The rebuild frequency estimated here is then reused for the remainder of the tuning phase.
+    if (_tuningManager->inFirstConfigurationLastSample(_iteration)) {
+      // Fetch the needed information for estimating the rebuild frequency from _logicHandlerInfo
+      // and estimate the current rebuild frequency using the velocity method.
+      double rebuildFrequencyEstimate =
+          getVelocityMethodRFEstimate(_logicHandlerInfo.verletSkin, _logicHandlerInfo.deltaT);
+      double userProvidedRF = static_cast<double>(_neighborListRebuildFrequency);
+      // The user defined rebuild frequency is considered as the upper bound.
+      // If velocity method estimate exceeds upper bound, set the rebuild frequency to the user defined value.
+      // This is done because we currently use the user defined rebuild frequency as the upper bound to avoid expensive
+      // buffer interactions.
+      _tuningManager->setRebuildFrequency(std::min(userProvidedRF, rebuildFrequencyEstimate));
+    }
 #endif
     bool doDataStructureUpdate = not neighborListsAreValid();
 
-    if (_functorCalls > 0) {
-      // Bump iteration counters for all autotuners
-      for (const auto &[interactionType, autoTuner] : _autoTunerRefs) {
-        const bool needsToWait = checkTuningStates(interactionType);
-        // Called before bumpIterationCounters as it would return false after that.
-        if (autoTuner->inLastTuningIteration()) {
-          _iterationAtEndOfLastTuningPhase = _iteration;
-        }
-        autoTuner->bumpIterationCounters(needsToWait);
-      }
-
-      // We will do a rebuild in this timestep
-      if (not _neighborListsAreValid.load(std::memory_order_relaxed)) {
-        _stepsSinceLastListRebuild = 0;
-      }
-      ++_stepsSinceLastListRebuild;
-      _currentContainer->setStepsSinceLastRebuild(_stepsSinceLastListRebuild);
-      ++_iteration;
+    if (_tuningManager->tuningPhaseJustFinished()) {
+      _iterationAfterLastTuningPhase = _iteration;
     }
+    // We will do a rebuild in this timestep
+    if (not _neighborListsAreValid.load(std::memory_order_relaxed)) {
+      _stepsSinceLastListRebuild = 0;
+    }
+    ++_stepsSinceLastListRebuild;
 
     // The next call also adds particles to the container if doDataStructureUpdate is true.
     auto leavingBufferParticles = collectLeavingParticlesFromBuffer(doDataStructureUpdate);
@@ -192,7 +213,7 @@ class LogicHandler {
     auto leavingParticles = _currentContainer->updateContainer(not doDataStructureUpdate);
     leavingParticles.insert(leavingParticles.end(), leavingBufferParticles.begin(), leavingBufferParticles.end());
 
-    // Substract the amount of leaving particles from the number of owned particles.
+    // Subtract the amount of leaving particles from the number of owned particles.
     _numParticlesOwned.fetch_sub(leavingParticles.size(), std::memory_order_relaxed);
     // updateContainer deletes all halo particles.
     std::for_each(_haloParticleBuffer.begin(), _haloParticleBuffer.end(), [](auto &buffer) { buffer.clear(); });
@@ -272,10 +293,7 @@ class LogicHandler {
     // The container might have changed sufficiently that we would need a different number of spatial locks.
     const auto boxLength = boxMax - boxMin;
     const auto interactionLengthInv = 1. / _currentContainer->getInteractionLength();
-    initSpacialLocks(boxLength, interactionLengthInv);
-
-    // Set this flag, s.t., the container is rebuilt!
-    _neighborListsAreValid.store(false, std::memory_order_relaxed);
+    initSpatialLocks(boxLength, interactionLengthInv);
 
     return particlesNowOutside;
   }
@@ -309,12 +327,23 @@ class LogicHandler {
       buffer.reserve(numHaloParticlesPerBuffer);
     }
 
-    _currentContainer->reserve(numParticles, numHaloParticles);
+    // reserve is called for the container only in the rebuild iterations.
+    // during non-rebuild iterations, particles are not added in the container but in buffer.
+    if (not _neighborListsAreValid.load(std::memory_order_relaxed)) {
+      _currentContainer->reserve(numParticles, numHaloParticles);
+    }
   }
 
   /**
    * @copydoc AutoPas::addParticle()
+   * @tparam bulkInsertion If false (default), acquires the buffer lock if needed and increments _numParticlesOwned
+   * atomically. Set to true only during flat OpenMP bulk insertions where per-thread buffer access is exclusive and
+   * counters are batch-updated afterwards.
+   * @note When called with bulkInsertion=true, the caller MUST guarantee exclusive per-thread access to
+   * _particleBuffer[autopas_get_thread_num()] and MUST update the particle counters manually afterwards by calling
+   * addToParticleCounters(numOwned, numHalos).
    */
+  template <bool bulkInsertion = false>
   void addParticle(const Particle_T &p) {
     // first check that the particle actually belongs in the container
     const auto &boxMin = _currentContainer->getBoxMin();
@@ -334,14 +363,23 @@ class LogicHandler {
       _currentContainer->template addParticle<false>(particleCopy);
     } else {
       // If the container is valid, we add it to the particle buffer.
-      _particleBuffer[autopas_get_thread_num()].addParticle(particleCopy);
+      _particleBuffer[autopas_get_thread_num()].template addParticle</* lock */ not bulkInsertion>(particleCopy);
     }
-    _numParticlesOwned.fetch_add(1, std::memory_order_relaxed);
+    if constexpr (not bulkInsertion) {
+      _numParticlesOwned.fetch_add(1, std::memory_order_relaxed);
+    }
   }
 
   /**
    * @copydoc AutoPas::addHaloParticle()
+   * @tparam bulkInsertion If false (default), acquires the buffer lock if needed and increments _numParticlesHalo
+   * atomically. Set to true only during flat OpenMP bulk insertions where per-thread buffer access is exclusive and
+   * counters are batch-updated afterwards.
+   * @note When called with bulkInsertion=true, the caller MUST guarantee exclusive per-thread access to
+   * _haloParticleBuffer[autopas_get_thread_num()] and MUST update the particle counters manually afterwards by calling
+   * addToParticleCounters(numOwned, numHalos).
    */
+  template <bool bulkInsertion = false>
   void addHaloParticle(const Particle_T &haloParticle) {
     const auto &boxMin = _currentContainer->getBoxMin();
     const auto &boxMax = _currentContainer->getBoxMax();
@@ -363,10 +401,28 @@ class LogicHandler {
       bool updated = _currentContainer->updateHaloParticle(haloParticleCopy);
       if (not updated) {
         // If we couldn't find an existing particle, add it to the halo particle buffer.
-        _haloParticleBuffer[autopas_get_thread_num()].addParticle(haloParticleCopy);
+        _haloParticleBuffer[autopas_get_thread_num()].template addParticle</* lock */ not bulkInsertion>(
+            haloParticleCopy);
       }
     }
-    _numParticlesHalo.fetch_add(1, std::memory_order_relaxed);
+    if constexpr (not bulkInsertion) {
+      _numParticlesHalo.fetch_add(1, std::memory_order_relaxed);
+    }
+  }
+
+  /**
+   * Adds the given counts to the internal owned and halo particle counters.
+   * Intended for bulk insertions that disable per-particle counter updates.
+   * @param numOwned Number of owned particles added.
+   * @param numHalo Number of halo particles added.
+   */
+  void addToParticleCounters(const size_t numOwned, const size_t numHalo) {
+    if (numOwned > 0) {
+      _numParticlesOwned.fetch_add(numOwned, std::memory_order_relaxed);
+    }
+    if (numHalo > 0) {
+      _numParticlesHalo.fetch_add(numHalo, std::memory_order_relaxed);
+    }
   }
 
   /**
@@ -383,26 +439,23 @@ class LogicHandler {
   }
 
   /**
-   * Takes a particle, checks if it is in any of the particle buffers, and deletes it from them if found.
-   * @param particle Particle to delete. If something was deleted this reference might point to a different particle or
-   * invalid memory.
-   * @return Tuple: <True iff the particle was found and deleted, True iff the reference is valid>
+   * Takes a particle, checks if it is in any of the particle buffers, and marks it as deleted if found. No particle is
+   * moved by this. The particle is removed from the buffer by the next updateContainer().
+   * @param particle Particle to delete.
+   * @return True iff the particle was found and marked as deleted.
    */
-  std::tuple<bool, bool> deleteParticleFromBuffers(Particle_T &particle) {
+  bool deleteParticleFromBuffers(Particle_T &particle) {
     // find the buffer the particle belongs to
     auto &bufferCollection = particle.isOwned() ? _particleBuffer : _haloParticleBuffer;
     for (auto &cell : bufferCollection) {
       auto &buffer = cell._particles;
       // if the address of the particle is between start and end of the buffer it is in this buffer
       if (not buffer.empty() and &(buffer.front()) <= &particle and &particle <= &(buffer.back())) {
-        const bool isRearParticle = &particle == &buffer.back();
-        // swap-delete
-        particle = buffer.back();
-        buffer.pop_back();
-        return {true, not isRearParticle};
+        internal::markParticleAsDeleted(particle);
+        return true;
       }
     }
-    return {false, true};
+    return false;
   }
 
   /**
@@ -479,7 +532,7 @@ class LogicHandler {
    */
   ContainerIterator<Particle_T, true, false> begin(IteratorBehavior behavior) {
     auto additionalVectors = gatherAdditionalVectors<ContainerIterator<Particle_T, true, false>>(behavior);
-    return _currentContainer->begin(behavior, &additionalVectors);
+    return _currentContainer->begin(behavior, std::ref(additionalVectors));
   }
 
   /**
@@ -489,7 +542,7 @@ class LogicHandler {
     auto additionalVectors =
         const_cast<LogicHandler *>(this)->gatherAdditionalVectors<ContainerIterator<Particle_T, false, false>>(
             behavior);
-    return _currentContainer->begin(behavior, &additionalVectors);
+    return _currentContainer->begin(behavior, std::ref(additionalVectors));
   }
 
   /**
@@ -510,7 +563,7 @@ class LogicHandler {
     }
 
     auto additionalVectors = gatherAdditionalVectors<ContainerIterator<Particle_T, true, true>>(behavior);
-    return _currentContainer->getRegionIterator(lowerCorner, higherCorner, behavior, &additionalVectors);
+    return _currentContainer->getRegionIterator(lowerCorner, higherCorner, behavior, std::ref(additionalVectors));
   }
 
   /**
@@ -532,7 +585,8 @@ class LogicHandler {
 
     auto additionalVectors =
         const_cast<LogicHandler *>(this)->gatherAdditionalVectors<ContainerIterator<Particle_T, false, true>>(behavior);
-    return std::as_const(_currentContainer)->getRegionIterator(lowerCorner, higherCorner, behavior, &additionalVectors);
+    return std::as_const(_currentContainer)
+        ->getRegionIterator(lowerCorner, higherCorner, behavior, std::ref(additionalVectors));
   }
 
   /**
@@ -548,22 +602,20 @@ class LogicHandler {
   [[nodiscard]] unsigned long getNumberOfParticlesHalo() const { return _numParticlesHalo; }
 
   /**
-   * Check if other autotuners for any other interaction types are still in a tuning phase.
-   * @param interactionType
-   * @return bool whether other tuners are still tuning.
-   */
-  bool checkTuningStates(const InteractionTypeOption &interactionType) {
-    // Goes over all pairs in _autoTunerRefs and returns true as soon as one is `inTuningPhase()`.
-    // The tuner associated with the given interaction type is ignored.
-    return std::any_of(std::begin(_autoTunerRefs), std::end(_autoTunerRefs), [&](const auto &entry) {
-      return not(entry.first == interactionType) and entry.second->inTuningPhase();
-    });
-  }
-
-  /**
    * Checks if the given configuration can be used with the given functor and the current state of the simulation.
    * For this, the container and traversal need to be instantiated, hence if the configuration is applicable, it sets
    * the current container and returns the traversal.
+   *
+   * This function uses
+   * - Configuration::hasCompatibleValues for checking configuration is compatible independent of the functor and
+   * domain.
+   * - TraversalInterface::isApplicableToDomain (via TraversalSelector::generateTraversalFromConfig) for checking
+   * configuration (specifically traversal) is compatible with the domain.
+   *
+   * In addition, this function checks that the configuration is applicable to the functor.
+   *
+   * @note for developers: this function should not directly check configuration compatibility where it could be done
+   * indirectly through Configuration::hasCompatibleValues or TraversalInterface::isApplicableToDomain.
    *
    * @tparam Functor
    * @param config
@@ -615,7 +667,7 @@ class LogicHandler {
     const auto numRebuilds = considerOnlyLastNonTuningPhase ? _numRebuildsInNonTuningPhase : _numRebuilds;
     // The total number of iterations is iteration + 1
     const auto iterationCount =
-        considerOnlyLastNonTuningPhase ? _iteration - _iterationAtEndOfLastTuningPhase : _iteration + 1;
+        considerOnlyLastNonTuningPhase ? _iteration - _iterationAfterLastTuningPhase : _iteration + 1;
     if (numRebuilds == 0) {
       return static_cast<double>(_neighborListRebuildFrequency);
     } else {
@@ -626,6 +678,27 @@ class LogicHandler {
 #endif
   }
 
+  /**
+   * Estimates the rebuild frequency based on the current maximum velocity in the container
+   * Using the formula rf = skin/deltaT/vmax/2
+   * @param skin is the skin length used in the simulation
+   * @param deltaT is the time step
+   * @return estimate of the current rebuild frequency
+   */
+  double getVelocityMethodRFEstimate(const double skin, const double deltaT) const {
+    using autopas::utils::ArrayMath::dot;
+    // Initialize the maximum velocity to zero
+    double maxVelocity = 0;
+    // Iterate over the owned particles in container to determine maximum velocity
+    AUTOPAS_OPENMP(parallel reduction(max : maxVelocity))
+    for (auto iter = this->begin(IteratorBehavior::owned | IteratorBehavior::containerOnly); iter.isValid(); ++iter) {
+      std::array<double, 3> tempVel = iter->getV();
+      double tempVelAbs = sqrt(dot(tempVel, tempVel));
+      maxVelocity = std::max(tempVelAbs, maxVelocity);
+    }
+    // return the rebuild frequency estimate
+    return skin / maxVelocity / deltaT / 2;
+  }
   /**
    * getter function for _neighborListInvalidDoDynamicRebuild
    * @return bool stored in _neighborListInvalidDoDynamicRebuild
@@ -656,7 +729,7 @@ class LogicHandler {
 
  private:
   /**
-   * Initialize or update the spacial locks used during the remainder traversal.
+   * Initialize or update the spatial locks used during the remainder traversal.
    * If the locks are already initialized but the container size changed, surplus locks will
    * be deleted, new locks are allocated and locks that are still necessary are reused.
    *
@@ -667,10 +740,10 @@ class LogicHandler {
    * @param interactionLengthInv Inverse of the side length of the virtual boxes one lock is responsible for.
    *
    */
-  void initSpacialLocks(const std::array<double, 3> &boxLength, double interactionLengthInv) {
+  void initSpatialLocks(const std::array<double, 3> &boxLength, double interactionLengthInv) {
     using namespace autopas::utils::ArrayMath::literals;
-    using autopas::utils::ArrayMath::ceil;
-    using autopas::utils::ArrayUtils::static_cast_copy_array;
+    using utils::ArrayMath::ceil;
+    using utils::ArrayUtils::static_cast_copy_array;
 
     // The maximum number of spatial locks is capped at 1e6.
     // This limit is chosen more or less arbitrary. It is big enough so that our regular MD simulations
@@ -713,8 +786,8 @@ class LogicHandler {
         return locksPerDimLimited;
       }
     }();
-    _spacialLocks.resize(locksPerDim[0]);
-    for (auto &lockVecVec : _spacialLocks) {
+    _spatialLocks.resize(locksPerDim[0]);
+    for (auto &lockVecVec : _spatialLocks) {
       lockVecVec.resize(locksPerDim[1]);
       for (auto &lockVec : lockVecVec) {
         lockVec.resize(locksPerDim[2]);
@@ -740,6 +813,7 @@ class LogicHandler {
 
   /**
    * Sets the current container to the given one and transfers all particles from the old container to the new one.
+   * Invalidates the neighbor lists, so the new container is rebuilt before the next traversal.
    * @param newContainer The new container to set.
    */
   void setCurrentContainer(std::unique_ptr<ParticleContainerInterface<Particle_T>> newContainer);
@@ -775,209 +849,6 @@ class LogicHandler {
   void computeRemainderInteractions(Functor &functor, bool newton3, bool useSoA);
 
   /**
-   * Performs the interactions ParticleContainer::computeInteractions() did not cover.
-   *
-   * These interactions are:
-   *  - particleBuffer    <-> container
-   *  - haloParticleBuffer -> container
-   *  - particleBuffer    <-> particleBuffer
-   *  - haloParticleBuffer -> particleBuffer
-   *
-   * @note Buffers need to have at least one (empty) cell. They must not be empty.
-   *
-   * @tparam newton3
-   * @tparam ContainerType Type of the particle container.
-   * @tparam PairwiseFunctor
-   * @param f
-   * @param container Reference the container. Preferably pass the container with the actual static type.
-   * @param particleBuffers vector of particle buffers. These particles' force vectors will be updated.
-   * @param haloParticleBuffers vector of halo particle buffers. These particles' force vectors will not necessarily be
-   * updated.
-   * @param useSoA Use SoAFunctor calls instead of AoSFunctor calls wherever it makes sense.
-   */
-  template <bool newton3, class ContainerType, class PairwiseFunctor>
-  void computeRemainderInteractions2B(PairwiseFunctor *f, ContainerType &container,
-                                      std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-                                      std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers, bool useSoA);
-
-  /**
-   * Helper Method for computeRemainderInteractions2B.
-   * This method calculates all interactions between buffers and containers.
-   *
-   * @tparam newton3
-   * @tparam ContainerType Type of the particle container.
-   * @tparam PairwiseFunctor
-   * @param f
-   * @param container Reference the container. Preferably pass the container with the actual static type.
-   * @param particleBuffers vector of particle buffers. These particles' force vectors will be updated.
-   * @param haloParticleBuffers vector of halo particle buffers. These particles' force vectors will not necessarily be
-   * updated.
-   */
-  template <bool newton3, class ContainerType, class PairwiseFunctor>
-  void remainderHelperBufferContainerAoS(PairwiseFunctor *f, ContainerType &container,
-                                         std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-                                         std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers);
-
-  /**
-   * Helper Method for computeRemainderInteractions2B.
-   * This method calculates all interactions between buffers and buffers
-   * @tparam newton3
-   * @tparam PairwiseFunctor
-   * @param f
-   * @param particleBuffers Vector of particle buffers. These particles' force vectors will be updated.
-   * @param useSoA Use SoA based interactions instead of AoS.
-   */
-  template <bool newton3, class PairwiseFunctor>
-  void remainderHelperBufferBuffer(PairwiseFunctor *f, std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-                                   bool useSoA);
-
-  /**
-   * AoS implementation for remainderHelperBufferBuffer().
-   * @tparam newton3
-   * @tparam PairwiseFunctor
-   * @param f
-   * @param particleBuffers
-   */
-  template <bool newton3, class PairwiseFunctor>
-  void remainderHelperBufferBufferAoS(PairwiseFunctor *f, std::vector<FullParticleCell<Particle_T>> &particleBuffers);
-
-  /**
-   * SoA implementation for remainderHelperBufferBuffer().
-   * @tparam newton3
-   * @tparam PairwiseFunctor
-   * @param f
-   * @param particleBuffers
-   */
-  template <bool newton3, class PairwiseFunctor>
-  void remainderHelperBufferBufferSoA(PairwiseFunctor *f, std::vector<FullParticleCell<Particle_T>> &particleBuffers);
-
-  /**
-   * Helper Method for computeRemainderInteractions2B.
-   * This method calculates all interactions between buffers and halo buffers.
-   *
-   * @note This function never uses Newton3 because we do not need to calculate the effect on the halo particles.
-   *
-   * @tparam PairwiseFunctor
-   * @param f
-   * @param particleBuffers Vector of particle buffers. These particles' force vectors will be updated.
-   * @param haloParticleBuffers vector of halo particle buffers. These particles' force vectors will not necessarily be
-   * updated.
-   * @param useSoA Use SoA based interactions instead of AoS.
-   */
-  template <class PairwiseFunctor>
-  void remainderHelperBufferHaloBuffer(PairwiseFunctor *f, std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-                                       std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers, bool useSoA);
-
-  /**
-   * AoS implementation for remainderHelperBufferHaloBuffer()
-   * @tparam PairwiseFunctor
-   * @param f
-   * @param particleBuffers
-   * @param haloParticleBuffers
-   */
-  template <class PairwiseFunctor>
-  void remainderHelperBufferHaloBufferAoS(PairwiseFunctor *f,
-                                          std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-                                          std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers);
-
-  /**
-   * SoA implementation for remainderHelperBufferHaloBuffer()
-   * @tparam PairwiseFunctor
-   * @param f
-   * @param particleBuffers
-   * @param haloParticleBuffers
-   */
-  template <class PairwiseFunctor>
-  void remainderHelperBufferHaloBufferSoA(PairwiseFunctor *f,
-                                          std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-                                          std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers);
-
-  /**
-   * Performs the interactions ParticleContainer::computeInteractions() did not cover.
-   *
-   * These interactions are:
-   *  - particleBuffer    <-> container
-   *  - haloParticleBuffer -> container
-   *  - particleBuffer    <-> particleBuffer
-   *  - haloParticleBuffer -> particleBuffer
-   *
-   * @note Buffers need to have at least one (empty) cell. They must not be empty.
-   *
-   * @tparam newton3
-   * @tparam ContainerType Type of the particle container.
-   * @tparam TriwiseFunctor Functor type to use for the interactions.
-   * @param f
-   * @param container Reference to the container. Preferably pass the container with the actual static type.
-   * @param particleBuffers vector of particle buffers. These particles' force vectors will be updated.
-   * @param haloParticleBuffers vector of halo particle buffers. These particles' force vectors will not necessarily be
-   * updated.
-   */
-  template <bool newton3, class ContainerType, class TriwiseFunctor>
-  void computeRemainderInteractions3B(TriwiseFunctor *f, ContainerType &container,
-                                      std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-                                      std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers);
-
-  /**
-   * Helper Method for computeRemainderInteractions3B. This method collects pointers to all owned halo particle buffers.
-   *
-   * @param bufferParticles Reference to a vector of particle pointers which will be filled with pointers to all buffer
-   * particles (owned and halo).
-   * @param particleBuffers Vector of particle buffers.
-   * @param haloParticleBuffers Vector of halo particle buffers.
-   * @return Number of owned buffer particles. The bufferParticles vector is two-way split, with the first half being
-   * owned buffer particles and the second half being halo buffer particles.
-   */
-  size_t collectBufferParticles(std::vector<Particle_T *> &bufferParticles,
-                                std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-                                std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers);
-
-  /**
-   * Helper Method for computeRemainderInteractions3B. This method calculates all interactions between all triplets
-   * within the buffer particles.
-   *
-   * @tparam TriwiseFunctor Functor type to use for the interactions.
-   * @param bufferParticles Vector of Particle pointers containing pointers to all buffer particles (owned and halo).
-   * @param numOwnedBufferParticles
-   * @param f
-   */
-  template <class TriwiseFunctor>
-  void remainderHelper3bBufferBufferBufferAoS(const std::vector<Particle_T *> &bufferParticles,
-                                              size_t numOwnedBufferParticles, TriwiseFunctor *f);
-
-  /**
-   * Helper Method for computeRemainderInteractions3B. This method calculates all interactions between two buffer
-   * particles and one particle from the container.
-   *
-   * @tparam ContainerType Type of the particle container.
-   * @tparam TriwiseFunctor Functor type to use for the interactions.
-   * @param bufferParticles Vector of Particle pointers containing pointers to all buffer particles (owned and halo).
-   * @param numOwnedBufferParticles Number of owned particles. (First half of the bufferParticles).
-   * @param container
-   * @param f
-   */
-  template <class ContainerType, class TriwiseFunctor>
-  void remainderHelper3bBufferBufferContainerAoS(const std::vector<Particle_T *> &bufferParticles,
-                                                 size_t numOwnedBufferParticles, ContainerType &container,
-                                                 TriwiseFunctor *f);
-
-  /**
-   * Helper Method for computeRemainderInteractions3B. This method calculates all interactions between one buffer
-   * particle and two particles from the container.
-   *
-   * @tparam newton3
-   * @tparam ContainerType Type of the particle container.
-   * @tparam TriwiseFunctor Functor type to use for the interactions.
-   * @param bufferParticles Vector of Particle pointers containing pointers to all buffer particles (owned and halo).
-   * @param numOwnedBufferParticles Number of owned particles. (First half of the bufferParticles).
-   * @param container
-   * @param f
-   */
-  template <bool newton3, class ContainerType, class TriwiseFunctor>
-  void remainderHelper3bBufferContainerContainerAoS(const std::vector<Particle_T *> &bufferParticles,
-                                                    size_t numOwnedBufferParticles, ContainerType &container,
-                                                    TriwiseFunctor *f);
-
-  /**
    * Check that the simulation box is at least of interaction length in each direction.
    *
    * Throws an exception if minimal size requirements are violated.
@@ -996,35 +867,48 @@ class LogicHandler {
   unsigned int _verletClusterSize;
 
   /**
-   * This is used to store the total number of neighbour lists rebuild.
+   * Default AoS sorting threshold used to seed newly generated containers, passed in at construction (mirrors
+   * AutoTunerInfo::aosSortingThreshold; see the constructor for why LogicHandler needs its own copy).
+   */
+  size_t _aosSortingThresholdFallback;
+
+  /**
+   * Default SoA sorting threshold used to seed newly generated containers. @see _aosSortingThresholdFallback
+   */
+  size_t _soaSortingThresholdFallback;
+
+  /**
+   * This is used to store the total number of neighbor lists rebuild.
    */
   size_t _numRebuilds{0};
 
   /**
-   * This is used to store the total number of neighbour lists rebuilds in the non-tuning phase.
+   * This is used to store the total number of neighbor lists rebuilds in the non-tuning phase.
    * This is reset at the start of a new tuning phase.
    */
   size_t _numRebuildsInNonTuningPhase{0};
 
-  /**
-   * Number of particles in two cells from which sorting should be performed for traversal that use the CellFunctor
-   */
-  size_t _sortingThreshold;
-
-  /**
-   * Reference to the map of AutoTuners which are managed by the AutoPas main interface.
-   */
-  std::unordered_map<InteractionTypeOption::Value, std::unique_ptr<AutoTuner>> &_autoTunerRefs;
+  std::shared_ptr<TuningManager> _tuningManager;
 
   /**
    * The current container holding the particles.
    */
-  std::unique_ptr<ParticleContainerInterface<Particle_T>> _currentContainer;
+  std::unique_ptr<ParticleContainerInterface<Particle_T>> _currentContainer{nullptr};
 
   /**
    * The current configuration for the container.
    */
   ContainerSelectorInfo _currentContainerSelectorInfo;
+
+  /**
+   * Handles pairwise interactions of buffer particles (the remainder).
+   */
+  RemainderPairwiseInteractionHandler<Particle_T> _remainderPairwiseInteractionHandler;
+
+  /**
+   * Handles triwise interactions of buffer particles (the remainder).
+   */
+  RemainderTriwiseInteractionHandler<Particle_T> _remainderTriwiseInteractionHandler;
 
   /**
    * Set of interaction types AutoPas is initialized to, determined by the given AutoTuners.
@@ -1039,22 +923,18 @@ class LogicHandler {
   /**
    * Steps since last rebuild
    */
-  unsigned int _stepsSinceLastListRebuild{0};
-
-  /**
-   * Total number of functor calls of all interaction types.
-   */
-  unsigned int _functorCalls{0};
+  size_t _stepsSinceLastListRebuild{0};
 
   /**
    * The current iteration number.
+   * Initialized as max such that ++_iteration == 0 for the first iteration.
    */
-  unsigned int _iteration{0};
+  size_t _iteration{std::numeric_limits<size_t>::max()};
 
   /**
-   * The iteration number at the end of last tuning phase.
+   * The iteration number after the last tuning phase has ended.
    */
-  unsigned int _iterationAtEndOfLastTuningPhase{0};
+  size_t _iterationAfterLastTuningPhase{0};
 
   /**
    * Atomic tracker of the number of owned particles.
@@ -1081,12 +961,7 @@ class LogicHandler {
    * The number of locks depends on the size of the domain and interaction length but is capped to avoid
    * having an insane number of locks. For details see initSpacialLocks().
    */
-  std::vector<std::vector<std::vector<std::unique_ptr<std::mutex>>>> _spacialLocks;
-
-  /**
-   * Locks for the particle buffers.
-   */
-  std::vector<std::unique_ptr<std::mutex>> _bufferLocks;
+  std::vector<std::vector<std::vector<std::unique_ptr<std::mutex>>>> _spatialLocks;
 
   /**
    * Logger for configuration used and time spent breakdown of iteratePairwise.
@@ -1119,7 +994,7 @@ template <typename Particle_T>
 void LogicHandler<Particle_T>::updateRebuildPositions() {
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
   // The owned particles in buffer are ignored because they do not rely on the structure of the particle containers,
-  // e.g. neighbour list, and these are iterated over using the region iterator. Movement of particles in buffer doesn't
+  // e.g. neighbor list, and these are iterated over using the region iterator. Movement of particles in buffer doesn't
   // require a rebuild of neighbor lists.
   AUTOPAS_OPENMP(parallel)
   for (auto iter = this->begin(IteratorBehavior::owned | IteratorBehavior::containerOnly); iter.isValid(); ++iter) {
@@ -1149,17 +1024,11 @@ bool LogicHandler<Particle_T>::getNeighborListsInvalidDoDynamicRebuild() {
 
 template <typename Particle_T>
 bool LogicHandler<Particle_T>::neighborListsAreValid() {
-  // Implement rebuild indicator as function, so it is only evaluated when needed.
-  const auto needRebuild = [&](const InteractionTypeOption &interactionOption) {
-    return _interactionTypes.count(interactionOption) != 0 and
-           _autoTunerRefs[interactionOption]->willRebuildNeighborLists();
-  };
-
   if (_stepsSinceLastListRebuild >= _neighborListRebuildFrequency
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
       or getNeighborListsInvalidDoDynamicRebuild()
 #endif
-      or needRebuild(InteractionTypeOption::pairwise) or needRebuild(InteractionTypeOption::triwise)) {
+      or _tuningManager->requiresRebuilding(_iteration)) {
     _neighborListsAreValid.store(false, std::memory_order_relaxed);
   }
 
@@ -1173,7 +1042,7 @@ void LogicHandler<Particle_T>::checkNeighborListsInvalidDoDynamicRebuild() {
   // (skin/2)^2
   const auto halfSkinSquare = skin * skin * 0.25;
   // The owned particles in buffer are ignored because they do not rely on the structure of the particle containers,
-  // e.g. neighbour list, and these are iterated over using the region iterator. Movement of particles in buffer doesn't
+  // e.g. neighbor list, and these are iterated over using the region iterator. Movement of particles in buffer doesn't
   // require a rebuild of neighbor lists.
   AUTOPAS_OPENMP(parallel reduction(or : _neighborListInvalidDoDynamicRebuild))
   for (auto iter = this->begin(IteratorBehavior::owned | IteratorBehavior::containerOnly); iter.isValid(); ++iter) {
@@ -1249,29 +1118,20 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
     }
   }();
 
-  auto &autoTuner = *_autoTunerRefs[interactionType];
-#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
-  if (autoTuner.inFirstTuningIteration()) {
-    // Don't allow a rebuild frequency of 0
-    if (auto meanRebuildFrequency = getMeanRebuildFrequency(/* considerOnlyLastNonTuningPhase */ true)) {
-      autoTuner.setRebuildFrequency(meanRebuildFrequency);
-    }
-    _numRebuildsInNonTuningPhase = 0;
-  }
-#endif
+  auto &autoTuner = *_tuningManager->getAutoTuners()[interactionType];
   utils::Timer timerTotal;
   utils::Timer timerRebuild;
   utils::Timer timerComputeInteractions;
   utils::Timer timerComputeRemainder;
+  long energyTotalRebuild;
 
   const bool energyMeasurementsPossible = autoTuner.resetEnergy();
-
   timerTotal.start();
+  timerRebuild.start();
   functor.initTraversal();
 
   // if lists are not valid -> rebuild;
   if (not _neighborListsAreValid.load(std::memory_order_relaxed)) {
-    timerRebuild.start();
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
     this->updateRebuildPositions();
 #endif
@@ -1283,8 +1143,19 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
       _numRebuildsInNonTuningPhase++;
     }
 #endif
-    timerRebuild.stop();
     _neighborListsAreValid.store(true, std::memory_order_relaxed);
+  }
+  timerRebuild.stop();
+  std::tie(std::ignore, std::ignore, std::ignore, energyTotalRebuild) = autoTuner.sampleEnergy();
+
+  // Balance buffer vectors
+  const auto cellToVec = [](auto &cell) -> std::vector<Particle_T> & { return cell._particles; };
+  utils::ArrayUtils::balanceVectors(_particleBuffer, cellToVec);
+  utils::ArrayUtils::balanceVectors(_haloParticleBuffer, cellToVec);
+
+  // Mainly for NeighborIdentificationFunctor, initialize the neighbors
+  if constexpr (requires { functor.initializeNeighborList(this->begin(IteratorBehavior::ownedOrHalo)); }) {
+    functor.initializeNeighborList(this->begin(IteratorBehavior::ownedOrHalo));
   }
 
   timerComputeInteractions.start();
@@ -1312,6 +1183,9 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
           energyMeasurementsPossible ? energyWatts : nanD,
           energyMeasurementsPossible ? energyJoules : nanD,
           energyMeasurementsPossible ? energyDeltaT : nanD,
+          energyMeasurementsPossible ? energyTotalRebuild : nanL,
+          energyMeasurementsPossible ? energyTotal - energyTotalRebuild
+                                     : nanL,  // ComputeInteractions + Remainder Traversal energy consumption
           energyMeasurementsPossible ? energyTotal : nanL};
 }
 
@@ -1321,509 +1195,28 @@ void LogicHandler<Particle_T>::computeRemainderInteractions(Functor &functor, bo
   withStaticContainerType(*_currentContainer, [&](auto &actualContainerType) {
     if constexpr (utils::isPairwiseFunctor<Functor>()) {
       if (newton3) {
-        computeRemainderInteractions2B<true>(&functor, actualContainerType, _particleBuffer, _haloParticleBuffer,
-                                             useSoA);
+        _remainderPairwiseInteractionHandler.template computeRemainderInteractions<true>(
+            &functor, actualContainerType, _particleBuffer, _haloParticleBuffer, useSoA);
       } else {
-        computeRemainderInteractions2B<false>(&functor, actualContainerType, _particleBuffer, _haloParticleBuffer,
-                                              useSoA);
+        _remainderPairwiseInteractionHandler.template computeRemainderInteractions<false>(
+            &functor, actualContainerType, _particleBuffer, _haloParticleBuffer, useSoA);
       }
     } else if constexpr (utils::isTriwiseFunctor<Functor>()) {
       if (newton3) {
-        computeRemainderInteractions3B<true>(&functor, actualContainerType, _particleBuffer, _haloParticleBuffer);
+        _remainderTriwiseInteractionHandler.template computeRemainderInteractions<true>(
+            &functor, actualContainerType, _particleBuffer, _haloParticleBuffer);
       } else {
-        computeRemainderInteractions3B<false>(&functor, actualContainerType, _particleBuffer, _haloParticleBuffer);
+        _remainderTriwiseInteractionHandler.template computeRemainderInteractions<false>(
+            &functor, actualContainerType, _particleBuffer, _haloParticleBuffer);
       }
     }
   });
-}
-
-template <class Particle_T>
-template <bool newton3, class ContainerType, class PairwiseFunctor>
-void LogicHandler<Particle_T>::computeRemainderInteractions2B(
-    PairwiseFunctor *f, ContainerType &container, std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-    std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers, bool useSoA) {
-  // Sanity check. If this is violated feel free to add some logic here that adapts the number of locks.
-  if (_bufferLocks.size() < particleBuffers.size()) {
-    utils::ExceptionHandler::exception("Not enough locks for non-halo buffers! Num Locks: {}, Buffers: {}",
-                                       _bufferLocks.size(), particleBuffers.size());
-  }
-
-  // Balance buffers. This makes processing them with static scheduling quite efficient.
-  // Also, if particles were not inserted in parallel, this enables us to process them in parallel now.
-  // Cost is at max O(2N) worst O(N) per buffer collection and negligible compared to interacting them.
-  auto cellToVec = [](auto &cell) -> std::vector<Particle_T> & { return cell._particles; };
-  utils::ArrayUtils::balanceVectors(particleBuffers, cellToVec);
-  utils::ArrayUtils::balanceVectors(haloParticleBuffers, cellToVec);
-
-  // The following part performs the main remainder traversal. The actual calculation is done in 4 steps carried out
-  // in three helper functions.
-
-  // only activate time measurements if it will actually be logged
-#if SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_TRACE
-  autopas::utils::Timer timerBufferContainer;
-  autopas::utils::Timer timerPBufferPBuffer;
-  autopas::utils::Timer timerPBufferHBuffer;
-  autopas::utils::Timer timerBufferSoAConversion;
-
-  timerBufferContainer.start();
-#endif
-  // steps 1 & 2.
-  // particleBuffer with all particles close in container
-  // and haloParticleBuffer with owned, close particles in container.
-  // This is always AoS-based because the container particles are found with region iterators,
-  // which don't have an SoA interface.
-  remainderHelperBufferContainerAoS<newton3>(f, container, particleBuffers, haloParticleBuffers);
-
-#if SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_TRACE
-  timerBufferContainer.stop();
-  timerBufferSoAConversion.start();
-#endif
-  if (useSoA) {
-    // All (halo-)buffer interactions shall happen vectorized, hence, load all buffer data into SoAs
-    for (auto &buffer : particleBuffers) {
-      f->SoALoader(buffer, buffer._particleSoABuffer, 0, /*skipSoAResize*/ false);
-    }
-    for (auto &buffer : haloParticleBuffers) {
-      f->SoALoader(buffer, buffer._particleSoABuffer, 0, /*skipSoAResize*/ false);
-    }
-  }
-#if SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_TRACE
-  timerBufferSoAConversion.stop();
-  timerPBufferPBuffer.start();
-#endif
-
-  // step 3. particleBuffer with itself and all other buffers
-  remainderHelperBufferBuffer<newton3>(f, particleBuffers, useSoA);
-
-#if SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_TRACE
-  timerPBufferPBuffer.stop();
-  timerPBufferHBuffer.start();
-#endif
-
-  // step 4. particleBuffer with haloParticleBuffer
-  remainderHelperBufferHaloBuffer(f, particleBuffers, haloParticleBuffers, useSoA);
-
-#if SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_TRACE
-  timerPBufferHBuffer.stop();
-#endif
-
-  // unpack particle SoAs. Halo data is not interesting
-  if (useSoA) {
-    for (auto &buffer : particleBuffers) {
-      f->SoAExtractor(buffer, buffer._particleSoABuffer, 0);
-    }
-  }
-
-  AutoPasLog(TRACE, "Timer Buffers <-> Container  (1+2): {}", timerBufferContainer.getTotalTime());
-  AutoPasLog(TRACE, "Timer PBuffers<-> PBuffer    (  3): {}", timerPBufferPBuffer.getTotalTime());
-  AutoPasLog(TRACE, "Timer PBuffers<-> HBuffer    (  4): {}", timerPBufferHBuffer.getTotalTime());
-  AutoPasLog(TRACE, "Timer Load and extract SoA buffers: {}", timerBufferSoAConversion.getTotalTime());
-
-  // Note: haloParticleBuffer with itself is NOT needed, as interactions between halo particles are unneeded!
-}
-
-template <class Particle_T>
-template <bool newton3, class ContainerType, class PairwiseFunctor>
-void LogicHandler<Particle_T>::remainderHelperBufferContainerAoS(
-    PairwiseFunctor *f, ContainerType &container, std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-    std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers) {
-  using autopas::utils::ArrayUtils::static_cast_copy_array;
-  using namespace autopas::utils::ArrayMath::literals;
-
-  // Bunch of shorthands
-  const auto cutoff = container.getCutoff();
-  const auto interactionLength = container.getInteractionLength();
-  const auto interactionLengthInv = 1. / interactionLength;
-  const auto haloBoxMin = container.getBoxMin() - interactionLength;
-  const auto totalBoxLengthInv = 1. / (container.getBoxMax() + interactionLength - haloBoxMin);
-  const std::array<size_t, 3> spacialLocksPerDim{
-      _spacialLocks.size(),
-      _spacialLocks[0].size(),
-      _spacialLocks[0][0].size(),
-  };
-
-  // Helper function to obtain the lock responsible for a given position.
-  // Implemented as lambda because it can reuse a lot of information that is known in this context.
-  const auto getSpacialLock = [&](const std::array<double, 3> &pos) -> std::mutex & {
-    const auto posDistFromLowerCorner = pos - haloBoxMin;
-    const auto relativePos = posDistFromLowerCorner * totalBoxLengthInv;
-    // Lock coordinates are the position scaled by the number of locks
-    const auto lockCoords =
-        static_cast_copy_array<size_t>(static_cast_copy_array<double>(spacialLocksPerDim) * relativePos);
-    return *_spacialLocks[lockCoords[0]][lockCoords[1]][lockCoords[2]];
-  };
-
-  // one halo and particle buffer pair per thread
-  AUTOPAS_OPENMP(parallel for schedule(static, 1) default(shared))
-  for (int bufferId = 0; bufferId < particleBuffers.size(); ++bufferId) {
-    auto &particleBuffer = particleBuffers[bufferId];
-    auto &haloParticleBuffer = haloParticleBuffers[bufferId];
-    // 1. particleBuffer with all close particles in container
-    for (auto &&p1 : particleBuffer) {
-      const auto pos = p1.getR();
-      const auto min = pos - cutoff;
-      const auto max = pos + cutoff;
-      container.forEachInRegion(
-          [&](auto &p2) {
-            if constexpr (newton3) {
-              const std::lock_guard<std::mutex> lock(getSpacialLock(p2.getR()));
-              f->AoSFunctor(p1, p2, true);
-            } else {
-              f->AoSFunctor(p1, p2, false);
-              // no need to calculate force enacted on a halo
-              if (not p2.isHalo()) {
-                const std::lock_guard<std::mutex> lock(getSpacialLock(p2.getR()));
-                f->AoSFunctor(p2, p1, false);
-              }
-            }
-          },
-          min, max, IteratorBehavior::ownedOrHalo);
-    }
-
-    // 2. haloParticleBuffer with owned, close particles in container
-    for (auto &&p1halo : haloParticleBuffer) {
-      const auto pos = p1halo.getR();
-      const auto min = pos - cutoff;
-      const auto max = pos + cutoff;
-      container.forEachInRegion(
-          [&](auto &p2) {
-            // No need to apply anything to p1halo
-            //   -> AoSFunctor(p1, p2, false) not needed as it neither adds force nor Upot (potential energy)
-            //   -> newton3 argument needed for correct globals
-            const std::lock_guard<std::mutex> lock(getSpacialLock(p2.getR()));
-            f->AoSFunctor(p2, p1halo, newton3);
-          },
-          min, max, IteratorBehavior::owned);
-    }
-  }
-}
-
-template <class Particle_T>
-template <bool newton3, class PairwiseFunctor>
-void LogicHandler<Particle_T>::remainderHelperBufferBuffer(PairwiseFunctor *f,
-                                                           std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-                                                           bool useSoA) {
-  if (useSoA) {
-    remainderHelperBufferBufferSoA<newton3>(f, particleBuffers);
-  } else {
-    remainderHelperBufferBufferAoS<newton3>(f, particleBuffers);
-  }
-}
-
-template <class Particle_T>
-template <bool newton3, class PairwiseFunctor>
-void LogicHandler<Particle_T>::remainderHelperBufferBufferAoS(
-    PairwiseFunctor *f, std::vector<FullParticleCell<Particle_T>> &particleBuffers) {
-  // For all interactions between different buffers we turn newton3 always off,
-  // which ensures that only one thread at a time is writing to a buffer.
-  // This saves expensive locks.
-
-  // We can not use collapse here without locks, otherwise races would occur.
-  AUTOPAS_OPENMP(parallel for)
-  for (size_t bufferIdxI = 0; bufferIdxI < particleBuffers.size(); ++bufferIdxI) {
-    for (size_t bufferIdxJOffset = 0; bufferIdxJOffset < particleBuffers.size(); ++bufferIdxJOffset) {
-      // Let each bufferI use a different starting point for bufferJ to minimize false sharing
-      const auto bufferIdxJ = (bufferIdxI + bufferIdxJOffset) % particleBuffers.size();
-
-      // interact the two buffers
-      if (bufferIdxI == bufferIdxJ) {
-        // CASE Same buffer
-        // Only use Newton3 if it is allowed, and we are working on only one buffer. This avoids data races.
-        const bool useNewton3 = newton3;
-        auto &bufferRef = particleBuffers[bufferIdxI];
-        const auto bufferSize = bufferRef.size();
-        for (auto i = 0; i < bufferSize; ++i) {
-          auto &p1 = bufferRef[i];
-          // If Newton3 is disabled run over the whole buffer, otherwise only what is ahead
-          for (auto j = useNewton3 ? i + 1 : 0; j < bufferSize; ++j) {
-            if (i == j) {
-              continue;
-            }
-            auto &p2 = bufferRef[j];
-            f->AoSFunctor(p1, p2, useNewton3);
-          }
-        }
-      } else {
-        // CASE: Two buffers
-        for (auto &p1 : particleBuffers[bufferIdxI]) {
-          for (auto &p2 : particleBuffers[bufferIdxJ]) {
-            f->AoSFunctor(p1, p2, false);
-          }
-        }
-      }
-    }
-  }
-}
-
-template <class Particle_T>
-template <bool newton3, class PairwiseFunctor>
-void LogicHandler<Particle_T>::remainderHelperBufferBufferSoA(
-    PairwiseFunctor *f, std::vector<FullParticleCell<Particle_T>> &particleBuffers) {
-  // we can not use collapse here without locks, otherwise races would occur.
-  AUTOPAS_OPENMP(parallel for)
-  for (size_t i = 0; i < particleBuffers.size(); ++i) {
-    for (size_t jj = 0; jj < particleBuffers.size(); ++jj) {
-      auto *particleBufferSoAA = &particleBuffers[i]._particleSoABuffer;
-      // instead of starting every (parallel) iteration i at j == 0 offset them by i to minimize waiting times at locks
-      const auto j = (i + jj) % particleBuffers.size();
-      if (i == j) {
-        // For buffer interactions where bufferA == bufferB we can always enable newton3 if it is allowed.
-        f->SoAFunctorSingle(*particleBufferSoAA, newton3);
-      } else {
-        // For all interactions between different buffers we turn newton3 always off,
-        // which ensures that only one thread at a time is writing to a buffer. This saves expensive locks.
-        auto *particleBufferSoAB = &particleBuffers[j]._particleSoABuffer;
-        f->SoAFunctorPair(*particleBufferSoAA, *particleBufferSoAB, false);
-      }
-    }
-  }
-}
-
-template <class Particle_T>
-template <class PairwiseFunctor>
-void LogicHandler<Particle_T>::remainderHelperBufferHaloBuffer(
-    PairwiseFunctor *f, std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-    std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers, bool useSoA) {
-  if (useSoA) {
-    remainderHelperBufferHaloBufferSoA<PairwiseFunctor>(f, particleBuffers, haloParticleBuffers);
-  } else {
-    remainderHelperBufferHaloBufferAoS<PairwiseFunctor>(f, particleBuffers, haloParticleBuffers);
-  }
-}
-
-template <class Particle_T>
-template <class PairwiseFunctor>
-void LogicHandler<Particle_T>::remainderHelperBufferHaloBufferAoS(
-    PairwiseFunctor *f, std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-    std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers) {
-  // Here, phase / color based parallelism turned out to be more efficient than tasks
-  AUTOPAS_OPENMP(parallel)
-  for (int interactionOffset = 0; interactionOffset < haloParticleBuffers.size(); ++interactionOffset) {
-    AUTOPAS_OPENMP(for)
-    for (size_t i = 0; i < particleBuffers.size(); ++i) {
-      auto &particleBuffer = particleBuffers[i];
-      auto &haloBuffer = haloParticleBuffers[(i + interactionOffset) % haloParticleBuffers.size()];
-
-      for (auto &p1 : particleBuffer) {
-        for (auto &p2 : haloBuffer) {
-          f->AoSFunctor(p1, p2, false);
-        }
-      }
-    }
-  }
-}
-
-template <class Particle_T>
-template <class PairwiseFunctor>
-void LogicHandler<Particle_T>::remainderHelperBufferHaloBufferSoA(
-    PairwiseFunctor *f, std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-    std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers) {
-  // Here, phase / color based parallelism turned out to be more efficient than tasks
-  AUTOPAS_OPENMP(parallel)
-  for (int interactionOffset = 0; interactionOffset < haloParticleBuffers.size(); ++interactionOffset) {
-    AUTOPAS_OPENMP(for)
-    for (size_t i = 0; i < particleBuffers.size(); ++i) {
-      auto &particleBufferSoA = particleBuffers[i]._particleSoABuffer;
-      auto &haloBufferSoA =
-          haloParticleBuffers[(i + interactionOffset) % haloParticleBuffers.size()]._particleSoABuffer;
-      f->SoAFunctorPair(particleBufferSoA, haloBufferSoA, false);
-    }
-  }
-}
-
-template <class Particle_T>
-template <bool newton3, class ContainerType, class TriwiseFunctor>
-void LogicHandler<Particle_T>::computeRemainderInteractions3B(
-    TriwiseFunctor *f, ContainerType &container, std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-    std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers) {
-  // Vector to collect pointers to all buffer particles
-  std::vector<Particle_T *> bufferParticles;
-  const auto numOwnedBufferParticles = collectBufferParticles(bufferParticles, particleBuffers, haloParticleBuffers);
-
-  // The following part performs the main remainder traversal.
-
-  // only activate time measurements if it will actually be logged
-#if SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_TRACE
-  autopas::utils::Timer timerBufferBufferBuffer;
-  autopas::utils::Timer timerBufferBufferContainer;
-  autopas::utils::Timer timerBufferContainerContainer;
-  timerBufferBufferBuffer.start();
-#endif
-
-  // Step 1: Triwise interactions of all particles in the buffers (owned and halo)
-  remainderHelper3bBufferBufferBufferAoS(bufferParticles, numOwnedBufferParticles, f);
-
-#if SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_TRACE
-  timerBufferBufferBuffer.stop();
-  timerBufferBufferContainer.start();
-#endif
-
-  // Step 2: Triwise interactions of 2 buffer particles with 1 container particle
-  remainderHelper3bBufferBufferContainerAoS(bufferParticles, numOwnedBufferParticles, container, f);
-
-#if SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_TRACE
-  timerBufferBufferContainer.stop();
-  timerBufferContainerContainer.start();
-#endif
-
-  // Step 3: Triwise interactions of 1 buffer particle and 2 container particles
-  remainderHelper3bBufferContainerContainerAoS<newton3>(bufferParticles, numOwnedBufferParticles, container, f);
-
-#if SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_TRACE
-  timerBufferContainerContainer.stop();
-#endif
-
-  AutoPasLog(TRACE, "Timer Buffer <-> Buffer <-> Buffer       : {}", timerBufferBufferBuffer.getTotalTime());
-  AutoPasLog(TRACE, "Timer Buffer <-> Buffer <-> Container    : {}", timerBufferBufferContainer.getTotalTime());
-  AutoPasLog(TRACE, "Timer Buffer <-> Container <-> Container : {}", timerBufferContainerContainer.getTotalTime());
-}
-
-template <class Particle_T>
-size_t LogicHandler<Particle_T>::collectBufferParticles(
-    std::vector<Particle_T *> &bufferParticles, std::vector<FullParticleCell<Particle_T>> &particleBuffers,
-    std::vector<FullParticleCell<Particle_T>> &haloParticleBuffers) {
-  // Reserve the needed amount
-  auto cellToVec = [](auto &cell) -> std::vector<Particle_T> & { return cell._particles; };
-
-  const size_t numOwnedBufferParticles =
-      std::transform_reduce(particleBuffers.begin(), particleBuffers.end(), 0, std::plus<>(),
-                            [&](auto &vec) { return cellToVec(vec).size(); });
-
-  const size_t numHaloBufferParticles =
-      std::transform_reduce(haloParticleBuffers.begin(), haloParticleBuffers.end(), 0, std::plus<>(),
-                            [&](auto &vec) { return cellToVec(vec).size(); });
-
-  bufferParticles.reserve(numOwnedBufferParticles + numHaloBufferParticles);
-
-  // Collect owned buffer particles
-  for (auto &buffer : particleBuffers) {
-    for (auto &particle : buffer._particles) {
-      bufferParticles.push_back(&particle);
-    }
-  }
-
-  // Collect halo buffer particles
-  for (auto &buffer : haloParticleBuffers) {
-    for (auto &particle : buffer._particles) {
-      bufferParticles.push_back(&particle);
-    }
-  }
-
-  return numOwnedBufferParticles;
-}
-
-template <class Particle_T>
-template <class TriwiseFunctor>
-void LogicHandler<Particle_T>::remainderHelper3bBufferBufferBufferAoS(const std::vector<Particle_T *> &bufferParticles,
-                                                                      const size_t numOwnedBufferParticles,
-                                                                      TriwiseFunctor *f) {
-  AUTOPAS_OPENMP(parallel for)
-  for (auto i = 0; i < numOwnedBufferParticles; ++i) {
-    Particle_T &p1 = *bufferParticles[i];
-
-    for (auto j = 0; j < bufferParticles.size(); ++j) {
-      if (i == j) continue;
-      Particle_T &p2 = *bufferParticles[j];
-
-      for (auto k = j + 1; k < bufferParticles.size(); ++k) {
-        if (k == i) continue;
-        Particle_T &p3 = *bufferParticles[k];
-
-        f->AoSFunctor(p1, p2, p3, false);
-      }
-    }
-  }
-}
-
-template <class Particle_T>
-template <class ContainerType, class TriwiseFunctor>
-void LogicHandler<Particle_T>::remainderHelper3bBufferBufferContainerAoS(
-    const std::vector<Particle_T *> &bufferParticles, const size_t numOwnedBufferParticles, ContainerType &container,
-    TriwiseFunctor *f) {
-  using autopas::utils::ArrayUtils::static_cast_copy_array;
-  using namespace autopas::utils::ArrayMath::literals;
-
-  const auto haloBoxMin = container.getBoxMin() - container.getInteractionLength();
-  const auto interactionLengthInv = 1. / container.getInteractionLength();
-  const double cutoff = container.getCutoff();
-
-  AUTOPAS_OPENMP(parallel for)
-  for (auto i = 0; i < bufferParticles.size(); ++i) {
-    Particle_T &p1 = *bufferParticles[i];
-    const auto pos = p1.getR();
-    const auto min = pos - cutoff;
-    const auto max = pos + cutoff;
-
-    for (auto j = 0; j < bufferParticles.size(); ++j) {
-      if (j == i) continue;
-      Particle_T &p2 = *bufferParticles[j];
-
-      container.forEachInRegion(
-          [&](auto &p3) {
-            const auto lockCoords = static_cast_copy_array<size_t>((p3.getR() - haloBoxMin) * interactionLengthInv);
-            if (i < numOwnedBufferParticles) f->AoSFunctor(p1, p2, p3, false);
-            if (!p3.isHalo() && i < j) {
-              const std::lock_guard<std::mutex> lock(*_spacialLocks[lockCoords[0]][lockCoords[1]][lockCoords[2]]);
-              f->AoSFunctor(p3, p1, p2, false);
-            }
-          },
-          min, max, IteratorBehavior::ownedOrHalo);
-    }
-  }
-}
-
-template <class Particle_T>
-template <bool newton3, class ContainerType, class TriwiseFunctor>
-void LogicHandler<Particle_T>::remainderHelper3bBufferContainerContainerAoS(
-    const std::vector<Particle_T *> &bufferParticles, const size_t numOwnedBufferParticles, ContainerType &container,
-    TriwiseFunctor *f) {
-  // Todo: parallelize without race conditions - https://github.com/AutoPas/AutoPas/issues/904
-  using autopas::utils::ArrayUtils::static_cast_copy_array;
-  using namespace autopas::utils::ArrayMath::literals;
-
-  const double cutoff = container.getCutoff();
-
-  for (auto i = 0; i < bufferParticles.size(); ++i) {
-    Particle_T &p1 = *bufferParticles[i];
-    const auto pos = p1.getR();
-    const auto boxmin = pos - cutoff;
-    const auto boxmax = pos + cutoff;
-
-    auto p2Iter = container.getRegionIterator(
-        boxmin, boxmax, IteratorBehavior::ownedOrHalo | IteratorBehavior::forceSequential, nullptr);
-    for (; p2Iter.isValid(); ++p2Iter) {
-      Particle_T &p2 = *p2Iter;
-
-      auto p3Iter = p2Iter;
-      ++p3Iter;
-
-      for (; p3Iter.isValid(); ++p3Iter) {
-        Particle_T &p3 = *p3Iter;
-
-        if constexpr (newton3) {
-          f->AoSFunctor(p1, p2, p3, true);
-        } else {
-          if (i < numOwnedBufferParticles) {
-            f->AoSFunctor(p1, p2, p3, false);
-          }
-          if (p2.isOwned()) {
-            f->AoSFunctor(p2, p1, p3, false);
-          }
-          if (p3.isOwned()) {
-            f->AoSFunctor(p3, p1, p2, false);
-          }
-        }
-      }
-    }
-  }
 }
 
 template <typename Particle_T>
 template <class Functor>
 std::tuple<Configuration, std::unique_ptr<TraversalInterface>, bool> LogicHandler<Particle_T>::selectConfiguration(
     Functor &functor, const InteractionTypeOption &interactionType) {
-  auto &autoTuner = *_autoTunerRefs[interactionType];
-
   // Todo: Make LiveInfo persistent between multiple functor calls in the same timestep (e.g. 2B + 3B)
   // https://github.com/AutoPas/AutoPas/issues/916
   LiveInfo info{};
@@ -1836,7 +1229,7 @@ std::tuple<Configuration, std::unique_ptr<TraversalInterface>, bool> LogicHandle
 
   // if this iteration is not relevant, take the same algorithm config as before.
   if (not functor.isRelevantForTuning()) {
-    auto configuration = autoTuner.getCurrentConfig();
+    auto configuration = _tuningManager->getCurrentConfig(interactionType);
     auto [traversalPtr, _] = isConfigurationApplicable(configuration, functor);
 
     if (not traversalPtr) {
@@ -1849,17 +1242,22 @@ std::tuple<Configuration, std::unique_ptr<TraversalInterface>, bool> LogicHandle
     return {configuration, std::move(traversalPtr), false};
   }
 
-  if (autoTuner.needsLiveInfo()) {
+  if (_tuningManager->needsLiveInfo(_iteration)) {
     // If live info has not been gathered yet, gather it now and send it to the tuner.
     if (info.get().empty()) {
       auto particleIter = this->begin(IteratorBehavior::ownedOrHalo);
       info.gather(particleIter, _neighborListRebuildFrequency, getNumberOfParticlesOwned(), _logicHandlerInfo.boxMin,
                   _logicHandlerInfo.boxMax, _logicHandlerInfo.cutoff, _logicHandlerInfo.verletSkin);
     }
-    autoTuner.receiveLiveInfo(info);
   }
 
-  auto [configuration, stillTuning] = autoTuner.getNextConfig();
+  size_t numRejectedConfigs = 0;
+  utils::TraceTimer selectConfigurationTimer;
+  selectConfigurationTimer.start();
+
+  auto stillTuning = _tuningManager->tune(_iteration, info);
+
+  auto configuration = _tuningManager->getCurrentConfig(interactionType);
 
   // loop as long as we don't get a valid configuration
   do {
@@ -1867,10 +1265,15 @@ std::tuple<Configuration, std::unique_ptr<TraversalInterface>, bool> LogicHandle
     auto [traversalPtr, rejectIndefinitely] = isConfigurationApplicable(configuration, functor);
     if (traversalPtr) {
       functor.setVecPattern(configuration.vecPattern);
+      selectConfigurationTimer.stop();
+      AutoPasLog(TRACE, "Select Configuration took {} ms. A total of {} configurations were rejected.",
+                 selectConfigurationTimer.getTotalTime(), numRejectedConfigs);
       return {configuration, std::move(traversalPtr), stillTuning};
     }
+    numRejectedConfigs++;
     // if no config is left after rejecting this one, an exception is thrown here.
-    std::tie(configuration, stillTuning) = autoTuner.rejectConfig(configuration, rejectIndefinitely);
+    std::tie(configuration, stillTuning) =
+        _tuningManager->rejectConfiguration(configuration, rejectIndefinitely, interactionType);
   } while (true);
 }
 
@@ -1898,13 +1301,14 @@ void LogicHandler<Particle_T>::setCurrentContainer(
   }
 
   _currentContainer = std::move(newContainer);
+  _neighborListsAreValid.store(false, std::memory_order_relaxed);
 }
 
 template <typename Particle_T>
 template <class Functor>
 bool LogicHandler<Particle_T>::computeInteractionsPipeline(Functor *functor,
                                                            const InteractionTypeOption &interactionType) {
-  if (not _interactionTypes.count(interactionType)) {
+  if (not _interactionTypes.contains(interactionType)) {
     utils::ExceptionHandler::exception(
         "LogicHandler::computeInteractionsPipeline(): AutPas was not initialized for the Functor's interactions type: "
         "{}.",
@@ -1915,8 +1319,42 @@ bool LogicHandler<Particle_T>::computeInteractionsPipeline(Functor *functor,
   tuningTimer.start();
   const auto [configuration, traversalPtr, stillTuning] = selectConfiguration(*functor, interactionType);
   tuningTimer.stop();
-  auto &autoTuner = *_autoTunerRefs[interactionType];
-  autoTuner.logTuningResult(stillTuning, tuningTimer.getTotalTime());
+  _tuningManager->logTuningResult(tuningTimer.getTotalTime(), _iteration, interactionType);
+
+  // Run SortingThresholdBenchmark lazily on the first iteration for which an owned particle is available, and
+  // apply its result to the active container. Retrying on the next iteration if the edge case that no Particle is
+  // available occurs. SortingThresholdBenchmark is pairwise-only. Within pairwise functors, AoS benchmarking runs for
+  // any of them. SoA benchmarking additionally requires Functor::supportsSoASorting.
+  auto &sortingThresholdBenchmark = _tuningManager->getAutoTuners()[interactionType]->getSortingThresholdBenchmark();
+
+  if (_logicHandlerInfo.useSortingThresholdBenchmark) {
+    if constexpr (utils::isPairwiseFunctor<Functor>()) {
+      const bool needsAoSRun = not sortingThresholdBenchmark.hasRunAoS();
+      const bool needsSoARun = Functor::supportsSoASorting and not sortingThresholdBenchmark.hasRunSoA();
+      if (needsAoSRun or needsSoARun) {
+        // Sample an existing particle from the container to use as the template for the particles generated by the
+        // benchmark and to use it to copy construct new Particles.
+        // Because AutoPas doesn't make any assumptions about the Particle apart from it being copy-constructible.
+        auto particleIter = begin(IteratorBehavior::owned);
+        if (particleIter.isValid()) {
+          const Particle_T defaultParticle = *particleIter;
+          if (needsAoSRun) {
+            sortingThresholdBenchmark.runAoSBenchmark<Functor, Particle_T>(*functor, defaultParticle);
+          }
+          if constexpr (Functor::supportsSoASorting) {
+            if (needsSoARun) {
+              sortingThresholdBenchmark.runSoABenchmark<Functor, Particle_T>(*functor, defaultParticle);
+            }
+          }
+        }
+      }
+    }
+  }
+  // Each interaction type has its own AutoTuner and thus its own SortingThresholdBenchmark. Before any benchmark run,
+  // getAoSThreshold()/getSoAThreshold() return the uniform default it was seeded with, so this is safe to apply
+  // unconditionally, regardless of useSortingThresholdBenchmark, interaction type, or functor kind.
+  _currentContainer->setAoSSortingThresholds(sortingThresholdBenchmark.getAoSThreshold());
+  _currentContainer->setSoASortingThresholds(sortingThresholdBenchmark.getSoAThreshold());
 
   // Retrieve rebuild info before calling `computeInteractions()` to get the correct value.
   const auto rebuildIteration = not _neighborListsAreValid.load(std::memory_order_relaxed);
@@ -1958,22 +1396,23 @@ bool LogicHandler<Particle_T>::computeInteractionsPipeline(Functor *functor,
     if (stillTuning) {
       // choose the metric of interest
       const auto measurement = [&]() {
-        switch (autoTuner.getTuningMetric()) {
+        switch (_tuningManager->getTuningMetric(interactionType)) {
           case TuningMetricOption::time:
-            return measurements.timeTotal;
+            return std::make_pair(measurements.timeRebuild,
+                                  measurements.timeComputeInteractions + measurements.timeRemainderTraversal);
           case TuningMetricOption::energy:
-            return measurements.energyTotal;
+            return std::make_pair(measurements.energyTotalRebuild, measurements.energyTotalNonRebuild);
           default:
             utils::ExceptionHandler::exception("LogicHandler::computeInteractionsPipeline(): Unknown tuning metric.");
-            return 0l;
+            return std::make_pair(0l, 0l);
         }
       }();
-      autoTuner.addMeasurement(measurement, rebuildIteration);
+      _tuningManager->addMeasurement(measurement.first, measurement.second, rebuildIteration, _iteration,
+                                     interactionType);
     }
   } else {
     AutoPasLog(TRACE, "Skipping adding of sample because functor is not marked relevant.");
   }
-  ++_functorCalls;
   return stillTuning;
 }
 
@@ -1981,12 +1420,15 @@ template <typename Particle_T>
 template <class Functor>
 std::tuple<std::unique_ptr<TraversalInterface>, bool> LogicHandler<Particle_T>::isConfigurationApplicable(
     const Configuration &config, Functor &functor) {
-  // Check if the container supports the traversal
-  const auto allContainerTraversals =
-      compatibleTraversals::allCompatibleTraversals(config.container, config.interactionType);
-  if (allContainerTraversals.find(config.traversal) == allContainerTraversals.end()) {
-    AutoPasLog(WARN, "Configuration rejected: Container {} does not support the traversal {}.", config.container,
-               config.traversal);
+  // Check if the configuration is compatible, independent of domain or functor
+  if (not config.hasCompatibleValues()) {
+    AutoPasLog(
+        WARN,
+        "A configuration was rejected by LogicHandler::isConfigurationApplicable, as it was incompatible"
+        " independently of domain or functor. This should not occur and implies illegal configurations are being added"
+        " to the configuration queue during simulation (potentially by a tuning strategy).");
+    AutoPasLog(WARN, "Configuration rejected: {}", config.toString());
+    // Such illegal configurations should be filtered out in the generation of the search space.
     return {nullptr, /*rejectIndefinitely*/ true};
   }
 
@@ -1997,26 +1439,43 @@ std::tuple<std::unique_ptr<TraversalInterface>, bool> LogicHandler<Particle_T>::
     return {nullptr, /*rejectIndefinitely*/ true};
   }
 
-  // Check if the VectorizationPattern is supported by the functor
-  if (not functor.isVecPatternAllowed(config.vecPattern)) {
-    AutoPasLog(DEBUG, "Configuration rejected: The functor doesn't support the Vectorization Pattern {}!",
+  // Check if the VectorizationPattern is supported by the functor. Only SoA configurations use a vectorization pattern;
+  // AoS configurations always use the not-applicable (N/A) pattern, which every functor supports.
+  if (config.dataLayout == DataLayoutOption::soa and not functor.isVecPatternAllowed(config.vecPattern)) {
+    AutoPasLog(DEBUG, "Configuration rejected: The functor doesn't support the SoA Vectorization Pattern {}!",
                config.vecPattern);
     return {nullptr, /*rejectIndefinitely*/ true};
   }
 
-  auto containerInfo =
-      ContainerSelectorInfo(_currentContainer->getBoxMin(), _currentContainer->getBoxMax(),
-                            _currentContainer->getCutoff(), config.cellSizeFactor, _currentContainer->getVerletSkin(),
-                            _verletClusterSize, _sortingThreshold, config.loadEstimator);
-  auto containerPtr = ContainerSelector<Particle_T>::generateContainer(config.container, containerInfo);
-  const auto traversalInfo = containerPtr->getTraversalSelectorInfo();
+  std::unique_ptr<ParticleContainerInterface<Particle_T>> containerPtr{nullptr};
+  auto containerInfo = ContainerSelectorInfo(
+      _currentContainer->getBoxMin(), _currentContainer->getBoxMax(), _currentContainer->getCutoff(),
+      config.cellSizeFactor, _currentContainer->getVerletSkin(), _verletClusterSize, _aosSortingThresholdFallback,
+      _soaSortingThresholdFallback, config.loadEstimator);
 
-  // Generates a traversal if applicable, otherwise returns a nullptr
-  auto traversalPtr = TraversalSelector::generateTraversalFromConfig<Particle_T, Functor>(
-      config, functor, containerPtr->getTraversalSelectorInfo());
+  // If we have no current container or needs to be updated to the new config.container, we need to generate a new
+  // container.
+  const bool generateNewContainer = _currentContainer == nullptr or
+                                    _currentContainer->getContainerType() != config.container or
+                                    containerInfo != _currentContainerSelectorInfo;
 
-  if (traversalPtr and (_currentContainer->getContainerType() != containerPtr->getContainerType() or
-                        containerInfo != _currentContainerSelectorInfo)) {
+  if (generateNewContainer) {
+    // For now, set the local containerPtr to the new container. We do not copy the particles over and set the member
+    // _currentContainer until after we know that the traversal is applicable to the domain.
+    containerPtr = ContainerSelector<Particle_T>::generateContainer(config.container, containerInfo);
+  }
+
+  const auto traversalInfo =
+      generateNewContainer ? containerPtr->getTraversalSelectorInfo() : _currentContainer->getTraversalSelectorInfo();
+
+  // Generates a traversal if applicable to domain, otherwise returns a nullptr
+  auto traversalPtr =
+      TraversalSelector::generateTraversalFromConfig<Particle_T, Functor>(config, functor, traversalInfo);
+
+  // If the traversal is applicable to the domain, and the configuration requires generating a new container,
+  // update the member _currentContainer with setCurrentContainer, copying the particle data over, and update
+  // _currentContainerSelectorInfo.
+  if (traversalPtr and generateNewContainer) {
     _currentContainerSelectorInfo = containerInfo;
     setCurrentContainer(std::move(containerPtr));
   }

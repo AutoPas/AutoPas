@@ -14,7 +14,7 @@ include(autopas_all)
 
 option(MD_FLEXIBLE_USE_MPI "Enable MPI parallelism for md-flexible." OFF)
 
-target_link_libraries(md-flexible PUBLIC autopas autopasTools molecularDynamicsLibrary yaml-cpp  ${ALL_LIB} $<$<BOOL:${MD_FLEXIBLE_USE_MPI}>:MPI::MPI_CXX>)
+target_link_libraries(md-flexible PUBLIC autopas molecularDynamicsLibrary yaml-cpp  ${ALL_LIB} $<$<BOOL:${MD_FLEXIBLE_USE_MPI}>:MPI::MPI_CXX>)
 
 option(MD_FLEXIBLE_FUNCTOR_AUTOVEC "Compile AutoVec Functor." OFF)
 option(MD_FLEXIBLE_FUNCTOR_AVX "If instruction set is available, compile AVX Functor." OFF)
@@ -30,10 +30,10 @@ target_compile_definitions(
         $<$<BOOL:${MD_FLEXIBLE_FUNCTOR_AUTOVEC}>:MD_FLEXIBLE_FUNCTOR_AUTOVEC>
         $<$<BOOL:${MD_FLEXIBLE_FUNCTOR_AVX}>:MD_FLEXIBLE_FUNCTOR_AVX>
         $<$<BOOL:${MD_FLEXIBLE_FUNCTOR_SVE}>:MD_FLEXIBLE_FUNCTOR_SVE>
+        $<$<BOOL:${MD_FLEXIBLE_FUNCTOR_HWY}>:MD_FLEXIBLE_FUNCTOR_HWY>
         $<$<BOOL:${MD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC}>:MD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC>
         $<$<BOOL:${MD_FLEXIBLE_FUNCTOR_ATM_HWY}>:MD_FLEXIBLE_FUNCTOR_ATM_HWY>
         $<$<BOOL:${MD_FLEXIBLE_CALC_GLOBALS}>:MD_FLEXIBLE_CALC_GLOBALS>
-        $<$<BOOL:${MD_FLEXIBLE_FUNCTOR_HWY}>:MD_FLEXIBLE_FUNCTOR_HWY>
 )
 
 # --- display warnings if single-/multi-site mode is used with a functor type that has not been implemented ---
@@ -110,26 +110,25 @@ if (NOT AUTOPAS_USE_AUTOVEC)
     # If no vectorization is used, don't enable the example.
     message(STATUS "No vectorization used, not adding md-flexible-avx.test-unaligned to ctest.")
     set(HAS_AVX false)
-elseif (AUTOPAS_VECTOR_INSTRUCTIONS MATCHES "SSE")
-    # If vectorization is set to SSE: don't enable the example
-    message(STATUS "Only SSE specified, not adding md-flexible-avx.test-unaligned to ctest.")
-    set(HAS_AVX false)
-elseif (AUTOPAS_VECTOR_INSTRUCTIONS MATCHES "SVE")
-    message(STATUS "SVE vectorization level, not adding md-flexible-avx.test-unaligned to ctest.")
-    set(HAS_AVX false)
-elseif (AUTOPAS_VECTOR_INSTRUCTIONS MATCHES "NATIVE")
-    # If Vectorization is set to native: we try to figure out the vectorization level.
-    message(STATUS "Native vectorization level, trying to detect AVX capability.")
+elseif (AUTOPAS_TARGET_ARCH STREQUAL "")
+    # No -march from AutoPas: check what the toolchain / CMAKE_CXX_FLAGS provide.
+    message(STATUS "No AUTOPAS_TARGET_ARCH set, detecting AVX capability from CMAKE_CXX_FLAGS.")
     try_compile(
             HAS_AVX
             ${CMAKE_BINARY_DIR}
             ${AUTOPAS_SOURCE_DIR}/cmake/tests/has_avx_test.cpp
-            # We are abusing COMPILE_DEFINITIONS here. There is no other sane way of passing "-march=native" ...
-            COMPILE_DEFINITIONS "-march=native"
             OUTPUT_VARIABLE HAS_AVX_ERROR
     )
 else ()
-    message(STATUS "Adding AVX example to test, as proper vectorization is manually specified.")
+    message(STATUS "AUTOPAS_TARGET_ARCH=${AUTOPAS_TARGET_ARCH}, detecting AVX capability.")
+    try_compile(
+            HAS_AVX
+            ${CMAKE_BINARY_DIR}
+            ${AUTOPAS_SOURCE_DIR}/cmake/tests/has_avx_test.cpp
+            # We are abusing COMPILE_DEFINITIONS here. There is no other sane way of passing "-march=..." ...
+            COMPILE_DEFINITIONS "-march=${AUTOPAS_TARGET_ARCH}"
+            OUTPUT_VARIABLE HAS_AVX_ERROR
+    )
 endif ()
 
 if (HAS_AVX)

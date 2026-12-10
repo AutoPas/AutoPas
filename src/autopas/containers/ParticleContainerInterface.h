@@ -8,6 +8,7 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <vector>
 
 #include "autopas/cells/ParticleCell.h"
@@ -18,7 +19,9 @@
 #include "autopas/options/TraversalOption.h"
 #include "autopas/tuning/selectors/TraversalSelectorInfo.h"
 #include "autopas/utils/AutoPasMacros.h"
+#include "autopas/utils/SortingThresholdInfoInterface.h"
 #include "autopas/utils/inBox.h"
+#include "autopas/utils/optRef.h"
 
 namespace autopas {
 
@@ -145,6 +148,10 @@ class ParticleContainerInterface {
  public:
   /**
    * Update a halo particle of the container with the given haloParticle.
+   * A stored particle is only updated if it has the same ID as haloParticle and is less than half the skin away from
+   * it.
+   * @note Several halo particles may have the same ID only if they are different periodic copies of the same particle.
+   * Such copies are expected to be at least cutoff + skin apart.
    * @param haloParticle Particle to be updated.
    * @return Returns true if the particle was updated, false if no particle could be found.
    */
@@ -193,7 +200,8 @@ class ParticleContainerInterface {
    */
   [[nodiscard]] virtual ContainerIterator<Particle_T, true, false> begin(
       IteratorBehavior behavior = IteratorBehavior::ownedOrHalo,
-      typename ContainerIterator<Particle_T, true, false>::ParticleVecType *additionalVectors = nullptr) = 0;
+      utils::optRef<typename ContainerIterator<Particle_T, true, false>::ParticleVecType> additionalVectors =
+          std::nullopt) = 0;
 
   /**
    * @copydoc autopas::ParticleContainerInterface::begin()
@@ -201,7 +209,8 @@ class ParticleContainerInterface {
    */
   [[nodiscard]] virtual ContainerIterator<Particle_T, false, false> begin(
       IteratorBehavior behavior = IteratorBehavior::ownedOrHalo,
-      typename ContainerIterator<Particle_T, false, false>::ParticleVecType *additionalVectors = nullptr) const = 0;
+      utils::optRef<typename ContainerIterator<Particle_T, false, false>::ParticleVecType> additionalVectors =
+          std::nullopt) const = 0;
 
   /**
    * @copydoc autopas::ParticleContainerInterface::begin()
@@ -209,7 +218,8 @@ class ParticleContainerInterface {
    */
   [[nodiscard]] ContainerIterator<Particle_T, false, false> cbegin(
       IteratorBehavior behavior = IteratorBehavior::ownedOrHalo,
-      typename ContainerIterator<Particle_T, false, false>::ParticleVecType *additionalVectors = nullptr) const {
+      utils::optRef<typename ContainerIterator<Particle_T, false, false>::ParticleVecType> additionalVectors =
+          std::nullopt) const {
     return begin(behavior, additionalVectors);
   }
 
@@ -219,12 +229,13 @@ class ParticleContainerInterface {
    * @param lowerCorner Lower corner of the region
    * @param higherCorner Higher corner of the region
    * @param behavior The behavior of the iterator (shall it iterate over halo particles as well?).
-   * @param additionalVectors Vectors that should be included besides the container.
+   * @param additionalVectors Vectors that should be included besides the container. Optional reference.
    * @return Iterator to iterate over all particles in a specific region.
    */
   [[nodiscard]] virtual ContainerIterator<Particle_T, true, true> getRegionIterator(
       const std::array<double, 3> &lowerCorner, const std::array<double, 3> &higherCorner, IteratorBehavior behavior,
-      typename ContainerIterator<Particle_T, true, true>::ParticleVecType *additionalVectors = nullptr) = 0;
+      utils::optRef<typename ContainerIterator<Particle_T, true, true>::ParticleVecType> additionalVectors =
+          std::nullopt) = 0;
 
   /**
    * @copydoc autopas::ParticleContainerInterface::getRegionIterator()
@@ -232,7 +243,8 @@ class ParticleContainerInterface {
    */
   [[nodiscard]] virtual ContainerIterator<Particle_T, false, true> getRegionIterator(
       const std::array<double, 3> &lowerCorner, const std::array<double, 3> &higherCorner, IteratorBehavior behavior,
-      typename ContainerIterator<Particle_T, false, true>::ParticleVecType *additionalVectors = nullptr) const = 0;
+      utils::optRef<typename ContainerIterator<Particle_T, false, true>::ParticleVecType> additionalVectors =
+          std::nullopt) const = 0;
 
   /**
    * @copydoc autopas::AutoPas::end()
@@ -244,6 +256,24 @@ class ParticleContainerInterface {
    * @param traversal The traversal to use for the iteration.
    */
   virtual void computeInteractions(TraversalInterface *traversal) = 0;
+
+  /**
+   * Set the aos-sorting-threshold for traversals that use the CellFunctor.
+   * Cell-based containers store this shared_ptr as-is (agnostic to the concrete shape it points to) and forward it
+   * to freshly generated traversals in prepareTraversal(). Containers without a CellFunctor should explicitly
+   * override with an empty body.
+   * @param aosSortingThresholds
+   */
+  virtual void setAoSSortingThresholds(std::shared_ptr<const SortingThresholdInfoInterface> aosSortingThresholds) = 0;
+
+  /**
+   * Set the SoA sorting-threshold for traversals that use the CellFunctor.
+   * Cell-based containers store this shared_ptr as-is (agnostic to the concrete shape it points to) and forward it
+   * to freshly generated traversals in prepareTraversal(). Containers without a CellFunctor should explicitly
+   * override with an empty body.
+   * @param soaSortingThresholds
+   */
+  virtual void setSoASortingThresholds(std::shared_ptr<const SortingThresholdInfoInterface> soaSortingThresholds) = 0;
 
   /**
    * Get the upper corner of the container without halo.
@@ -274,22 +304,6 @@ class ParticleContainerInterface {
    * @return verletSkin
    */
   [[nodiscard]] virtual double getVerletSkin() const = 0;
-
-  /**
-   * Return the number of time-steps since last neighbor list rebuild
-   * @note: The value has to be set by setStepsSinceLastRebuild() from outside the container. Otherwise this will always
-   * return 0
-   * @return steps since last rebuild
-   */
-  [[nodiscard]] virtual size_t getStepsSinceLastRebuild() const { return _stepsSinceLastRebuild; }
-
-  /**
-   * Set the number of time-steps since last neighbor list rebuild
-   * @param stepsSinceLastRebuild steps since last neighbor list rebuild
-   */
-  virtual void setStepsSinceLastRebuild(size_t stepsSinceLastRebuild) {
-    _stepsSinceLastRebuild = stepsSinceLastRebuild;
-  }
 
   /**
    * Return the interaction length (cutoff+skin) of the container.
@@ -395,32 +409,21 @@ class ParticleContainerInterface {
   }
 
   /**
-   * Deletes the given particle as long as this does not compromise the validity of the container.
-   * If this is not possible the particle is just marked as deleted.
-   * @note This function might be implemented via swap-delete and is thus not completely thread safe.
+   * Marks the given particle as deleted. No particle is moved by this. The particle is removed from the container when
+   * the container is rebuilt.
    * @param particle Reference to the particle that is to be deleted.
-   * @return True if the given pointer still points to a new particle.
    */
-  virtual bool deleteParticle(Particle_T &particle) = 0;
+  virtual void deleteParticle(Particle_T &particle) = 0;
 
   /**
-   * Deletes the particle at the given index positions as long as this does not compromise the validity of the
-   * container. If this is not possible the particle is just marked as deleted. If the positions do not exist the
-   * behavior is undefined.
+   * Marks the particle at the given index positions as deleted. No particle is moved by this. The particle is removed
+   * from the container when the container is rebuilt. If the positions do not exist the behavior is undefined.
    * @param cellIndex
    * @param particleIndex
-   * @return True if the given indices still point to a new particle.
    */
-  virtual bool deleteParticle(size_t cellIndex, size_t particleIndex) = 0;
+  virtual void deleteParticle(size_t cellIndex, size_t particleIndex) = 0;
 
  protected:
-  /**
-   * Stores the number of time-steps since last neighbor list rebuild
-   * @note: The value has to be set by setStepsSinceLastRebuild() from outside the container. Otherwise this will always
-   * be 0
-   */
-  size_t _stepsSinceLastRebuild{0};
-
   /**
    * Skin distance a particle is allowed to move in one time-step.
    */

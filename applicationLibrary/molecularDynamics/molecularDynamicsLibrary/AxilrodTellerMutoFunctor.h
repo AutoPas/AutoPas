@@ -86,6 +86,10 @@ namespace mdLib {
  * A functor to handle Axilrod-Teller-Muto interactions between three particles (molecules).
  * This functor assumes that duplicated calculations are always happening, which is characteristic for a Full-Shell
  * scheme.
+ *
+ * This functor is applicable with the 1x1xVectorLength pattern only. Due to current limitations of vector patterns
+ * implemented in AutoPas, we use the "1xVectorLength" option as a placeholder for now.
+ *
  * @tparam Particle_T The type of particle.
  * @tparam useMixing Switch for the functor to be used with multiple particle types.
  * If set to false, _epsilon and _sigma need to be set and the constructor with PPL can be omitted.
@@ -260,8 +264,13 @@ class AxilrodTellerMutoFunctor
       // Division to the correct value is handled in endTraversal().
       const double potentialEnergy3 = factor * (allDistsSquared - 3.0 * allDotProducts);
 
-      // Virial is calculated as f_i * r_i
-      // see Thompson et al.: https://doi.org/10.1063/1.3245303
+      // The virial in general is defined as f_i * r_i.
+      // However, to work correctly with periodic boundary conditions, we only use relative displacements.
+      // The point of reference becomes the centroid r_c = (r_i + r_j + r_k) / 3.0 instead of the origin.
+      // The per-particle contribution is then
+      // f_i * (r_i - r_c) = f_i * (r_ki - r_ij) / 3.0
+      // The division by 3 is handled in endTraversal().
+      // For more information, see Thompson et al.: https://doi.org/10.1063/1.3245303
       if (i.isOwned()) {
         const auto virialI = forceI * (displacementKI - displacementIJ);
         _aosThreadDataGlobals[threadnum].potentialEnergySum += potentialEnergy3;
@@ -582,6 +591,8 @@ class AxilrodTellerMutoFunctor
 
       // Additionally, we have always calculated 3*potentialEnergy, so we divide by 3 again.
       _potentialEnergySum /= 3.;
+
+      // For the virial, we have also calculated 3*virial, so we divide by 3 here.
       _virialSum *= (1. / 3.);
 
       _postProcessed = true;

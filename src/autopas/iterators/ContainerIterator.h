@@ -8,7 +8,9 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <limits>
+#include <optional>
 #include <tuple>
 #include <type_traits>
 #include <vector>
@@ -18,6 +20,7 @@
 #include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/WrapOpenMP.h"
 #include "autopas/utils/inBox.h"
+#include "autopas/utils/markParticleAsDeleted.h"
 
 namespace autopas {
 
@@ -124,8 +127,9 @@ class ContainerIterator {
    * @param regionMin Left Front Lower corner of the iterator's region.
    * @param regionMax Right Back Upper corner of the iterator's region.
    */
-  ContainerIterator(ContainerType &container, IteratorBehavior behavior, ParticleVecType *additionalVectorsToIterate,
-                    const std::array<double, 3> &regionMin, const std::array<double, 3> &regionMax)
+  ContainerIterator(ContainerType &container, IteratorBehavior behavior,
+                    utils::optRef<ParticleVecType> additionalVectorsToIterate, const std::array<double, 3> &regionMin,
+                    const std::array<double, 3> &regionMax)
       : ContainerIterator(nullptr, container, behavior, additionalVectorsToIterate, regionMin, regionMax) {
     // sanity check
     static_assert(regionIter == true,
@@ -139,7 +143,8 @@ class ContainerIterator {
    * @param behavior The IteratorBehavior that specifies which type of cells shall be iterated over.
    * @param additionalVectorsToIterate Thread buffers of additional Particle vector to iterate over.
    */
-  ContainerIterator(ContainerType &container, IteratorBehavior behavior, ParticleVecType *additionalVectorsToIterate)
+  ContainerIterator(ContainerType &container, IteratorBehavior behavior,
+                    utils::optRef<ParticleVecType> additionalVectorsToIterate)
       : ContainerIterator(nullptr, container, behavior, additionalVectorsToIterate, {}, {}) {
     static_assert(regionIter == false,
                   "Constructor for non-Region iterator called but template argument regionIter is true");
@@ -233,20 +238,20 @@ class ContainerIterator {
    *
    * @param container Reference to the particle container to iterate.
    * @param behavior The IteratorBehavior that specifies which type of cells shall be iterated over.
-   * @param additionalVectorsToIterate Thread buffers of additional Particle vector to iterate over.
+   * @param additionalVectorsToIterate Thread buffers of additional Particle vector to iterate over. Optional Reference.
    * @param regionMin Left Front Lower corner of the iterator's region.
    * @param regionMax Right Back Upper corner of the iterator's region.
    */
   ContainerIterator(void * /*dummy*/, ContainerType &container, IteratorBehavior behavior,
-                    ParticleVecType *additionalVectorsToIterate, const std::array<double, 3> &regionMin,
+                    utils::optRef<ParticleVecType> additionalVectorsToIterate, const std::array<double, 3> &regionMin,
                     const std::array<double, 3> &regionMax)
       : _container(&container),
         _behavior(behavior),
         _vectorIndexOffset((behavior & IteratorBehavior::forceSequential) ? 1 : autopas_get_num_threads()) {
-    if (additionalVectorsToIterate) {
+    if (additionalVectorsToIterate.has_value()) {
       // store pointers to all additional vectors
-      _additionalVectors.insert(_additionalVectors.end(), additionalVectorsToIterate->begin(),
-                                additionalVectorsToIterate->end());
+      _additionalVectors.insert(_additionalVectors.end(), additionalVectorsToIterate->get().begin(),
+                                additionalVectorsToIterate->get().end());
     }
 
     if constexpr (regionIter) {
@@ -361,43 +366,28 @@ class ContainerIterator {
   }
 
   /**
-   * Deletes the particle the particle currently pointed to. This function uses swap-delete and thus will change
-   * the order of elements in the container. After deletion _currentParticle points to the next particle,
-   * which is the particle that was swapped here. So when used in a loop do not increment the iterator after deletion.
+   * Deletes the particle currently pointed to. The particle is only marked as deleted i.e. as a dummy and is left in
+   * place until a container rebuild.
+   * After deletion _currentParticle points to the next particle, but the index is moved back by one. So incrementing
+   * the index results in the iterator arriving at the next particle correctly.
    */
   void deleteCurrentParticle() {
     if (_iteratingAdditionalVectors) {
-      // the current particle address needs to be between start and end of the current vector
-      // otherwise it is from the previous vector
-      auto &currentVector = *_additionalVectors[_currentVectorIndex];
-      // swap-delete
-      *_currentParticle = currentVector.back();
-      currentVector.pop_back();
-      // make sure _currentParticle always points to a valid particle if there is one.
-      if (currentVector.empty() or not containerIteratorUtils::particleFulfillsIteratorRequirements<regionIter>(
-                                       *_currentParticle, _behavior, _regionMin, _regionMax)) {
-        this->operator++();
-      }
+      internal::markParticleAsDeleted(*_currentParticle);
     } else {
-      const auto indicesValid = _container->deleteParticle(_currentVectorIndex, _currentParticleIndex);
-      // Edge cases:
-      if (not indicesValid) {
-        // CASE: the indices and thus the pointer are invalid now
-        this->operator++();
-      } else if (not containerIteratorUtils::particleFulfillsIteratorRequirements<regionIter>(
-                     *_currentParticle, _behavior, _regionMin, _regionMax)) {
-        // CASE: the particle was swapped and now the pointer points at something uninteresting
-        this->operator++();
-      }
+      _container->deleteParticle(_currentVectorIndex, _currentParticleIndex);
     }
+    // move on to the next particle, as the deleted one stays in place.
+    this->operator++();
     // move the current index back so that the next ++ points again to the same particle.
     --_currentParticleIndex;
   }
 
   /**
-   * Pointer to container that is iterated.
+   * Pointer to container that is iterated. This is used as a non-owning optional reference but cannot be implemented
+   * as such as it fails with Apple Clang.
    */
-  ContainerType *_container;
+  ContainerType *_container = nullptr;
 
   /**
    * Index within the current vector.

@@ -9,7 +9,10 @@
 #include <gtest/gtest.h>
 
 #include "ATMFunctorTest.h"
-#include "testingHelpers/commonTypedefs.h"
+#include "ATMPotential.h"
+#include "AutoPasTestBase.h"
+#include "commonTypedefs.h"
+#include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
 
 template <class FuncType>
 class ATMFunctorTestGlobals : public ATMFunctorTest {

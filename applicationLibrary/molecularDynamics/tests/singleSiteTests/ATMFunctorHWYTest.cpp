@@ -8,7 +8,7 @@
 
 #include "autopas/cells/FullParticleCell.h"
 #include "autopas/particles/ParticleDefinitions.h"
-#include "autopasTools/generators/UniformGenerator.h"
+#include "autopas/utils/generators/UniformGenerator.h"
 #include "molecularDynamicsLibrary/AxilrodTellerMutoFunctor.h"
 #include "molecularDynamicsLibrary/AxilrodTellerMutoFunctorHWY.h"
 
@@ -131,12 +131,12 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYThreeCells(bool newton3, bo
   size_t numParticles = 7;
 
   Molecule defaultParticle({0, 0, 0}, {0, 0, 0}, 0, 0);
-  autopasTools::generators::UniformGenerator::fillWithParticles(
+  autopas::generators::UniformGenerator::fillWithParticles(
       cell1HWY, defaultParticle, _lowCorner, {_highCorner[0] / 3.0, _highCorner[1], _highCorner[2]}, numParticles);
-  autopasTools::generators::UniformGenerator::fillWithParticles(
+  autopas::generators::UniformGenerator::fillWithParticles(
       cell2HWY, defaultParticle, {_highCorner[0] / 3.0, _lowCorner[1], _lowCorner[2]},
       {(_highCorner[0] / 3.0) * 2.0, _highCorner[1], _highCorner[2]}, numParticles);
-  autopasTools::generators::UniformGenerator::fillWithParticles(
+  autopas::generators::UniformGenerator::fillWithParticles(
       cell3HWY, defaultParticle, {(_highCorner[0] / 3.0) * 2.0, _lowCorner[1], _lowCorner[2]}, _highCorner,
       numParticles);
 
@@ -253,9 +253,9 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYTwoCells(bool newton3, bool
   size_t numParticles = 7;
 
   Molecule defaultParticle({0, 0, 0}, {0, 0, 0}, 0, 0);
-  autopasTools::generators::UniformGenerator::fillWithParticles(
+  autopas::generators::UniformGenerator::fillWithParticles(
       cell1HWY, defaultParticle, _lowCorner, {_highCorner[0] / 2, _highCorner[1], _highCorner[2]}, numParticles);
-  autopasTools::generators::UniformGenerator::fillWithParticles(
+  autopas::generators::UniformGenerator::fillWithParticles(
       cell2HWY, defaultParticle, {_highCorner[0] / 2, _lowCorner[1], _lowCorner[2]}, _highCorner, numParticles);
 
   for (auto &particle : cell1HWY) {
@@ -350,7 +350,7 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYOneCell(bool newton3, bool 
   size_t numParticles = 7;
 
   Molecule defaultParticle({0, 0, 0}, {0, 0, 0}, 0, 0);
-  autopasTools::generators::UniformGenerator::fillWithParticles(cellHWY, defaultParticle, _lowCorner, _highCorner,
+  autopas::generators::UniformGenerator::fillWithParticles(cellHWY, defaultParticle, _lowCorner, _highCorner,
                                                                 numParticles);
 
   for (auto &particle : cellHWY) {
@@ -424,7 +424,7 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYAoS(bool newton3, bool doDe
   constexpr size_t numParticles = 7;
 
   Molecule defaultParticle({0, 0, 0}, {0, 0, 0}, 0, 0);
-  autopasTools::generators::UniformGenerator::fillWithParticles(cellHWY, defaultParticle, _lowCorner, _highCorner,
+  autopas::generators::UniformGenerator::fillWithParticles(cellHWY, defaultParticle, _lowCorner, _highCorner,
                                                                 numParticles);
 
   for (auto &particle : cellHWY) {

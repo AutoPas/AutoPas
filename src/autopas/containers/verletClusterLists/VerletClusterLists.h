@@ -26,6 +26,7 @@
 #include "autopas/options/LoadEstimatorOption.h"
 #include "autopas/particles/OwnershipState.h"
 #include "autopas/utils/ArrayMath.h"
+#include "autopas/utils/ParticleCellHelpers.h"
 #include "autopas/utils/Timer.h"
 #include "autopas/utils/WrapOpenMP.h"
 #include "autopas/utils/inBox.h"
@@ -169,6 +170,18 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
     traversal->endTraversal();
   }
 
+  /**
+   * @copydoc autopas::ParticleContainerInterface::setAoSSortingThresholds()
+   * This container does not use a CellFunctor, so the function has no effect here.
+   */
+  void setAoSSortingThresholds(std::shared_ptr<const SortingThresholdInfoInterface> aosSortingThresholds) override {}
+
+  /**
+   * @copydoc autopas::ParticleContainerInterface::setSoASortingThresholds()
+   * This container does not use a CellFunctor, so the function has no effect here.
+   */
+  void setSoASortingThresholds(std::shared_ptr<const SortingThresholdInfoInterface> soaSortingThresholds) override {}
+
   void reserve(size_t numParticles, size_t numParticlesHaloEstimate) override {
     const auto particlesPerTower = (numParticles + numParticlesHaloEstimate) / _towerBlock.size();
     for (auto &tower : _towerBlock) {
@@ -191,23 +204,34 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
     _particlesToAdd[autopas_get_thread_num()].push_back(haloParticle);
   }
 
+  /**
+   * @copydoc ParticleContainerInterface::updateHaloParticle()
+   * @note Only the towers are searched, not _particlesToAdd, as this function is only expected to be called whilst the
+   * neighbor lists are valid, at which point _particlesToAdd is expected to be empty (and would not lead to wrong
+   * behavior even if not, the particle to update would just be added to the buffer).
+   * @note Towers store owned and halo particles together, so, unlike in most other containers, a dummy that arose from
+   * an owned particle leaving the box can also be the update candidate, if the image of that particle arrives at the
+   * same position. This is a valid update, as both represent the same particle.
+   */
   bool updateHaloParticle(const Particle_T &haloParticle) override {
     using namespace autopas::utils::ArrayMath::literals;
 
     const auto &haloPos = haloParticle.getR();
-    // this might be called from a parallel region so force this iterator to be sequential
-    for (auto it = getRegionIterator(haloPos - (this->getVerletSkin() / 2.), haloPos + (this->getVerletSkin() / 2.),
-                                     IteratorBehavior::halo | IteratorBehavior::forceSequential, nullptr);
-         it.isValid(); ++it) {
-      if (haloParticle.getID() == it->getID()) {
-        // don't simply copy haloParticle over iter. This would trigger a dataRace with other regionIterators that
-        // overlap with this region.
-        it->setR(haloPos);
-        it->setV(haloParticle.getV());
-        it->setF(haloParticle.getF());
-        return true;
+    const auto skinHalf = 0.5 * this->getVerletSkin();
+    // Towers span the whole z range, so only the x-y footprint of the search box matters.
+    const auto [lowX, lowY] = _towerBlock.getTowerIndex2DAtPosition(haloPos - skinHalf);
+    const auto [highX, highY] = _towerBlock.getTowerIndex2DAtPosition(haloPos + skinHalf);
+    for (size_t y = lowY; y <= highY; ++y) {
+      for (size_t x = lowX; x <= highX; ++x) {
+        // It's possible that a tower includes the owned version and a halo version of a particle. But they will be far
+        // enough apart that the position check will ensure no incorrect updates.
+        if (internal::checkParticleInCellAndUpdateByIDAndPosition(_towerBlock.getTowerByIndex2D(x, y), haloParticle,
+                                                                  skinHalf)) {
+          return true;
+        }
       }
     }
+    AutoPasLog(TRACE, "UpdateHaloParticle was not able to update particle: {}", haloParticle.toString());
     return false;
   }
 
@@ -347,16 +371,14 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
     return {retPtr, cellIndex, particleIndex};
   }
 
-  bool deleteParticle(Particle_T &particle) override {
+  void deleteParticle(Particle_T &particle) override {
     // This function doesn't actually delete anything as it would mess up the clusters' references.
     internal::markParticleAsDeleted(particle);
-    return false;
   }
 
-  bool deleteParticle(size_t cellIndex, size_t particleIndex) override {
+  void deleteParticle(size_t cellIndex, size_t particleIndex) override {
     // This function doesn't actually delete anything as it would mess up the clusters' references.
     internal::markParticleAsDeleted(_towerBlock[cellIndex][particleIndex]);
-    return false;
   }
 
   [[nodiscard]] std::vector<Particle_T> updateContainer(bool keepNeighborListsValid) override {
@@ -413,7 +435,8 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
    */
   [[nodiscard]] ContainerIterator<Particle_T, true, false> begin(
       IteratorBehavior behavior = IteratorBehavior::ownedOrHalo,
-      typename ContainerIterator<Particle_T, true, false>::ParticleVecType *additionalVectors = nullptr) override {
+      utils::optRef<typename ContainerIterator<Particle_T, true, false>::ParticleVecType> additionalVectors =
+          std::nullopt) override {
     // Note: particlesToAddEmpty() can only be called if the container status is not invalid. If the status is set to
     // invalid, we do writing operations on _particlesToAdd and can not read from it without race conditions.
     if (_isValid != ValidityState::invalid) {
@@ -431,7 +454,7 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
       // store all pointers in a temporary which is passed to the ParticleIterator constructor.
       typename ContainerIterator<Particle_T, true, false>::ParticleVecType additionalVectorsToPass;
       appendBuffersHelper(additionalVectors, additionalVectorsToPass);
-      return ContainerIterator<Particle_T, true, false>(*this, behavior, &additionalVectorsToPass);
+      return ContainerIterator<Particle_T, true, false>(*this, behavior, std::ref(additionalVectorsToPass));
     }
   }
 
@@ -441,8 +464,8 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
    */
   [[nodiscard]] ContainerIterator<Particle_T, false, false> begin(
       IteratorBehavior behavior = autopas::IteratorBehavior::ownedOrHalo,
-      typename ContainerIterator<Particle_T, false, false>::ParticleVecType *additionalVectors =
-          nullptr) const override {
+      utils::optRef<typename ContainerIterator<Particle_T, false, false>::ParticleVecType> additionalVectors =
+          std::nullopt) const override {
     // Note: particlesToAddEmpty() can only be called if the container status is not invalid. If the status is set to
     // invalid, we do writing operations on _particlesToAdd and can not read from from it without race conditions.
     if (_isValid != ValidityState::invalid) {
@@ -460,7 +483,7 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
       // store all pointers in a temporary which is passed to the ParticleIterator constructor.
       typename ContainerIterator<Particle_T, false, false>::ParticleVecType additionalVectorsToPass;
       appendBuffersHelper(additionalVectors, additionalVectorsToPass);
-      return ContainerIterator<Particle_T, false, false>(*this, behavior, &additionalVectorsToPass);
+      return ContainerIterator<Particle_T, false, false>(*this, behavior, std::ref(additionalVectorsToPass));
     }
   }
 
@@ -567,7 +590,8 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
    */
   [[nodiscard]] ContainerIterator<Particle_T, true, true> getRegionIterator(
       const std::array<double, 3> &lowerCorner, const std::array<double, 3> &higherCorner, IteratorBehavior behavior,
-      typename ContainerIterator<Particle_T, true, true>::ParticleVecType *additionalVectors = nullptr) override {
+      utils::optRef<typename ContainerIterator<Particle_T, true, true>::ParticleVecType> additionalVectors =
+          std::nullopt) override {
     // Note: particlesToAddEmpty() can only be called if the container status is not invalid. If the status is set to
     // invalid, we do writing operations on _particlesToAdd and can not read from from it without race conditions.
     if (_isValid != ValidityState::invalid) {
@@ -585,7 +609,7 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
       // store all pointers in a temporary which is passed to the ParticleIterator constructor.
       typename ContainerIterator<Particle_T, true, true>::ParticleVecType additionalVectorsToPass;
       appendBuffersHelper(additionalVectors, additionalVectorsToPass);
-      return ContainerIterator<Particle_T, true, true>(*this, behavior, &additionalVectorsToPass, lowerCorner,
+      return ContainerIterator<Particle_T, true, true>(*this, behavior, std::ref(additionalVectorsToPass), lowerCorner,
                                                        higherCorner);
     }
   }
@@ -596,8 +620,8 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
    */
   [[nodiscard]] ContainerIterator<Particle_T, false, true> getRegionIterator(
       const std::array<double, 3> &lowerCorner, const std::array<double, 3> &higherCorner, IteratorBehavior behavior,
-      typename ContainerIterator<Particle_T, false, true>::ParticleVecType *additionalVectors =
-          nullptr) const override {
+      utils::optRef<typename ContainerIterator<Particle_T, false, true>::ParticleVecType> additionalVectors =
+          std::nullopt) const override {
     // Note: particlesToAddEmpty() can only be called if the container status is not invalid. If the status is set to
     // invalid, we do writing operations on _particlesToAdd and can not read from from it without race conditions.
     if (_isValid != ValidityState::invalid) {
@@ -616,7 +640,7 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
       // store all pointers in a temporary which is passed to the ParticleIterator constructor.
       typename ContainerIterator<Particle_T, false, true>::ParticleVecType additionalVectorsToPass;
       appendBuffersHelper(additionalVectors, additionalVectorsToPass);
-      return ContainerIterator<Particle_T, false, true>(*this, behavior, &additionalVectorsToPass, lowerCorner,
+      return ContainerIterator<Particle_T, false, true>(*this, behavior, std::ref(additionalVectorsToPass), lowerCorner,
                                                         higherCorner);
     }
   }
@@ -878,9 +902,10 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
 
   /**
    * Returns the towers per interaction length. That is how many towers fit into one interaction length rounded up.
+   * If this differs between x and y, the maximum is returned.
    * @return the number of towers per interaction length.
    */
-  auto getNumTowersPerInteractionLength() const { return _towerBlock.getNumTowersPerInteractionLength(); }
+  auto getMaxNumTowersPerInteractionLength() const { return _towerBlock.getMaxNumTowersPerInteractionLength(); }
 
   /**
    * Loads all particles of the container in their correct SoA and generates the SoAViews for the clusters.
@@ -888,7 +913,7 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
    * @param functor The functor to use for loading the particles into the SoA.
    */
   template <class Functor>
-  void loadParticlesIntoSoAs(Functor *functor) {
+  void loadParticlesIntoSoAs(Functor &functor) {
     const auto numTowers = _towerBlock.size();
     /// @todo: find sensible chunksize
     AUTOPAS_OPENMP(parallel for schedule(dynamic))
@@ -903,7 +928,7 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
    * @param functor The functor to use for extracting the SoAs into the particles..
    */
   template <class Functor>
-  void extractParticlesFromSoAs(Functor *functor) {
+  void extractParticlesFromSoAs(Functor &functor) {
     const auto numTowers = _towerBlock.size();
     /// @todo: find sensible chunksize
     AUTOPAS_OPENMP(parallel for schedule(dynamic))
@@ -1270,10 +1295,10 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
    * @param outVec The buffer where additionalVectors + _particlesToAdd will be stored.
    */
   template <class VecVec>
-  void appendBuffersHelper(VecVec *additionalVectors, VecVec &outVec) const {
-    if (additionalVectors) {
-      outVec.reserve(_particlesToAdd.size() + additionalVectors->size());
-      outVec.insert(outVec.end(), additionalVectors->begin(), additionalVectors->end());
+  void appendBuffersHelper(utils::optRef<VecVec> additionalVectors, VecVec &outVec) const {
+    if (additionalVectors.has_value()) {
+      outVec.reserve(_particlesToAdd.size() + additionalVectors->get().size());
+      outVec.insert(outVec.end(), additionalVectors->get().begin(), additionalVectors->get().end());
     } else {
       outVec.reserve(_particlesToAdd.size());
     }
