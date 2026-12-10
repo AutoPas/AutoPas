@@ -463,35 +463,35 @@ class MDFlexConfig {
       "Values: " +
           autopas::utils::ArrayUtils::to_string(autopas::ExtrapolationMethodOption::getAllOptions(), " ", {"(", ")"})};
   /**
-   * initialTemperature
+   * saInitialTemperature
    */
-  MDFlexOption<double, __LINE__> initialTemperature{
-      0.2, "initial-temperature", true,
+  MDFlexOption<double, __LINE__> saInitialTemperature{
+      0.2, "sa-initial-temperature", true,
       "For simulated annealing: Dimensionless T_0 > 0 used as the initial value for the temperature. "
       "A larger value means temporarily changing to a worse "
       "configuration during the annealing process is more likely."};
   /**
-   * endTemperature
+   * saEndTemperature
    */
-  MDFlexOption<double, __LINE__> endTemperature{
-      0.01, "end-temperature", true,
+  MDFlexOption<double, __LINE__> saEndTemperature{
+      0.01, "sa-end-temperature", true,
       "For simulated annealing: Dimensionless T_end with T_0 > T_end > 0 used as the target value for the temperature "
       "in the "
       "last comparison of a tuning phase. The temperature decreases geometrically from T_0 to T_end over the whole "
       "tuning phase."};
   /**
-   * exclusionFactor
+   * saExclusionFactor
    */
-  MDFlexOption<double, __LINE__> exclusionFactor{
-      3.0, "exclusion-factor", true,
+  MDFlexOption<double, __LINE__> saExclusionFactor{
+      3.0, "sa-exclusion-factor", true,
       "For simulated annealing:  Untested candidate configurations that have been measured in a recent tuning phase "
       "(up to 2 phases back) are not tested in the current tuning phase, if the recorded measurements predict a Δ > "
-      "exclusionFactor * T_current. Can be disabled with exclusionFactor = inf (.inf in YAML)."};
+      "exclusionFactor * T_current. Can be disabled with sa-exclusion-factor = inf (.inf in YAML)."};
   /**
-   * levelChangeVariance
+   * saLevelChangeVariance
    */
-  MDFlexOption<double, __LINE__> levelChangeVariance{
-      0.75, "level-change-variance", true, "For simulated annealing: Variance of the level normal distributions."};
+  MDFlexOption<double, __LINE__> saLevelChangeVariance{
+      0.75, "sa-level-change-variance", true, "For simulated annealing: Variance of the level normal distributions."};
   /**
    * vtkOutputFolder
    */

@@ -751,52 +751,64 @@ class AutoPas {
    * Get the initial temperature for simulated annealing
    * @return
    */
-  [[nodiscard]] double getInitialTemperature() const { return _tuningStrategyFactoryInfo.initialTemperature; }
+  [[nodiscard]] double getSimulatedAnnealingInitialTemperature() const {
+    return _tuningStrategyFactoryInfo.saInitialTemperature;
+  }
 
   /**
    * Set the initial temperature for simulated annealing
-   * @param initialTemperature
+   * @param saInitialTemperature
    */
-  void setInitialTemperature(double initialTemperature) {
-    _tuningStrategyFactoryInfo.initialTemperature = initialTemperature;
+  void setSimulatedAnnealingInitialTemperature(double saInitialTemperature) {
+    _tuningStrategyFactoryInfo.saInitialTemperature = saInitialTemperature;
   }
 
   /**
    * Get the end temperature for simulated annealing
    * @return
    */
-  [[nodiscard]] double getEndTemperature() const { return _tuningStrategyFactoryInfo.endTemperature; }
+  [[nodiscard]] double getSimulatedAnnealingEndTemperature() const {
+    return _tuningStrategyFactoryInfo.saEndTemperature;
+  }
 
   /**
    * Set the end temperature for simulated annealing
-   * @param endTemperature
+   * @param saEndTemperature
    */
-  void setEndTemperature(double endTemperature) { _tuningStrategyFactoryInfo.endTemperature = endTemperature; }
+  void setSimulatedAnnealingEndTemperature(double saEndTemperature) {
+    _tuningStrategyFactoryInfo.saEndTemperature = saEndTemperature;
+  }
 
   /**
    * Get the exclusion factor for simulated annealing
    * @return
    */
-  [[nodiscard]] double getExclusionFactor() const { return _tuningStrategyFactoryInfo.exclusionFactor; }
+  [[nodiscard]] double getSimulatedAnnealingExclusionFactor() const {
+    return _tuningStrategyFactoryInfo.saExclusionFactor;
+  }
 
   /**
    * Set the exclusion factor for simulated annealing
-   * @param exclusionFactor
+   * @param saExclusionFactor
    */
-  void setExclusionFactor(double exclusionFactor) { _tuningStrategyFactoryInfo.exclusionFactor = exclusionFactor; }
+  void setSimulatedAnnealingExclusionFactor(double saExclusionFactor) {
+    _tuningStrategyFactoryInfo.saExclusionFactor = saExclusionFactor;
+  }
 
   /**
    * Get the level change variance for simulated annealing
    * @return
    */
-  [[nodiscard]] double getLevelChangeVariance() const { return _tuningStrategyFactoryInfo.levelChangeVariance; }
+  [[nodiscard]] double getSimulatedAnnealingLevelChangeVariance() const {
+    return _tuningStrategyFactoryInfo.saLevelChangeVariance;
+  }
 
   /**
    * Set the level change variance for simulated annealing
-   * @param levelChangeVariance
+   * @param saLevelChangeVariance
    */
-  void setLevelChangeVariance(double levelChangeVariance) {
-    _tuningStrategyFactoryInfo.levelChangeVariance = levelChangeVariance;
+  void setSimulatedAnnealingLevelChangeVariance(double saLevelChangeVariance) {
+    _tuningStrategyFactoryInfo.saLevelChangeVariance = saLevelChangeVariance;
   }
 
   /**

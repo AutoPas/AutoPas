@@ -26,13 +26,15 @@ class SimulatedAnnealingTest : public AutoPasTestBase {
   static constexpr double _levelChangeVariance = 0.75;
   static constexpr double _factorNoExclusion = std::numeric_limits<double>::infinity();
 
-  /// @brief Performs one AutoTuner step by adding evidence for the last configuration in the queue, then pops it from
-  /// the queue.
-  /// @param simulatedAnnealing TuningStrategy object to use.
-  /// @param evidenceCollection Evidence collection to use.
-  /// @param configQueue Queue of configurations to use.
-  /// @param evidence Evidence to use.
-  /// @return The measured configuration.
+  /**
+   * @brief Performs one AutoTuner step by adding evidence for the last configuration in the queue, then pops it from
+   * the queue.
+   * @param simulatedAnnealing TuningStrategy object to use.
+   * @param evidenceCollection Evidence collection to use.
+   * @param configQueue Queue of configurations to use.
+   * @param evidence Evidence to use.
+   * @return The measured configuration.
+   */
   static autopas::Configuration measureQueueBackStep(autopas::SimulatedAnnealing &simulatedAnnealing,
                                                      autopas::EvidenceCollection &evidenceCollection,
                                                      std::vector<autopas::Configuration> &configQueue,
@@ -44,15 +46,19 @@ class SimulatedAnnealingTest : public AutoPasTestBase {
     return backConfig;
   }
 
-  /// @brief Small queue of three distinct configurations for testing.
-  /// @return The configuration queue.
+  /**
+   * @brief Small queue of three distinct configurations for testing.
+   * @return The configuration queue.
+   */
   static std::vector<autopas::Configuration> smallQueue() {
     using namespace arbitraryConfigurations;
     return {_arbitrary_config_2B_0, _arbitrary_config_2B_1, _arbitrary_config_2B_2};
   }
 
-  /// @brief Medium sized queue of seven distinct configurations for testing.
-  /// @return The configuration queue.
+  /**
+   * @brief Medium sized queue of seven distinct configurations for testing.
+   * @return The configuration queue.
+   */
   static std::vector<autopas::Configuration> mediumQueue() {
     using namespace arbitraryConfigurations;
     return {_arbitrary_config_2B_0, _arbitrary_config_2B_1, _arbitrary_config_2B_2, _arbitrary_config_2B_3,
@@ -60,7 +66,9 @@ class SimulatedAnnealingTest : public AutoPasTestBase {
   }
 };
 
-/// @brief Struct representing arguments for parametrized constructor tests.
+/**
+ * @brief Struct representing arguments for parametrized constructor tests.
+ */
 struct SAConstructorParams {
   // Name of the testcase
   std::string testName;
@@ -79,13 +87,17 @@ struct SAConstructorParams {
 class SimulatedAnnealingConstructorTest : public SimulatedAnnealingTest,
                                           public ::testing::WithParamInterface<SAConstructorParams> {};
 
-/// @brief Struct representing arguments for parametrized exclusionFactor tests.
+/**
+ * @brief Struct representing arguments for parametrized exclusionFactor tests.
+ */
 struct SAExclusionParams {
   // Name of the testcase
   std::string testName;
   // Exclusion Factor
   double exclusionFactor;
-  /// Whether queue wipe is expected
+  /**
+   * Whether queue wipe is expected
+   */
   bool expectWipe;
 };
 

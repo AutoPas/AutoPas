@@ -37,8 +37,8 @@ std::unique_ptr<TuningStrategyInterface> generateTuningStrategy(const std::set<C
     case TuningStrategyOption::simulatedAnnealing: {
       const auto seed = info.tuningStrategySeed == 0 ? std::random_device()() : info.tuningStrategySeed;
       tuningStrategy =
-          std::make_unique<SimulatedAnnealing>(info.maxEvidence, seed, info.initialTemperature, info.endTemperature,
-                                               info.exclusionFactor, info.levelChangeVariance);
+          std::make_unique<SimulatedAnnealing>(info.maxEvidence, seed, info.saInitialTemperature, info.saEndTemperature,
+                                               info.saExclusionFactor, info.saLevelChangeVariance);
       break;
     }
 

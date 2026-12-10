@@ -52,14 +52,16 @@ autopas::SimulatedAnnealing::SimulatedAnnealing(size_t maxEvidence, unsigned lon
 }
 
 namespace {
-/// @brief Computes a "level" difference value for two configurations. Parameters that indicate larger "difference"
-/// between two configurations receive a larger value. E.g. if two configurations differ in the container they use, they
-/// receive the highest difference level of 3, as switching from one configuration to the other would be costly
-/// (rebuilding of container). The levels range from 0 (smallest) to 3 (highest) difference.
-/// @param a Configuration to compare.
-/// @param b Configuration to compare.
-/// @return The highest difference level of the two configurations: 3 (container), 2 (traversal), 1 (data
-/// layout, newton3) or 0 (cellSizeFactor, loadEstimator, vecPattern)
+/**
+ * @brief Computes a "level" difference value for two configurations. Parameters that indicate larger "difference"
+ * between two configurations receive a larger value. E.g. if two configurations differ in the container they use, they
+ * receive the highest difference level of 3, as switching from one configuration to the other would be costly
+ * (rebuilding of container). The levels range from 0 (smallest) to 3 (highest) difference.
+ * @param a Configuration to compare.
+ * @param b Configuration to compare.
+ * @return The highest difference level of the two configurations: 3 (container), 2 (traversal), 1 (data
+ * layout, newton3) or 0 (cellSizeFactor, loadEstimator, vecPattern)
+ */
 int levelDiff(const autopas::Configuration &a, const autopas::Configuration &b) {
   if (a.container != b.container) return 3;
   if (a.traversal != b.traversal) return 2;
@@ -67,12 +69,14 @@ int levelDiff(const autopas::Configuration &a, const autopas::Configuration &b) 
   return 0;
 }
 
-/// @brief Compares two configurations and returns whether both configurations have the same value(s) at the given
-/// difference level. Level 0 always returns true.
-/// @param a Configuration to compare.
-/// @param b Configuration to compare.
-/// @param level Difference level to compare at.
-/// @return Returns whether the configurations have the same value(s) or not.
+/**
+ * @brief Compares two configurations and returns whether both configurations have the same value(s) at the given
+ * difference level. Level 0 always returns true.
+ * @param a Configuration to compare.
+ * @param b Configuration to compare.
+ * @param level Difference level to compare at.
+ * @return Returns whether the configurations have the same value(s) or not.
+ */
 bool sameValueAtLevel(const autopas::Configuration &a, const autopas::Configuration &b, int level) {
   if (level == 3) return a.container == b.container;
   if (level == 2) return a.traversal == b.traversal;
@@ -80,12 +84,14 @@ bool sameValueAtLevel(const autopas::Configuration &a, const autopas::Configurat
   return true;
 }
 
-/// @brief Computes a simple heuristic of the potential cost of switching from one configuration to the other, up to a
-/// given difference level.
-/// @param a Configuration to compare.
-/// @param b Configuration to compare.
-/// @param level Difference level to compare up to.
-/// @return The difference heuristic between the two configurations.
+/**
+ * @brief Computes a simple heuristic of the potential cost of switching from one configuration to the other, up to a
+ * given difference level.
+ * @param a Configuration to compare.
+ * @param b Configuration to compare.
+ * @param level Difference level to compare up to.
+ * @return The difference heuristic between the two configurations.
+ */
 int parameterDiff(const autopas::Configuration &a, const autopas::Configuration &b, int level) {
   // @todo Possibly penalize differently depending on the actual parameters.
   int differenceCounter = 0;
@@ -106,15 +112,17 @@ int parameterDiff(const autopas::Configuration &a, const autopas::Configuration 
   return differenceCounter;
 }
 
-/// @brief Computes a prediction for Δ = f(proposed)/f(current) - 1 based on measurements of previous tuning phases.
-/// This allows to sort out candidates that are expected to perform very poorly, so that no tuning iterations are wasted
-/// on sampling candidates that won't be selected.
-/// @param evidenceCollection Evidencecollection passed by the AutoTuner.
-/// @param current Current configuration.
-/// @param candidate Candidate configuration.
-/// @param tuningPhase Current tuning phase.
-/// @return The predicted value for Δ or std::nullopt if there has been no tuning phase in the lookback window in which
-/// both configurations were sampled.
+/**
+ * @brief Computes a prediction for Δ = f(proposed)/f(current) - 1 based on measurements of previous tuning phases.
+ * This allows to sort out candidates that are expected to perform very poorly, so that no tuning iterations are wasted
+ * on sampling candidates that won't be selected.
+ * @param evidenceCollection Evidencecollection passed by the AutoTuner.
+ * @param current Current configuration.
+ * @param candidate Candidate configuration.
+ * @param tuningPhase Current tuning phase.
+ * @return The predicted value for Δ or std::nullopt if there has been no tuning phase in the lookback window in which
+ * both configurations were sampled.
+ */
 std::optional<double> predictDelta(const autopas::EvidenceCollection &evidenceCollection,
                                    const autopas::Configuration &current, const autopas::Configuration &candidate,
                                    const size_t tuningPhase) {

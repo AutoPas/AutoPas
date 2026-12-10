@@ -28,10 +28,10 @@ tuning-samples                       :  3
 output-suffix                        :  usefulNameForLogFiles
 use-LOESS-smoothening                :  false
 tuning-max-evidence                  :  10
-initial-temperature                  :  0.2
-end-temperature                      :  0.01
-exclusion-factor                     :  3.0
-level-change-variance                :  0.75
+sa-initial-temperature               :  0.2
+sa-end-temperature                   :  0.01
+sa-exclusion-factor                  :  3.0
+sa-level-change-variance             :  0.75
 energy-sensor                        :  rapl  # alternatively: likwid
 cutoff                               :  1
 box-min                              :  [-1.75, -1.75, -1.75]

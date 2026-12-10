@@ -101,10 +101,10 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       config.tuningSamples,
       config.tuningStrategyOptions,
       config.tuningStrategySeed,
-      config.initialTemperature,
-      config.endTemperature,
-      config.exclusionFactor,
-      config.levelChangeVariance,
+      config.saInitialTemperature,
+      config.saEndTemperature,
+      config.saExclusionFactor,
+      config.saLevelChangeVariance,
       config.useLOESSSmoothening,
       config.useThermostat,
       config.useTuningLogger,
@@ -297,10 +297,10 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         }
         break;
       }
-      case decltype(config.initialTemperature)::getoptChar: {
+      case decltype(config.saInitialTemperature)::getoptChar: {
         try {
-          config.initialTemperature.value = stod(strArg);
-          if (config.initialTemperature.value <= 0) {
+          config.saInitialTemperature.value = stod(strArg);
+          if (config.saInitialTemperature.value <= 0) {
             cerr << "Initial temperature has to be greater than zero." << endl;
             displayHelp = true;
           }
@@ -310,10 +310,10 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         }
         break;
       }
-      case decltype(config.endTemperature)::getoptChar: {
+      case decltype(config.saEndTemperature)::getoptChar: {
         try {
-          config.endTemperature.value = stod(strArg);
-          if (config.endTemperature.value <= 0) {
+          config.saEndTemperature.value = stod(strArg);
+          if (config.saEndTemperature.value <= 0) {
             cerr << "End temperature has to be greater than zero." << endl;
             displayHelp = true;
           }
@@ -323,10 +323,10 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         }
         break;
       }
-      case decltype(config.exclusionFactor)::getoptChar: {
+      case decltype(config.saExclusionFactor)::getoptChar: {
         try {
-          config.exclusionFactor.value = stod(strArg);
-          if (config.exclusionFactor.value <= 0) {
+          config.saExclusionFactor.value = stod(strArg);
+          if (config.saExclusionFactor.value <= 0) {
             cerr << "Exclusion factor has to be greater than zero." << endl;
             displayHelp = true;
           }
@@ -336,10 +336,10 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         }
         break;
       }
-      case decltype(config.levelChangeVariance)::getoptChar: {
+      case decltype(config.saLevelChangeVariance)::getoptChar: {
         try {
-          config.levelChangeVariance.value = stod(strArg);
-          if (config.levelChangeVariance.value <= 0) {
+          config.saLevelChangeVariance.value = stod(strArg);
+          if (config.saLevelChangeVariance.value <= 0) {
             cerr << "Level change variance has to be greater than zero." << endl;
             displayHelp = true;
           }

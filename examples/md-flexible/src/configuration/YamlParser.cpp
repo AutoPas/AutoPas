@@ -497,36 +497,36 @@ bool MDFlexParser::YamlParser::parseYamlFile(MDFlexConfig &config) {
         description = config.tuningStrategySeed.description;
 
         config.tuningStrategySeed.value = node[key].as<unsigned long>();
-      } else if (key == config.initialTemperature.name) {
+      } else if (key == config.saInitialTemperature.name) {
         expected = "Floating point value > 0";
-        description = config.initialTemperature.description;
+        description = config.saInitialTemperature.description;
 
-        config.initialTemperature.value = node[key].as<double>();
-        if (config.initialTemperature.value <= 0.0) {
+        config.saInitialTemperature.value = node[key].as<double>();
+        if (config.saInitialTemperature.value <= 0.0) {
           throw std::runtime_error("Initial temperature has to be greater than zero.");
         }
-      } else if (key == config.endTemperature.name) {
+      } else if (key == config.saEndTemperature.name) {
         expected = "Floating point value > 0";
-        description = config.endTemperature.description;
+        description = config.saEndTemperature.description;
 
-        config.endTemperature.value = node[key].as<double>();
-        if (config.endTemperature.value <= 0.0) {
+        config.saEndTemperature.value = node[key].as<double>();
+        if (config.saEndTemperature.value <= 0.0) {
           throw std::runtime_error("End temperature has to be greater than zero.");
         }
-      } else if (key == config.exclusionFactor.name) {
+      } else if (key == config.saExclusionFactor.name) {
         expected = "Floating point value > 0";
-        description = config.exclusionFactor.description;
+        description = config.saExclusionFactor.description;
 
-        config.exclusionFactor.value = node[key].as<double>();
-        if (config.exclusionFactor.value <= 0.0) {
+        config.saExclusionFactor.value = node[key].as<double>();
+        if (config.saExclusionFactor.value <= 0.0) {
           throw std::runtime_error("Exclusion factor has to be greater than zero.");
         }
-      } else if (key == config.levelChangeVariance.name) {
+      } else if (key == config.saLevelChangeVariance.name) {
         expected = "Floating point value > 0";
-        description = config.levelChangeVariance.description;
+        description = config.saLevelChangeVariance.description;
 
-        config.levelChangeVariance.value = node[key].as<double>();
-        if (config.levelChangeVariance.value <= 0.0) {
+        config.saLevelChangeVariance.value = node[key].as<double>();
+        if (config.saLevelChangeVariance.value <= 0.0) {
           throw std::runtime_error("Level change variance has to be greater than zero.");
         }
       } else if (key == config.relativeOptimumRange.name) {

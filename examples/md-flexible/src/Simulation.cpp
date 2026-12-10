@@ -173,10 +173,10 @@ Simulation::Simulation(const MDFlexConfig &configuration,
   _autoPasContainer->setEarlyStoppingFactor(_configuration.earlyStoppingFactor.value);
   _autoPasContainer->setMaxEvidence(_configuration.tuningMaxEvidence.value);
   _autoPasContainer->setTuningStrategySeed(_configuration.tuningStrategySeed.value);
-  _autoPasContainer->setInitialTemperature(_configuration.initialTemperature.value);
-  _autoPasContainer->setEndTemperature(_configuration.endTemperature.value);
-  _autoPasContainer->setExclusionFactor(_configuration.exclusionFactor.value);
-  _autoPasContainer->setLevelChangeVariance(_configuration.levelChangeVariance.value);
+  _autoPasContainer->setSimulatedAnnealingInitialTemperature(_configuration.saInitialTemperature.value);
+  _autoPasContainer->setSimulatedAnnealingEndTemperature(_configuration.saEndTemperature.value);
+  _autoPasContainer->setSimulatedAnnealingExclusionFactor(_configuration.saExclusionFactor.value);
+  _autoPasContainer->setSimulatedAnnealingLevelChangeVariance(_configuration.saLevelChangeVariance.value);
   _autoPasContainer->setRuleFileName(_configuration.ruleFilename.value);
   _autoPasContainer->setFuzzyRuleFileName(_configuration.fuzzyRuleFilename.value);
   _autoPasContainer->setSelectorStrategy(_configuration.selectorStrategy.value);

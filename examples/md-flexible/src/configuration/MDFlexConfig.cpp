@@ -284,10 +284,10 @@ std::string MDFlexConfig::to_string() const {
     printOption(fuzzyRuleFilename);
   }
   if (tuningStrategyOptionsContainAnyOf({autopas::TuningStrategyOption::simulatedAnnealing})) {
-    printOption(initialTemperature);
-    printOption(endTemperature);
-    printOption(exclusionFactor);
-    printOption(levelChangeVariance);
+    printOption(saInitialTemperature);
+    printOption(saEndTemperature);
+    printOption(saExclusionFactor);
+    printOption(saLevelChangeVariance);
   }
 
   if (getInteractionTypes().contains(autopas::InteractionTypeOption::pairwise)) {

@@ -6,8 +6,10 @@
 
 #include "SimulatedAnnealingTest.h"
 
-/// @brief Tests the constructor of the SimulatedAnnealing tuning strategy on whether it correctly throws an exception
-/// for invalid arguments.
+/**
+ * @brief Tests the constructor of the SimulatedAnnealing tuning strategy on whether it correctly throws an exception
+ * for invalid arguments.
+ */
 TEST_P(SimulatedAnnealingConstructorTest, constructorRejectsInvalidArguments) {
   const auto &params = GetParam();
   EXPECT_THROW(autopas::SimulatedAnnealing(params.maxEvidence, _seed, params.initialTemperature, params.endTemperature,
@@ -27,13 +29,17 @@ INSTANTIATE_TEST_SUITE_P(ConstructorInstantiation, SimulatedAnnealingConstructor
                                            SAConstructorParams{"MaxEvidenceZero", 0, 0.2, 0.01, 3.0, 0.75}),
                          [](const ::testing::TestParamInfo<SAConstructorParams> &info) { return info.param.testName; });
 
-/// @brief The exclusion of slow configurations can be disabled by setting exclusionFactor = infinity, so that value
-/// should be accepted by the constructor.
+/**
+ * @brief The exclusion of slow configurations can be disabled by setting exclusionFactor = infinity, so that value
+ * should be accepted by the constructor.
+ */
 TEST_F(SimulatedAnnealingTest, constructorAcceptsExclusionFactorInf) {
   EXPECT_NO_THROW(autopas::SimulatedAnnealing(10, _seed, 0.2, 0.01, _factorNoExclusion, _levelChangeVariance));
 }
 
-/// @brief Calling reset() should reset the currentTemperature to initialTemperature.
+/**
+ * @brief Calling reset() should reset the currentTemperature to initialTemperature.
+ */
 TEST_F(SimulatedAnnealingTest, resetSetsCurrentTemperatureToInitialTemperature) {
   constexpr double initialTemperature = 0.02;
   autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, initialTemperature, 0.01, 3.0, _levelChangeVariance);
@@ -44,7 +50,9 @@ TEST_F(SimulatedAnnealingTest, resetSetsCurrentTemperatureToInitialTemperature) 
   EXPECT_EQ(simulatedAnnealing.getCurrentTemperature(), initialTemperature);
 }
 
-/// @brief Calling reset() without any evidence should leave the passed configuration queue unchanged.
+/**
+ * @brief Calling reset() without any evidence should leave the passed configuration queue unchanged.
+ */
 TEST_F(SimulatedAnnealingTest, resetNoEvidenceQueueUnchanged) {
   autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _levelChangeVariance);
   autopas::EvidenceCollection evidenceCollection;
@@ -55,7 +63,9 @@ TEST_F(SimulatedAnnealingTest, resetNoEvidenceQueueUnchanged) {
   EXPECT_EQ(configQueue, before);
 }
 
-/// @brief Calling reset() should swap the latest optimum to the back of the configuration queue (warm start).
+/**
+ * @brief Calling reset() should swap the latest optimum to the back of the configuration queue (warm start).
+ */
 TEST_F(SimulatedAnnealingTest, resetSwapsBackLatestOptimum) {
   using namespace arbitraryConfigurations;
   autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _levelChangeVariance);
@@ -73,7 +83,9 @@ TEST_F(SimulatedAnnealingTest, resetSwapsBackLatestOptimum) {
   EXPECT_THAT(configQueue, ::testing::UnorderedElementsAreArray(before));
 }
 
-/// @brief Calling reset() with an empty queue should not throw any exceptions.
+/**
+ * @brief Calling reset() with an empty queue should not throw any exceptions.
+ */
 TEST_F(SimulatedAnnealingTest, resetAcceptsEmptyQueue) {
   autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _levelChangeVariance);
   autopas::EvidenceCollection evidenceCollection;
@@ -82,8 +94,10 @@ TEST_F(SimulatedAnnealingTest, resetAcceptsEmptyQueue) {
   EXPECT_FALSE(simulatedAnnealing.reset(10, 1, configQueue, evidenceCollection));
 }
 
-/// @brief Once maxEvidence samples have been received through addEvidence() calls, the tuning strategy should wipe the
-/// configuration queue and return true on optimizeSuggestions().
+/**
+ * @brief Once maxEvidence samples have been received through addEvidence() calls, the tuning strategy should wipe the
+ * configuration queue and return true on optimizeSuggestions().
+ */
 TEST_F(SimulatedAnnealingTest, optimizeSuggestionsClearsQueueOnMaxEvidence) {
   autopas::SimulatedAnnealing simulatedAnnealing(1, _seed, 0.02, 0.01, 3.0, _levelChangeVariance);
   autopas::EvidenceCollection evidenceCollection;
@@ -97,7 +111,9 @@ TEST_F(SimulatedAnnealingTest, optimizeSuggestionsClearsQueueOnMaxEvidence) {
   EXPECT_TRUE(configQueue.empty());
 }
 
-/// @brief Calling optimizeSuggestions() on an empty configuration queue should not throw any exceptions.
+/**
+ * @brief Calling optimizeSuggestions() on an empty configuration queue should not throw any exceptions.
+ */
 TEST_F(SimulatedAnnealingTest, optimizeSuggestionsAcceptsEmptyQueue) {
   autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _levelChangeVariance);
   autopas::EvidenceCollection evidenceCollection;
@@ -107,7 +123,9 @@ TEST_F(SimulatedAnnealingTest, optimizeSuggestionsAcceptsEmptyQueue) {
   EXPECT_TRUE(configQueue.empty());
 }
 
-/// @brief Calling optimizeSuggestions() should swap a new proposal to the back of the configuration queue.
+/**
+ * @brief Calling optimizeSuggestions() should swap a new proposal to the back of the configuration queue.
+ */
 TEST_F(SimulatedAnnealingTest, optimizeSuggestionsProposesNewConfig) {
   using namespace arbitraryConfigurations;
   autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _levelChangeVariance);
@@ -131,8 +149,10 @@ TEST_F(SimulatedAnnealingTest, optimizeSuggestionsProposesNewConfig) {
   EXPECT_THAT(configQueue, ::testing::UnorderedElementsAreArray(before));
 }
 
-/// @brief A configuration that was measured to be better than the current configuration in the annealing process should
-/// be accepted.
+/**
+ * @brief A configuration that was measured to be better than the current configuration in the annealing process should
+ * be accepted.
+ */
 TEST_F(SimulatedAnnealingTest, annealingMetropolisAcceptsImprovement) {
   using namespace arbitraryConfigurations;
 
@@ -153,9 +173,11 @@ TEST_F(SimulatedAnnealingTest, annealingMetropolisAcceptsImprovement) {
   EXPECT_EQ(simulatedAnnealing.getCurrentConfiguration(), proposal);
 }
 
-/// @brief A configuration that was measured to be worse than the current configuration is accepted with probability
-/// exp(-Δ / T_current). This testcase deliberately sets a very low temperature, so the acceptance probability is
-/// practically 0.
+/**
+ * @brief A configuration that was measured to be worse than the current configuration is accepted with probability
+ * exp(-Δ / T_current). This testcase deliberately sets a very low temperature, so the acceptance probability is
+ * practically 0.
+ */
 TEST_F(SimulatedAnnealingTest, annealingMetropolisRejectsWorseAtLowTemperature) {
   using namespace arbitraryConfigurations;
 
@@ -187,7 +209,9 @@ TEST_F(SimulatedAnnealingTest, annealingMetropolisRejectsWorseAtLowTemperature) 
   EXPECT_EQ(secondSelectedConfig, _arbitrary_config_2B_0);
 }
 
-/// @brief The temperature should cool down during the tuning phase.
+/**
+ * @brief The temperature should cool down during the tuning phase.
+ */
 TEST_F(SimulatedAnnealingTest, annealingTemperatureCoolsOverTuningPhase) {
   constexpr size_t maxEvidence = 5;
   constexpr double initialTemperature = 0.2;
@@ -215,9 +239,11 @@ TEST_F(SimulatedAnnealingTest, annealingTemperatureCoolsOverTuningPhase) {
   EXPECT_NEAR(tempOfLastComparison, endTemperature, 1e-12);
 }
 
-/// @brief The SimulatedAnnealing tuning strategy offers an exclusionFactor parameter that excludes slow configurations
-/// based on evidence from previous tuning phases. If no configurations are left to propose, optimizeSuggestions()
-/// returns true and wipes the configuration queue. Setting exclusionFactor to infinity disables the exclusion.
+/**
+ * @brief The SimulatedAnnealing tuning strategy offers an exclusionFactor parameter that excludes slow configurations
+ * based on evidence from previous tuning phases. If no configurations are left to propose, optimizeSuggestions()
+ * returns true and wipes the configuration queue. Setting exclusionFactor to infinity disables the exclusion.
+ */
 TEST_P(SimulatedAnnealingExclusionTest, exclusionOnPreviousPhaseEvidence) {
   using namespace arbitraryConfigurations;
 
@@ -253,8 +279,10 @@ INSTANTIATE_TEST_SUITE_P(ExclusionFactorInstantiation, SimulatedAnnealingExclusi
                                                              std::numeric_limits<double>::infinity(), false}),
                          [](const ::testing::TestParamInfo<SAExclusionParams> &info) { return info.param.testName; });
 
-/// @brief The SimulatedAnnealing tuning strategy depends on random numbers. This test verifies that for the same seed,
-/// the tuning strategy behaves deterministically.
+/**
+ * @brief The SimulatedAnnealing tuning strategy depends on random numbers. This test verifies that for the same seed,
+ * the tuning strategy behaves deterministically.
+ */
 TEST_F(SimulatedAnnealingTest, annealingDeterministicBehaviourForSameSeed) {
   constexpr size_t maxEvidence = 5;
 
@@ -280,10 +308,12 @@ TEST_F(SimulatedAnnealingTest, annealingDeterministicBehaviourForSameSeed) {
   EXPECT_EQ(firstRun, runTuningPhaseWithSeed(_seed));
 }
 
-/// @brief Evidence from measurement of a configuration that isn't the current proposal should be ignored. Unrelated
-/// evidence should not trigger a comparison or temperature change. That a configuration that wasn't proposed by
-/// SimulatedAnnealing is tested could happen if a tuning strategy reorders the configuration queue after
-/// SimulatedAnnealing.
+/**
+ * @brief Evidence from measurement of a configuration that isn't the current proposal should be ignored. Unrelated
+ * evidence should not trigger a comparison or temperature change. That a configuration that wasn't proposed by
+ * SimulatedAnnealing is tested could happen if a tuning strategy reorders the configuration queue after
+ * SimulatedAnnealing.
+ */
 TEST_F(SimulatedAnnealingTest, annealingIgnoresUnrelatedEvidence) {
   autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.2, 0.01, _factorNoExclusion, _levelChangeVariance);
   autopas::EvidenceCollection evidenceCollection;

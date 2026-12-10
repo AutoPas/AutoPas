@@ -51,20 +51,20 @@ struct TuningStrategyFactoryInfo {
   /**
    * Dimensionless initial temperature for the annealing process.
    */
-  double initialTemperature{0.2};
+  double saInitialTemperature{0.2};
   /**
    * Dimensionless end temperature for the annealing process.
    */
-  double endTemperature{0.01};
+  double saEndTemperature{0.01};
   /**
-   * If a candidate configuration's predicted relative slowdown Δ is greater than exclusionFactor * T_current, it is
+   * If a candidate configuration's predicted relative slowdown Δ is greater than saExclusionFactor * T_current, it is
    * skipped.
    */
-  double exclusionFactor{3.0};
+  double saExclusionFactor{3.0};
   /**
    * Variance of the level normal distributions in simulated annealing.
    */
-  double levelChangeVariance{0.75};
+  double saLevelChangeVariance{0.75};
 
   // Slow Config Filter Options
   /**
