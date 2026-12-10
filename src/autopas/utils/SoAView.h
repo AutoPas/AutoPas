@@ -102,6 +102,8 @@ class SoAView {
    * Any excess lanes must be constructed padding after the logical end of each
    * attribute. Interior views can use this path only if their size is a multiple of lanes.
    * Alignment must be checked separately. Recheck after modifying the underlying SoA.
+   * @param lanes Number of elements per SIMD block.
+   * @return True if all selected attributes cover the view rounded up to full blocks.
    */
   template <size_t... attributes>
   [[nodiscard]] bool hasPaddedTail(size_t lanes) const {

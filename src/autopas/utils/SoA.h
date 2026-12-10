@@ -294,9 +294,8 @@ class SoA {
 
   template <class F>
   static void forEachAttribute(F f) {
-    [&]<size_t... I>(std::index_sequence<I...>) {
-      (f(std::integral_constant<size_t, I>{}), ...);
-    }(std::make_index_sequence<std::tuple_size_v<SoAArraysType>>{});
+    [&]<size_t... I>(std::index_sequence<I...>) { (f(std::integral_constant<size_t, I>{}), ...); }
+    (std::make_index_sequence<std::tuple_size_v<SoAArraysType>>{});
   }
 
   template <size_t attribute>
