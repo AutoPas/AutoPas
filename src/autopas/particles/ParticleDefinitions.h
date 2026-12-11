@@ -15,9 +15,4 @@ namespace autopas {
  */
 using ParticleBaseFP64 = ParticleBase<double, unsigned long>;
 
-/**
- * Particle with all variables in 32 bit precision
- */
-using ParticleBaseFP32 = ParticleBase<float, unsigned int>;
-
 }  // namespace autopas
