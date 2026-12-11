@@ -47,16 +47,19 @@ void TuningManager::addMeasurement(long sampleRebuild, long sampleTraversePartic
   }
 }
 
-Configuration TuningManager::rejectConfiguration(const Configuration &rejectedConfig, const bool indefinitely,
-                                                 const InteractionTypeOption::Value interactionType) {
-  auto &tunerToReject = _autoTuners[interactionType];
-  auto newConfig = tunerToReject->rejectConfig(rejectedConfig, indefinitely, _tuningPhase);
-  bool allTunersFinished = true;
+void TuningManager::setRebuildFrequency(const double rebuildFrequency) {
   for (const auto &tuner : _autoTuners | std::views::values) {
-    allTunersFinished = allTunersFinished and (not tuner->inTuningPhase());
+    tuner->setRebuildFrequency(rebuildFrequency);
   }
-  _tuningFinished = allTunersFinished;
-  return newConfig;
+}
+
+std::tuple<Configuration, bool> TuningManager::rejectConfiguration(const Configuration &rejectedConfig,
+                                                                   const bool indefinitely,
+                                                                   const InteractionTypeOption::Value interactionType) {
+  _autoTuners.at(interactionType)->rejectConfig(rejectedConfig, indefinitely, _tuningPhase);
+  // Handle the end of the tuning phase, if we just ended it with that rejection
+  handleEndOfTuningPhase();
+  return {getCurrentConfig(interactionType), not _tuningFinished};
 }
 
 void TuningManager::forceRetune() {
@@ -66,9 +69,11 @@ void TuningManager::forceRetune() {
   }
 }
 
-void TuningManager::logTuningResult(long tuningTime, size_t currentIteration,
-                                    InteractionTypeOption::Value interactionType) const {
-  _autoTuners.at(interactionType)->logTuningResult(tuningTime, currentIteration);
+void TuningManager::logTuningResult(const long tuningTime, const size_t currentIteration,
+                                    const InteractionTypeOption::Value interactionType) const {
+  if (_tuningFinishedLastIteration) {
+    _autoTuners.at(interactionType)->logTuningResult(tuningTime, currentIteration);
+  }
 }
 
 bool TuningManager::requiresRebuilding(const size_t currentIteration) {
@@ -81,8 +86,12 @@ bool TuningManager::requiresRebuilding(const size_t currentIteration) {
 bool TuningManager::needsLiveInfo(const size_t currentIteration) {
   const bool isStart = isStartOfTuningPhase(currentIteration);
   const bool aboutToBegin = tuningPhaseAboutToBegin(currentIteration);
-  return (isStart or aboutToBegin) and
-         std::ranges::any_of(_autoTuners, [&](const auto &tuner) { return tuner.second->needsLiveInfo(); });
+  const bool needLiveInfo =
+      isStart and std::ranges::any_of(_autoTuners, [&](const auto &tuner) { return tuner.second->needsLiveInfo(); });
+  const bool needDomainStats = aboutToBegin and std::ranges::any_of(_autoTuners, [&](const auto &tuner) {
+                                 return tuner.second->needsDomainSimilarityStatistics();
+                               });
+  return needLiveInfo or needDomainStats;
 }
 
 bool TuningManager::allSearchSpacesAreTrivial() const {
@@ -94,13 +103,15 @@ bool TuningManager::allSearchSpacesAreTrivial() const {
   return true;
 }
 
-bool TuningManager::tuningPhaseJustFinished() const {
-  return _tuningFinished and (not _transitionToOptimalConfigurations);
-}
+bool TuningManager::tuningPhaseJustFinished() const { return _tuningFinishedLastIteration; }
 
 bool TuningManager::isStartOfTuningPhase(const size_t currentIteration) const {
   // If it's a multiple of the interval, or if a retune was forced
   return (currentIteration % _tuningInterval == 0) or _forceRetunePending;
+}
+
+bool TuningManager::inFirstConfigurationLastSample(const size_t currentIteration) const {
+  return (currentIteration % _tuningInterval == _maxSamples - 1);
 }
 
 const Configuration &TuningManager::getCurrentConfig(const InteractionTypeOption::Value interactionType) const {
@@ -112,19 +123,23 @@ const TuningMetricOption &TuningManager::getTuningMetric(const InteractionTypeOp
 }
 
 void TuningManager::tuneConfigurations(const size_t currentIteration) {
-  // Check if any tuner is still tuning
-  bool allTunersFinished = true;
+  _tuningFinishedLastIteration = false;
   const bool isStart = isStartOfTuningPhase(currentIteration);
 
   for (const auto &tuner : _autoTuners | std::views::values) {
-    const bool stillTuning = tuner->tuneConfiguration(currentIteration, _tuningPhase, isStart);
-    allTunersFinished = allTunersFinished and (not stillTuning);
+    tuner->tuneConfiguration(currentIteration, _tuningPhase, isStart);
   }
-  _transitionToOptimalConfigurations = false;
+  handleEndOfTuningPhase();
+}
+
+void TuningManager::handleEndOfTuningPhase() {
+  // Check if any tuner is still tuning
+  const bool allTunersFinished =
+      std::ranges::none_of(_autoTuners | std::views::values, [](const auto &tuner) { return tuner->inTuningPhase(); });
   if (allTunersFinished and (not _tuningFinished)) {
     // Save the best container results before changing container
     setOptimalConfigurations();
-    _transitionToOptimalConfigurations = true;
+    _tuningFinishedLastIteration = true;
   }
   _tuningFinished = allTunersFinished;
 }
@@ -133,44 +148,48 @@ void TuningManager::setOptimalConfigurations() {
   // 1. Check the potential time if we switch container with every functor call
   long bestTotalValue = 0;
   for (const auto &tuner : _autoTuners | std::views::values) {
-    auto [optConf, evidence] = tuner->getEvidenceCollection().getBestConfigNotReduced();
+    auto [optConf, evidence] = tuner->getEvidenceCollection().getBestConfigWithRebuild();
     bestTotalValue += evidence.rebuildValue + evidence.traversalValue;
   }
 
   // 2. Check the potential time if we keep all interaction types fixed to the same container (and save rebuilds)
   long bestCommonContainerValue = std::numeric_limits<long>::max();
-  auto commonContainerOptions = setCommonContainerOption();
+  auto commonContainerAndCellSizeFactorOptions = getCommonContainerAndCellSizeFactors();
 
   std::optional<ContainerOption> bestContainer = std::nullopt;
+  std::optional<double> bestCSF = std::nullopt;
 
-  for (const auto &container : commonContainerOptions) {
-    long totalValueForContainer = 0;
-    bool containerIsValid = true;
+  for (const auto &[container, cellSizeFactor] : commonContainerAndCellSizeFactorOptions) {
+    long totalValueForContainerAndCSF = 0;
+    bool containerWithCSFIsValid = true;
 
     for (const auto &[interactionType, tuner] : _autoTuners) {
       try {
-        auto [optConf, evidence] = tuner->getEvidenceCollection().getBestConfigForContainer(container);
-        totalValueForContainer += evidence.reducedValue;
+        auto [optConf, evidence] =
+            tuner->getEvidenceCollection().getBestConfigForContainerAndCSF(container, cellSizeFactor);
+        totalValueForContainerAndCSF += evidence.effectiveValue;
       } catch (const std::exception &e) {
-        containerIsValid = false;
-        AutoPasLog(DEBUG, "No evidence for the interaction type {} with container: {}", interactionType, container);
+        containerWithCSFIsValid = false;
+        AutoPasLog(DEBUG, "No evidence for the interaction type {} with container {} and cell size factor {}",
+                   InteractionTypeOption{interactionType}, container, cellSizeFactor);
         break;
       }
     }
-    if (containerIsValid and totalValueForContainer < bestCommonContainerValue) {
-      bestCommonContainerValue = totalValueForContainer;
+    if (containerWithCSFIsValid and totalValueForContainerAndCSF < bestCommonContainerValue) {
+      bestCommonContainerValue = totalValueForContainerAndCSF;
       bestContainer = container;
+      bestCSF = cellSizeFactor;
     }
   }
 
   // 3. Evaluate our options
-  if ((not bestContainer.has_value()) or bestTotalValue < bestCommonContainerValue) {
+  if ((not bestContainer.has_value()) or (not bestCSF.has_value()) or bestTotalValue < bestCommonContainerValue) {
     AutoPasLog(DEBUG,
                "TuningManager::setOptimalConfigurations: Each AutoTuner will run their individually best rebuild + "
                "traversal configuration");
     for (const auto &tuner : _autoTuners | std::views::values) {
-      auto [optConf, evidence] = tuner->getEvidenceCollection().getBestConfigNotReduced();
-      tuner->forceOptimalConfiguration(optConf);
+      auto [optConf, evidence] = tuner->getEvidenceCollection().getBestConfigWithRebuild();
+      tuner->setOptimalConfiguration(optConf);
     }
   } else {
     AutoPasLog(DEBUG,
@@ -178,33 +197,46 @@ void TuningManager::setOptimalConfigurations() {
                "container option",
                bestContainer.value());
     for (const auto &tuner : _autoTuners | std::views::values) {
-      auto [optConf, evidence] = tuner->getEvidenceCollection().getBestConfigForContainer(bestContainer.value());
-      tuner->forceOptimalConfiguration(optConf);
+      auto [optConf, evidence] =
+          tuner->getEvidenceCollection().getBestConfigForContainerAndCSF(bestContainer.value(), bestCSF.value());
+      tuner->setOptimalConfiguration(optConf);
     }
   }
 }
 
-std::set<ContainerOption> TuningManager::setCommonContainerOption() {
+std::set<std::pair<ContainerOption, double>> TuningManager::getCommonContainerAndCellSizeFactors() const {
   if (_autoTuners.empty()) return {};
 
-  // Calculate Intersection of Supported Containers for all interaction types
-  bool first = true;
-  std::set<ContainerOption> intersectionSet;
+  auto tunersView = _autoTuners | std::views::values;
+  auto tunerIterator = tunersView.begin();
 
-  for (const auto &tuner : _autoTuners | std::views::values) {
-    std::set<ContainerOption> tunerContainers = tuner->getSearchSpaceContainers();
+  std::set<std::pair<ContainerOption, double>> commonContainerAndCSFSet;
 
-    if (first) {
-      intersectionSet = tunerContainers;
-      first = false;
-    } else {
-      std::set<ContainerOption> result;
-      std::ranges::set_intersection(intersectionSet, tunerContainers, std::inserter(result, result.begin()));
-      intersectionSet = result;
-    }
+  // Initialize with the first tuner's options
+  const auto &firstSearchSpace = (*tunerIterator)->getSearchSpace();
+  for (const auto &config : firstSearchSpace) {
+    commonContainerAndCSFSet.emplace(config.container, config.cellSizeFactor);
   }
 
-  return intersectionSet;
+  // Intersect with further tuners
+  for (const auto &tuner : std::ranges::subrange(++tunerIterator, tunersView.end())) {
+    if (commonContainerAndCSFSet.empty()) {
+      return {};
+    }
+    const auto &tunerSearchSpace = tuner->getSearchSpace();
+
+    std::set<std::pair<ContainerOption, double>> tunerContainerAndCSF;
+    for (const auto &config : tunerSearchSpace) {
+      tunerContainerAndCSF.emplace(config.container, config.cellSizeFactor);
+    }
+
+    std::set<std::pair<ContainerOption, double>> intersectionSet;
+    std::ranges::set_intersection(commonContainerAndCSFSet, tunerContainerAndCSF,
+                                  std::inserter(intersectionSet, intersectionSet.end()));
+    commonContainerAndCSFSet = std::move(intersectionSet);
+  }
+
+  return commonContainerAndCSFSet;
 }
 
 bool TuningManager::tuningPhaseAboutToBegin(const size_t currentIteration) const {

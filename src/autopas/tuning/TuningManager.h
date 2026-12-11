@@ -9,6 +9,7 @@
 #include <limits>
 #include <memory>
 #include <set>
+#include <tuple>
 #include <unordered_map>
 
 #include "autopas/options/ContainerOption.h"
@@ -39,7 +40,8 @@ class TuningManager {
   void addAutoTuner(std::unique_ptr<AutoTuner> tuner, InteractionTypeOption::Value interactionType);
 
   /**
-   *
+   * This method is the backbone of the TuningManager. It handles tuning phases and orchestrates between all active
+   * AutoTuners.
    * @param currentIteration Current LogicHandler iteration number.
    * @param info LiveInfo object to be passed to AutoTuners if relevant.
    * @return true, if at least one AutoTuner is still in tuning state.
@@ -58,17 +60,25 @@ class TuningManager {
                       InteractionTypeOption::Value interactionType) const;
 
   /**
+   * Pass the given rebuild frequency over to all AutoTuners
+   * @param rebuildFrequency
+   */
+  void setRebuildFrequency(double rebuildFrequency);
+
+  /**
    * Reject the current configuration for the interactionType by either skipping over it (indefinitely = false) or
    * removing it entirely (indefinitely = true). Also refreshes the respective AutoTuner's queue and returns the next
-   * configuration in line.
+   * configuration in line. If this was the last configuration of the tuning phase, the tuning phase is ended the same
+   * way as in tune() and the selected configuration is returned.
    * @param rejectedConfig The configuration to skip/remove
    * @param indefinitely True, if the configuration should also be removed from the search space and with that upcoming
    * tuning phases.
    * @param interactionType Pairwise, triwise, ...
-   * @return The next configuration from the queue.
+   * @return Tuple<The next configuration to use, true if at least one AutoTuner is still in tuning state>.
    */
-  Configuration rejectConfiguration(const Configuration &rejectedConfig, bool indefinitely,
-                                    InteractionTypeOption::Value interactionType);
+  [[nodiscard]] std::tuple<Configuration, bool> rejectConfiguration(const Configuration &rejectedConfig,
+                                                                    bool indefinitely,
+                                                                    InteractionTypeOption::Value interactionType);
 
   /**
    * Force all AutoTuners to start a new tuning phase immediately.
@@ -92,7 +102,10 @@ class TuningManager {
   bool requiresRebuilding(size_t currentIteration);
 
   /**
-   *
+   * Returns true if at least one AutoTuner needs LiveInfo.
+   * This occurs if any strategy requires this and AutoPas is beginning
+   * a tuning phase or if a strategy requires domain similarity statistics (taken from LiveInfo) and AutoPas is within
+   * 10 iterations of a tuning phase.
    * @param currentIteration Current LogicHandler iteration number.
    * @return true, if at least one AutoTuner needs live information for tuning.
    */
@@ -114,6 +127,14 @@ class TuningManager {
    * @return True, if this is the first tuning iteration.
    */
   bool isStartOfTuningPhase(size_t currentIteration) const;
+
+  /**
+   * Indicates whether the tuner is in the iteration corresponding to the last sample of the first configuration in the
+   * current tuning phase.
+   * @param currentIteration Current LogicHandler iteration number.
+   * @return True, if this is the last sampling iteration for the first tested config.
+   */
+  bool inFirstConfigurationLastSample(size_t currentIteration) const;
 
   /**
    * Get the current configuration for a specific interaction type.
@@ -141,6 +162,14 @@ class TuningManager {
   void tuneConfigurations(size_t currentIteration);
 
   /**
+   * If all AutoTuners finished tuning, end the tuning phase: Select the overall optimal configurations and mark the
+   * tuning phase as just finished.
+   * To be called whenever the AutoTuners might have finished tuning, i.e. after they selected the configuration for the
+   * next iteration in tuneConfigurations() and after a configuration was rejected in rejectConfiguration().
+   */
+  void handleEndOfTuningPhase();
+
+  /**
    * To be called at the end of a tuning phase.
    * Compares evidence of all active AutoTuners and sets the best configurations leading to an overall optimal time step
    * performance.
@@ -150,7 +179,7 @@ class TuningManager {
   /**
    * Find all container options that are part of all currently managed AutoTuner instances.
    */
-  std::set<ContainerOption> setCommonContainerOption();
+  std::set<std::pair<ContainerOption, double>> getCommonContainerAndCellSizeFactors() const;
 
   /**
    * Calculate whether we are about to start a new tuning phase based on the current iteration and tuning interval.
@@ -176,6 +205,11 @@ class TuningManager {
   size_t _tuningInterval = 0;
 
   /**
+   * Number of samples taken for each configuration.
+   */
+  size_t _maxSamples = 0;
+
+  /**
    * Set to true when the tuning phase just finished for all AutoTuners.
    */
   bool _tuningFinished = true;
@@ -186,9 +220,10 @@ class TuningManager {
   size_t _lastTuningIteration{std::numeric_limits<size_t>::max()};
 
   /**
-   * Intermediate value to signal that tuning just finished, and we need to select our optimal set-up.
+   * Boolean flag that is only true between the last tuning iteration and the next non-tuning iteration.
+   * Set in handleEndOfTuningPhase() and reset at the start of tuneConfigurations().
    */
-  bool _transitionToOptimalConfigurations = false;
+  bool _tuningFinishedLastIteration = false;
 
   /**
    * Flag to indicate that a retune has been forced and a new tuning phase should start

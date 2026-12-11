@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <iterator>
-#include <numeric>
 #include <vector>
 
 #include "autopas/tuning/selectors/OptimumSelector.h"
@@ -21,7 +20,8 @@
 namespace autopas {
 AutoTuner::AutoTuner(TuningStrategiesListType &tuningStrategies, const SearchSpaceType &searchSpace,
                      const AutoTunerInfo &autoTunerInfo, unsigned int rebuildFrequency, const std::string &outputSuffix)
-    : _selectorStrategy(autoTunerInfo.selectorStrategy),
+    : _sortingThresholdBenchmark(autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold),
+      _selectorStrategy(autoTunerInfo.selectorStrategy),
       _tuningStrategies(std::move(tuningStrategies)),
       _tuningMetric(autoTunerInfo.tuningMetric),
       _useLOESSSmoothening(autoTunerInfo.useLOESSSmoothening),
@@ -35,6 +35,7 @@ AutoTuner::AutoTuner(TuningStrategiesListType &tuningStrategies, const SearchSpa
           std::ranges::any_of(_tuningStrategies, [](auto &tuningStrat) { return tuningStrat->needsLiveInfo(); })),
       _samplesTraverseInteractions(autoTunerInfo.maxSamples),
       _searchSpace(searchSpace),
+      _initialSearchSpaceIsTrivial(searchSpace.size() == 1),
       _configQueue(searchSpace.begin(), searchSpace.end()),
       _tuningResultLogger(outputSuffix, autoTunerInfo.tuningMetric),
       _tuningDataLogger(autoTunerInfo.maxSamples, rebuildFrequency, outputSuffix),
@@ -62,13 +63,10 @@ void AutoTuner::addDomainSimilarityStatistics(double pdBinDensityStdDev, double 
 }
 
 void AutoTuner::logTuningResult(const long tuningTime, const size_t currentIteration) const {
-  // only log if we are at the end of a tuning phase
-  if (_endOfTuningPhase) {
-    // This string is part of several older scripts, hence it is not recommended to change it.
-    const auto [conf, optimalEvidence] = _evidenceCollection.getLatestOptimalConfiguration();
-    AutoPasLog(DEBUG, "Selected Configuration {}", conf.toString());
-    _tuningResultLogger.logTuningResult(conf, currentIteration, tuningTime, optimalEvidence.reducedValue);
-  }
+  // This string is part of several older scripts, hence it is not recommended to change it.
+  const auto [conf, optimalEvidence] = _evidenceCollection.getLatestOptimalConfiguration();
+  AutoPasLog(DEBUG, "Selected Configuration {}", conf.toString());
+  _tuningResultLogger.logTuningResult(conf, currentIteration, tuningTime, optimalEvidence.effectiveValue);
 }
 
 bool AutoTuner::searchSpaceIsTrivial() const { return _searchSpace.size() == 1; }
@@ -176,7 +174,6 @@ bool AutoTuner::tuneConfiguration(const size_t currentIteration, const size_t tu
 }
 
 void AutoTuner::handleEndOfTuningPhase(const size_t tuningPhase) {
-  _endOfTuningPhase = true;
   _isTuning = false;
   selectBestConfiguration(tuningPhase);
 }
@@ -185,23 +182,18 @@ void AutoTuner::selectBestConfiguration(const size_t tuningPhase) {
   // If there are still queued up configurations, clear them.
   _configQueue.clear();
   // Find and push_back the optimal configuration for the current container.
-  const auto [optConf, optEvidence] =
-      _evidenceCollection.getOptimalConfiguration(tuningPhase, EvidenceCollection::EvidenceMode::REDUCED, std::nullopt);
+  const auto [optConf, optEvidence] = _evidenceCollection.getOptimalConfiguration(
+      tuningPhase, EvidenceCollection::EvidenceMode::EFFECTIVE, std::nullopt);
   _configQueue.push_back(optConf);
 
   _samplesRebuildingNeighborLists.resize(_maxSamples);
   _samplesTraverseInteractions.resize(_maxSamples);
 }
 
-void AutoTuner::forceOptimalConfiguration(const Configuration &optimalConfig) {
+void AutoTuner::setOptimalConfiguration(const Configuration &optimalConfig) {
   _configQueue.clear();
   _configQueue.push_back(optimalConfig);
 
-  // Fill up sample buffers to indicate we are not collecting samples anymore
-  _samplesRebuildingNeighborLists.resize(_maxSamples);
-  _samplesTraverseInteractions.resize(_maxSamples);
-
-  _endOfTuningPhase = true;
   _isTuning = false;
 }
 
@@ -213,8 +205,7 @@ const Configuration &AutoTuner::getCurrentConfig() const {
   return _configQueue.back();
 }
 
-Configuration AutoTuner::rejectConfig(const Configuration &rejectedConfig, bool indefinitely,
-                                      const size_t tuningPhase) {
+void AutoTuner::rejectConfig(const Configuration &rejectedConfig, bool indefinitely, const size_t tuningPhase) {
   if (searchSpaceIsTrivial()) {
     utils::ExceptionHandler::exception("Rejected the only configuration in the search space!\n{}",
                                        rejectedConfig.toString());
@@ -235,11 +226,19 @@ Configuration AutoTuner::rejectConfig(const Configuration &rejectedConfig, bool 
                                             [](const auto &conf) { return conf.toShortString(false); }));
   });
 
+  // let all strategies optimize the queue in the order they are defined.
+  // If any is still tuning consider the tuning phase still ongoing.
+  std::ranges::for_each(_tuningStrategies, [&](auto &tuningStrategy) {
+    tuningStrategy->optimizeSuggestions(_configQueue, _evidenceCollection);
+    AutoPasLog(DEBUG, "ConfigQueue after applying {}::optimizeSuggestions(): (Size={}) {}",
+               tuningStrategy->getOptionType().to_string(), _configQueue.size(),
+               utils::ArrayUtils::to_string(_configQueue, ", ", {"[", "]"},
+                                            [](const auto &conf) { return conf.toShortString(false); }));
+  });
+
   if (_configQueue.empty()) {
     handleEndOfTuningPhase(tuningPhase);
   }
-
-  return getCurrentConfig();
 }
 
 void AutoTuner::addMeasurement(long sampleRebuild, long sampleTraverseParticles, const bool neighborListRebuilt,
@@ -263,26 +262,26 @@ void AutoTuner::addMeasurement(long sampleRebuild, long sampleTraverseParticles,
   }
   _samplesTraverseInteractions.push_back(sampleTraverseParticles);
 
-  checkEarlyStoppingCondition();
+  checkEarlyStoppingCondition(tuningPhase);
 
   // if this was the last sample for this configuration:
   //  - calculate the evidence from the collected samples
   //  - log what was collected
   //  - remove the configuration from the queue
   if (getCurrentNumSamples() >= _maxSamples or _earlyStoppingOfResampling) {
-    const auto [reducedValue, rebuildValue, traversalValue] = estimateRuntimeFromSamples();
+    const auto [effectiveValue, rebuildValue, traversalValue] = estimateRuntimeFromSamples();
     _evidenceCollection.addEvidence(currentConfig,
-                                    {iteration, tuningPhase, reducedValue, rebuildValue, traversalValue});
+                                    {iteration, tuningPhase, effectiveValue, rebuildValue, traversalValue});
 
     // If LOESS-based smoothening is enabled, use it to smooth evidence to remove high outliers. If smoothing results in
     // a higher value or if LOESS-based smoothening is disabled, use the original value.
     const auto smoothedValue =
         _useLOESSSmoothening
-            ? std::min(reducedValue, smoothing::smoothLastPoint(*_evidenceCollection.getEvidence(currentConfig), 5))
-            : reducedValue;
+            ? std::min(effectiveValue, smoothing::smoothLastPoint(*_evidenceCollection.getEvidence(currentConfig), 5))
+            : effectiveValue;
 
     // replace collected evidence with smoothed value to improve next smoothing
-    _evidenceCollection.modifyLastEvidence(currentConfig).reducedValue = smoothedValue;
+    _evidenceCollection.modifyLastEvidence(currentConfig).effectiveValue = smoothedValue;
 
     for (const auto &tuningStrategy : _tuningStrategies) {
       tuningStrategy->addEvidence(getCurrentConfig(), _evidenceCollection.modifyLastEvidence(currentConfig));
@@ -322,15 +321,15 @@ void AutoTuner::addMeasurement(long sampleRebuild, long sampleTraverseParticles,
     samplesTraverseInteractions.resize(_maxSamples, -1);
 
     _tuningDataLogger.logTuningData(currentConfig, samplesRebuildingNeighborLists, samplesTraverseInteractions,
-                                    iteration, reducedValue, smoothedValue, _rebuildFrequency);
+                                    iteration, effectiveValue, smoothedValue, _rebuildFrequency);
   }
 }
 
 bool AutoTuner::willRebuildNeighborLists() const {
   // This function should return true if the next call to tuneConfiguration() will lead to a new configuration being
   // selected. A new configuration will be selected if:
-  //  The current configuration has finished collecting samples (either _maxSamples reached or early stopping).
-  //  We prepare for a forced retuning.
+  // - The current configuration has finished collecting samples (either _maxSamples reached or early stopping).
+  // - We prepare for a forced retuning.
   return _forceRetune or (_isTuning and (_earlyStoppingOfResampling or (getCurrentNumSamples() >= _maxSamples)));
 }
 
@@ -353,15 +352,19 @@ size_t AutoTuner::getCurrentNumSamples() const {
 }
 
 std::tuple<long, long, long> AutoTuner::estimateRuntimeFromSamples() const {
-  // reduce samples for rebuild and non-rebuild iterations with the given selector strategy
+  // Aggregate samples for rebuild and non-rebuild iterations with the given selector strategy
   const auto optimumRebuild = OptimumSelector::optimumValue(_samplesRebuildingNeighborLists, _selectorStrategy);
   const auto optimumTraversal = OptimumSelector::optimumValue(_samplesTraverseInteractions, _selectorStrategy);
 
-  // Calculate weighted average as if there was exactly one sample for each iteration in the rebuild interval.
-  return {optimumRebuild / _rebuildFrequency + optimumTraversal, optimumRebuild, optimumTraversal};
+  // Calculate the amortized runtime/energy as if there was exactly one sample for each iteration in the rebuild
+  // interval.
+  const auto effectiveValue = static_cast<long>(optimumRebuild / _rebuildFrequency) + optimumTraversal;
+  return {effectiveValue, optimumRebuild, optimumTraversal};
 }
 
-bool AutoTuner::needsLiveInfo() const { return (_needsLiveInfo or _needsDomainSimilarityStatistics); }
+bool AutoTuner::needsLiveInfo() const { return _needsLiveInfo; }
+
+bool AutoTuner::needsDomainSimilarityStatistics() const { return _needsDomainSimilarityStatistics; }
 
 const std::vector<Configuration> &AutoTuner::getConfigQueue() const { return _configQueue; }
 
@@ -403,20 +406,7 @@ void AutoTuner::receiveLiveInfo(const LiveInfo &liveInfo, const bool isStartOfTu
 
 const TuningMetricOption &AutoTuner::getTuningMetric() const { return _tuningMetric; }
 
-bool AutoTuner::inTuningPhase() const {
-  // If _iteration % _tuningInterval == 0 we are in the first tuning iteration but tuneConfiguration has not
-  // been called yet.
-  return (_isTuning or _forceRetune) and not searchSpaceIsTrivial();
-}
-
-// bool AutoTuner::inFirstTuningIteration() const { return (_iteration % _tuningInterval == 0); }
-
-bool AutoTuner::inLastTuningIteration() const { return _endOfTuningPhase; }
-
-bool AutoTuner::inFirstConfigurationLastSample() const {
-  // todo: first config should be determined different in case a strategy filters out configs
-  return (_configQueue.size() == _searchSpace.size()) and (getCurrentNumSamples() == _maxSamples - 1);
-}
+bool AutoTuner::inTuningPhase() const { return (_isTuning or _forceRetune) and not _initialSearchSpaceIsTrivial; }
 
 const EvidenceCollection &AutoTuner::getEvidenceCollection() const { return _evidenceCollection; }
 
@@ -424,8 +414,8 @@ bool AutoTuner::canMeasureEnergy() const { return _energyMeasurementPossible; }
 
 void AutoTuner::setRebuildFrequency(double rebuildFrequency) { _rebuildFrequency = rebuildFrequency; }
 
-void AutoTuner::checkEarlyStoppingCondition() {
-  if (_evidenceCollection.empty()) {
+void AutoTuner::checkEarlyStoppingCondition(const size_t tuningPhase) {
+  if (_evidenceCollection.empty(tuningPhase)) {
     // Since there is no prior evidence, we must fully evaluate the first configuration.
     return;
   }
@@ -435,7 +425,7 @@ void AutoTuner::checkEarlyStoppingCondition() {
   auto [_, bestEvidence] = _evidenceCollection.getLatestOptimalConfiguration();
 
   double slowdownFactor =
-      static_cast<double>(std::get<0>(preliminaryValues)) / static_cast<double>(bestEvidence.reducedValue);
+      static_cast<double>(std::get<0>(preliminaryValues)) / static_cast<double>(bestEvidence.effectiveValue);
 
   if (slowdownFactor > _earlyStoppingFactor) {
     AutoPasLog(DEBUG,
@@ -446,11 +436,5 @@ void AutoTuner::checkEarlyStoppingCondition() {
   }
 }
 
-std::set<ContainerOption> AutoTuner::getSearchSpaceContainers() const {
-  std::set<ContainerOption> containers;
-  for (const auto &conf : _searchSpace) {
-    containers.insert(conf.container);
-  }
-  return containers;
-}
+const std::set<Configuration> &AutoTuner::getSearchSpace() const { return _searchSpace; }
 }  // namespace autopas

@@ -17,6 +17,7 @@
 #include "autopas/tuning/tuningStrategy/TuningStrategyInterface.h"
 #include "autopas/tuning/utils/AutoTunerInfo.h"
 #include "autopas/utils/EnergySensor.h"
+#include "autopas/utils/SortingThresholdBenchmark.h"
 #include "autopas/utils/Timer.h"
 #include "autopas/utils/logging/TuningDataLogger.h"
 #include "autopas/utils/logging/TuningResultLogger.h"
@@ -91,12 +92,16 @@ class AutoTuner {
   void receiveLiveInfo(const LiveInfo &liveInfo, bool isStartOfTuningPhase);
 
   /**
-   * Returns true if the AutoTuner needs live info. This occurs if any strategy requires this and AutoPas is beginning
-   * a tuning phase or if a strategy requires domain similarity statistics (taken from LiveInfo) and AutoPas is within
-   * 10 iterations of a tuning phase.
+   * Returns true if the AutoTuner needs live info.
    * @return True if the AutoTuner needs live info.
    */
   [[nodiscard]] bool needsLiveInfo() const;
+
+  /**
+   * Returns true if the AutoTuner needs domain similarity statistics.
+   * @return True if the AutoTuner needs live info.
+   */
+  [[nodiscard]] bool needsDomainSimilarityStatistics() const;
 
   /**
    * Returns whether rebuildNeighborLists() should be triggered in the next iteration.
@@ -115,7 +120,9 @@ class AutoTuner {
 
   /**
    * Tell the tuner that the given config is not applicable.
-   * Since this operation might change the suggestion what configuration to try next, this next suggestion is returned.
+   * Since this operation might change the suggestion what configuration to try next, the next configuration has to be
+   * retrieved via getCurrentConfig() afterwards.
+   * If the rejected configuration was the last one in the queue, the tuner stops tuning (see handleEndOfTuningPhase()).
    *
    * @note The applicability checking logic was moved out of the tuner because it needed the container,
    * thus raising the compile complexity.
@@ -124,9 +131,8 @@ class AutoTuner {
    * @param indefinitely Whether the given config should be completely removed from the search space (aka rejected
    * indefinitely).
    * @param tuningPhase Current tuning phase.
-   * @return Tuple<Next configuration to use, still tuning>.
    */
-  [[nodiscard]] Configuration rejectConfig(const Configuration &rejectedConfig, bool indefinitely, size_t tuningPhase);
+  void rejectConfig(const Configuration &rejectedConfig, bool indefinitely, size_t tuningPhase);
 
   /**
    * Indicator function whether the search space consists of exactly one configuration.
@@ -210,19 +216,6 @@ class AutoTuner {
   bool inTuningPhase() const;
 
   /**
-   * Indicates if the tuner is in the last iteration of the tuning phase.
-   * @return
-   */
-  bool inLastTuningIteration() const;
-
-  /**
-   * Indicates whether the tuner is in the iteration corresponding to the last sample of the first configuration in the
-   * current tuning phase.
-   * @return
-   */
-  bool inFirstConfigurationLastSample() const;
-
-  /**
    * Getter for the internal evidence collection.
    * @return
    */
@@ -247,8 +240,9 @@ class AutoTuner {
    * tuning phase. If the currently sampled configuration is worse than the current best configuration by more than the
    * earlyStoppingFactor factor, it will not be sampled again this tuning phase. Uses the _estimateRuntimeFromSamples()
    * function to estimate the runtimes.
+   * @param tuningPhase Current tuning phase number.
    */
-  void checkEarlyStoppingCondition();
+  void checkEarlyStoppingCondition(size_t tuningPhase);
 
   /**
    * Tune available algorithm configurations.
@@ -270,25 +264,41 @@ class AutoTuner {
    * isolation.
    * @param optimalConfig The configuration to be used from now on until the next tuning phase.
    */
-  void forceOptimalConfiguration(const Configuration &optimalConfig);
+  void setOptimalConfiguration(const Configuration &optimalConfig);
 
   /**
-   * Get the set of all container types present in the search space.
-   * Used by the Coordinator to calculate the intersection.
-   * @return set of all container types present in the search space.
+   * Return the search space as a const reference.
+   * @return the search space.
    */
-  std::set<ContainerOption> getSearchSpaceContainers() const;
+  const std::set<Configuration> &getSearchSpace() const;
+
+  /**
+   * Returns the sorting-threshold benchmark owned by this tuner. getAoSThreshold()/getSoAThreshold() are always
+   * safe to read. Callers only need to consult hasRunAoS()/hasRunSoA() to decide whether a benchmark run is still
+   * needed.
+   * @return Reference to the benchmark object.
+   */
+  SortingThresholdBenchmark &getSortingThresholdBenchmark() { return _sortingThresholdBenchmark; }
 
  private:
   /**
-   * If it is the end of the tuning phase, determine the optimal configuration and set this as the configuration to be
-   * used until the next tuning phase, as well as setting other relevant class members (_endOfTuningPhase, _isTuning,
-   * _samplesRebuildingNeighborLists, _iterationBaseline)
+   * Stores the results of the sorting threshold benchmark. Owned here since it is a tuning-derived
+   * characteristic of a (functor, hardware) pair, one per interaction type since each interaction type has its own
+   * AutoTuner. Running it and reading results is the caller's responsibility via getSortingThresholdBenchmark().
+   */
+  SortingThresholdBenchmark _sortingThresholdBenchmark;
+
+  /**
+   * To be called when the config queue runs empty, either because the last configuration was measured or because it
+   * was rejected. Stops tuning and selects the best configuration of this tuner for the current tuning phase.
+   * This is only a provisional choice, used while other tuners are still tuning. Once all tuners are finished, the
+   * TuningManager makes the final choice via setOptimalConfiguration().
+   * @param tuningPhase Current tuning phase number.
    */
   void handleEndOfTuningPhase(size_t tuningPhase);
 
   /**
-   * Selects the best configuration for the current container from the evidence collection.
+   * Selects the best configuration, given the current container, from the evidence collection.
    */
   void selectBestConfiguration(size_t tuningPhase);
 
@@ -299,15 +309,16 @@ class AutoTuner {
   size_t getCurrentNumSamples() const;
 
   /**
-   * Estimate the runtime from the current samples according to the SelectorStrategy and rebuild frequency.
-   * Samples are weighted so that we normalize to the expected number of (non-)rebuild iterations and then divide by the
-   * rebuild frequency.
-   * @return estimate time for one iteration
+   * Estimate the runtime from the current samples according to the SelectorStrategy.
+   * The function also weights the samples to normalize to the expected number of (non-)rebuild iterations and then
+   * divide by the rebuild frequency. Returns the effective/normalized value as well as the pure rebuild and traversal
+   * values.
+   * @return tuple with estimated times for one iteration <effectiveRuntime, rebuildTime, traverseTime>
    */
   [[nodiscard]] std::tuple<long, long, long> estimateRuntimeFromSamples() const;
 
   /**
-   * Strategy how to reduce the sampled values to one value.
+   * Strategy how to aggregate the sampled values to one value.
    */
   SelectorStrategyOption _selectorStrategy;
 
@@ -397,6 +408,12 @@ class AutoTuner {
   SearchSpaceType _searchSpace;
 
   /**
+   * True if the search space this tuner was constructed with consists of only one configuration. In this case, the
+   * tuner never tunes.
+   */
+  bool _initialSearchSpaceIsTrivial;
+
+  /**
    * Sorted queue of configurations that should be looked at in this tuning phase.
    * Initially this is the full search space. Tuning strategies then can filter and resort this.
    *
@@ -423,13 +440,6 @@ class AutoTuner {
    * Is set to true during a tuning phase.
    */
   bool _isTuning{false};
-
-  /**
-   * Is only set to true for the last iteration of a tuning phase.
-   * Specifically, from when tuneConfiguration() selects the optimum until it is reset to false in
-   * bumpIterationCounters().
-   */
-  bool _endOfTuningPhase{false};
 
   /**
    * Is set to true in forceRetune() to signal a new tuning phase should start outside the regular tuningInterval. Is

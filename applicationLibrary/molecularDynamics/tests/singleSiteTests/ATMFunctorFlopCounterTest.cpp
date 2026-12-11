@@ -11,7 +11,7 @@
 #include "autopas/utils/ExceptionHandler.h"
 #include "autopas/utils/WrapOpenMP.h"
 #include "molecularDynamicsLibrary/AxilrodTellerMutoFunctor.h"
-#include "testingHelpers/commonTypedefs.h"
+#include "commonTypedefs.h"
 
 // AutoPas is instantiated in AutoPasInstantiations.cpp
 // but computeInteractions() versions with countFLOPs == true not,

@@ -292,6 +292,7 @@ void setFromConfig(const autopas::Configuration &conf, autopas::AutoPas<Molecule
   autoPas.setAllowedDataLayouts({conf.dataLayout});
   autoPas.setAllowedNewton3Options({conf.newton3});
   autoPas.setAllowedCellSizeFactors(autopas::NumberSetFinite<double>(std::set<double>({conf.cellSizeFactor})));
+  autoPas.setAllowedVecPatterns({conf.vecPattern});
 }
 
 void testSimulationLoop(const autopas::Configuration &conf) {
@@ -461,50 +462,13 @@ TEST_P(AutoPasInterfaceTest, HaloCalculationTest) {
   }
 }
 
-TEST_P(AutoPasInterfaceTest, ConfighasCompatibleValuesVSTraversalIsApplicable) {
-  using namespace autopas::utils::ArrayMath::literals;
-  using autopas::utils::ArrayMath::ceil;
-  using autopas::utils::ArrayUtils::static_cast_copy_array;
-
-  NumThreadGuard numThreadGuard(3);
-
-  auto conf = GetParam();
-  constexpr double cutoffLocal = 1.;
-  constexpr double skinLocal = .1;
-  constexpr double interactionLength = cutoffLocal + skinLocal;
-  constexpr unsigned int clusterSize = 4;
-  constexpr size_t sortingThreshold = 8;
-  const std::array<double, 3> boxMinLocal{0., 0., 0.};
-  const std::array<double, 3> boxMaxLocal{33., 11., 11.};
-  const auto cellsPerDim = static_cast_copy_array<unsigned long>(ceil(boxMaxLocal * (1. / interactionLength)));
-  const autopas::TraversalSelectorInfo traversalSelectorInfo{
-      cellsPerDim, interactionLength, {interactionLength, interactionLength, interactionLength}, clusterSize};
-  LJFunctorGlobals functor(cutoffLocal);
-  const autopas::ContainerSelectorInfo containerSelectorInfo{boxMinLocal,         boxMaxLocal,       cutoffLocal,
-                                                             conf.cellSizeFactor, skinLocal,         clusterSize,
-                                                             sortingThreshold,    conf.loadEstimator};
-
-  auto container = autopas::ContainerSelector<Molecule>::generateContainer(conf.container, containerSelectorInfo);
-  auto traversalPtr = autopas::TraversalSelector::generateTraversalFromConfig<Molecule, LJFunctorGlobals>(
-      conf, functor, traversalSelectorInfo);
-
-  EXPECT_EQ(conf.hasCompatibleValues(), traversalPtr != nullptr)
-      << "Either the domain is chosen badly (fix this!) or hasCompatibleValues and isApplicable don't follow the same"
-         "logic anymore.";
-}
-
 using ::testing::Combine;
 using ::testing::UnorderedElementsAreArray;
 using ::testing::Values;
 using ::testing::ValuesIn;
 
 INSTANTIATE_TEST_SUITE_P(Generated, AutoPasInterfaceTest,
-                         ::testing::ValuesIn(autopas::SearchSpaceGenerators::cartesianProduct(
-                             autopas::ContainerOption::getAllOptions(), autopas::TraversalOption::getAllOptions(),
-                             autopas::LoadEstimatorOption::getAllOptions(), autopas::DataLayoutOption::getAllOptions(),
-                             autopas::Newton3Option::getAllOptions(),
-                             std::make_unique<autopas::NumberSetFinite<double>>(std::set<double>{0.5, 1., 1.5}).get(),
-                             autopas::InteractionTypeOption::pairwise)),
+                         ::testing::ValuesIn(generateAllValidConfigurations(autopas::InteractionTypeOption::pairwise)),
                          AutoPasInterfaceTest::PrintToStringParamName());
 
 ////////////////////////////////////////////// FOR EVERY SINGLE CONTAINER //////////////////////////////////////////////
@@ -517,10 +481,12 @@ TEST_P(AutoPasInterface1ContainersTest, testResize) {
   autoPas.setCutoff(1);
   autoPas.setVerletSkin(0.4);
 
-  const auto &containerOp = GetParam();
-  autoPas.setAllowedContainers({containerOp});
-  autoPas.setAllowedTraversals(
-      autopas::compatibleTraversals::allCompatibleTraversals(containerOp, autopas::InteractionTypeOption::pairwise));
+  const auto &config = GetParam();
+  autoPas.setAllowedContainers({config.container});
+  autoPas.setCellSizeFactor(config.cellSizeFactor);
+  // Arbitrarily allow all valid traversals, so AutoPas can be initialized.
+  autoPas.setAllowedTraversals(autopas::compatibleTraversals::allCompatibleTraversals(
+      config.container, autopas::InteractionTypeOption::pairwise));
 
   autoPas.init();
 
@@ -564,25 +530,109 @@ TEST_P(AutoPasInterface1ContainersTest, testResize) {
   EXPECT_THAT(particlesInsideAfterResize, ::testing::UnorderedPointwise(ParticleEq(), expectedParticles));
 }
 
-INSTANTIATE_TEST_SUITE_P(Generated, AutoPasInterface1ContainersTest, ValuesIn(getTestableContainerOptions()),
+/**
+ * Deletes a particle in an iteration without a rebuild and checks that the remaining particles experience the same
+ * forces as in an AutoPas object that never contained the deleted particle.
+ * @param conf
+ * @param deleteViaIterator If true, the particle is deleted via an iterator, otherwise via a reference to it.
+ */
+void testDeletionWithoutRebuild(const autopas::Configuration &conf, bool deleteViaIterator) {
+  // All particles are in the same cell and particle 1 interacts with particles 0 and 4.
+  const std::vector<std::array<double, 3>> positions{
+      {5., 5., 5.}, {5.9, 5., 5.}, {5., 5.9, 5.}, {5., 5., 5.9}, {5.6, 5.6, 5.6}};
+  const unsigned long idToDelete = 1;
+
+  // Does two iterations and returns the forces of the second one by particle id.
+  const auto computeForces = [&](bool withParticleToDelete) {
+    autopas::AutoPas<Molecule> autoPas;
+    setFromConfig(conf, autoPas);
+    defaultInit(autoPas);
+    for (unsigned long id = 0; id < positions.size(); ++id) {
+      // Add all particles, unless withParticleToDelete == false in which case the particle with the idToDelete is not
+      // added.
+      if (withParticleToDelete or id != idToDelete) {
+        autoPas.addParticle(Molecule(positions[id], {0., 0., 0.}, id, 0));
+      }
+    }
+    LJFunctorGlobals functor(cutoff);
+    functor.setParticleProperties(24.0, 1);
+
+    // The first iteration builds the neighbor lists.
+    doSimulationLoop(autoPas, &functor);
+
+    for (auto iter = autoPas.begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
+      iter->setF(zeroArr);
+    }
+    if (withParticleToDelete) {
+      for (auto iter = autoPas.begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
+        if (iter->getID() == idToDelete) {
+          if (deleteViaIterator) {
+            autoPas.deleteParticle(iter);
+          } else {
+            autoPas.deleteParticle(*iter);
+          }
+          break;
+        }
+      }
+    }
+    doSimulationLoop(autoPas, &functor);
+
+    std::map<unsigned long, std::array<double, 3>> forces;
+    for (auto iter = autoPas.begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
+      forces[iter->getID()] = iter->getF();
+    }
+    return forces;
+  };
+
+  const auto forces = computeForces(true);
+  const auto referenceForces = computeForces(false);
+
+  ASSERT_EQ(forces.size(), referenceForces.size());
+  for (const auto &[id, referenceForce] : referenceForces) {
+    ASSERT_TRUE(forces.contains(id)) << "Particle " << id << " is missing.";
+    for (size_t dim = 0; dim < 3; ++dim) {
+      EXPECT_NEAR(forces.at(id)[dim], referenceForce[dim], 1e-12 * (1. + std::abs(referenceForce[dim])))
+          << "Particle " << id << ", dimension " << dim << ", deleted via "
+          << (deleteViaIterator ? "iterator" : "reference");
+    }
+  }
+}
+
+/**
+ * This test checks that deleting a particle in an iteration without a rebuild does not break the force calculation,
+ * see also the comments of testDeletionWithoutRebuild() for a more detailed description.
+ */
+TEST_P(AutoPasInterface1ContainersTest, DeletionWithoutRebuildTest) {
+  // Generate a valid arbitrary full configuration for the container configuration under test.
+  const auto conf = GetParam().generateFullConfig(autopas::InteractionTypeOption::pairwise).value();
+  testDeletionWithoutRebuild(conf, true);
+  testDeletionWithoutRebuild(conf, false);
+}
+
+INSTANTIATE_TEST_SUITE_P(Generated, AutoPasInterface1ContainersTest,
+                         ValuesIn(generateAllValidContainerConfigurations()),
                          AutoPasInterface1ContainersTest::PrintToStringParamName());
 
 /////////////////////////////////////// FOR EVERY COMBINATION OF TWO CONTAINERS ////////////////////////////////////////
 
-void testSimulationLoop(autopas::ContainerOption containerOption1, autopas::ContainerOption containerOption2,
+void testSimulationLoop(ContainerConfiguration containerConfig1, ContainerConfiguration containerConfig2,
                         size_t autoPasDirection) {
   using namespace autopas::utils::ArrayMath::literals;
   // create AutoPas object
   autopas::AutoPas<Molecule> autoPas1;
   autoPas1.setOutputSuffix("1_");
-  autoPas1.setAllowedContainers(std::set<autopas::ContainerOption>{containerOption1});
+  autoPas1.setAllowedContainers(std::set<autopas::ContainerOption>{containerConfig1.container});
+  autoPas1.setCellSizeFactor(containerConfig1.cellSizeFactor);
+  // Arbitrarily allow all valid traversals, so AutoPas can be initialized.
   autoPas1.setAllowedTraversals(autopas::compatibleTraversals::allCompatibleTraversals(
-      containerOption1, autopas::InteractionTypeOption::pairwise));
+      containerConfig1.container, autopas::InteractionTypeOption::pairwise));
   autopas::AutoPas<Molecule> autoPas2;
   autoPas2.setOutputSuffix("2_");
-  autoPas2.setAllowedContainers(std::set<autopas::ContainerOption>{containerOption2});
+  autoPas2.setAllowedContainers(std::set<autopas::ContainerOption>{containerConfig2.container});
+  autoPas2.setCellSizeFactor(containerConfig2.cellSizeFactor);
+  // Arbitrarily allow all valid traversals, so AutoPas can be initialized.
   autoPas2.setAllowedTraversals(autopas::compatibleTraversals::allCompatibleTraversals(
-      containerOption2, autopas::InteractionTypeOption::pairwise));
+      containerConfig2.container, autopas::InteractionTypeOption::pairwise));
 
   defaultInit(autoPas1, autoPas2, autoPasDirection);
 
@@ -666,8 +716,8 @@ void testSimulationLoop(autopas::ContainerOption containerOption1, autopas::Cont
 
 TEST_P(AutoPasInterface2ContainersTest, SimulationLoopTest) {
   // this test checks the correct behavior of the autopas interface.
-  auto containerOptionTuple = GetParam();
-  testSimulationLoop(std::get<0>(containerOptionTuple), std::get<1>(containerOptionTuple), 0);
+  auto containerConfigTuple = GetParam();
+  testSimulationLoop(std::get<0>(containerConfigTuple), std::get<1>(containerConfigTuple), 0);
 }
 
 using ::testing::Combine;
@@ -675,5 +725,6 @@ using ::testing::UnorderedElementsAreArray;
 using ::testing::ValuesIn;
 
 INSTANTIATE_TEST_SUITE_P(Generated, AutoPasInterface2ContainersTest,
-                         Combine(ValuesIn(getTestableContainerOptions()), ValuesIn(getTestableContainerOptions())),
+                         Combine(ValuesIn(generateAllValidContainerConfigurations()),
+                                 ValuesIn(generateAllValidContainerConfigurations())),
                          AutoPasInterface2ContainersTest::PrintToStringParamName());

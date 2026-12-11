@@ -36,7 +36,7 @@ bool MPIParallelizedStrategy::optimizeSuggestions(std::vector<Configuration> &co
   // before the other's data is there.
   const auto [myBestConf, myBestEvidence] = evidenceCollection.getLatestOptimalConfiguration();
   const auto globallyBestConfig = utils::AutoPasConfigurationCommunicator::findGloballyBestConfiguration(
-      _bucket, myBestConf, myBestEvidence.reducedValue);
+      _bucket, myBestConf, myBestEvidence.effectiveValue);
 
   const auto myQueueSize = static_cast<unsigned int>(configQueue.size());
   unsigned int globallyLongestQueueSize{};
@@ -74,7 +74,8 @@ Configuration MPIParallelizedStrategy::createFallBackConfiguration(const std::se
                                LoadEstimatorOption::none,
                                DataLayoutOption::aos,
                                Newton3Option::disabled,
-                               interactionType};
+                               interactionType,
+                               VectorizationPatternOption::NA};
 
   if (interactionType == InteractionTypeOption::triwise) {
     fallBackConfig.traversal = TraversalOption::lc_c01;
@@ -86,6 +87,7 @@ Configuration MPIParallelizedStrategy::createFallBackConfiguration(const std::se
   for (const auto &conf : searchSpace) {
     if (not foundSoA and conf.dataLayout == DataLayoutOption::soa) {
       fallBackConfig.dataLayout = DataLayoutOption::soa;
+      fallBackConfig.vecPattern = VectorizationPatternOption::p1xVec;
       foundSoA = true;
     }
     if (not foundN3Enabled and conf.newton3 == Newton3Option::enabled) {

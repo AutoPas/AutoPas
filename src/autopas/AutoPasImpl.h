@@ -70,8 +70,6 @@ void AutoPas<Particle_T>::init() {
     _tuningStrategyFactoryInfo.mpiDivideAndConquer = true;
   }
 
-  _logicHandlerInfo.sortingThreshold = _sortingThreshold;
-
   // If an interval was given for the cell size factor, change it to the relevant values.
   // Don't modify _allowedCellSizeFactors to preserve the initial (type) information.
   const auto cellSizeFactors = [&]() -> NumberSetFinite<double> {
@@ -91,7 +89,7 @@ void AutoPas<Particle_T>::init() {
     const auto searchSpace = SearchSpaceGenerators::cartesianProduct(
         _allowedContainers, _allowedTraversals[interactionType], _allowedLoadEstimators,
         _allowedDataLayouts[interactionType], _allowedNewton3Options[interactionType], &cellSizeFactors,
-        interactionType);
+        _allowedVecPatternsOptions[interactionType], interactionType);
 
     AutoTuner::TuningStrategiesListType tuningStrategies;
     tuningStrategies.reserve(_tuningStrategyOptions.size());
@@ -110,7 +108,8 @@ void AutoPas<Particle_T>::init() {
 
   // Create logic handler
   _logicHandler = std::make_unique<std::remove_reference_t<decltype(*_logicHandler)>>(
-      _tuningManager, _logicHandlerInfo, _verletRebuildFrequency, _outputSuffix);
+      _tuningManager, _logicHandlerInfo, _verletRebuildFrequency, _outputSuffix, _autoTunerInfo.aosSortingThreshold,
+      _autoTunerInfo.soaSortingThreshold);
 }
 
 template <class Particle_T>
@@ -167,14 +166,15 @@ void AutoPas<Particle_T>::reserve(size_t numParticles, size_t numHaloParticles) 
 
 template <class Particle_T>
 template <class F>
-void AutoPas<Particle_T>::addParticlesAux(size_t numParticlesToAdd, size_t numHalosToAdd, size_t collectionSize,
-                                          F loopBody) {
+void AutoPas<Particle_T>::addParticlesAux(const size_t numParticlesToAdd, const size_t numHalosToAdd,
+                                          const size_t collectionSize, F loopBody) {
   reserve(getNumberOfParticles(IteratorBehavior::owned) + numParticlesToAdd,
           getNumberOfParticles(IteratorBehavior::halo) + numHalosToAdd);
-  AUTOPAS_OPENMP(parallel for schedule(static, std::max(1ul, collectionSize / omp_get_max_threads())))
-  for (auto i = 0; i < collectionSize; ++i) {
+  AUTOPAS_OPENMP(parallel for schedule(static))
+  for (size_t i = 0; i < collectionSize; ++i) {
     loopBody(i);
   }
+  _logicHandler->addToParticleCounters(numParticlesToAdd, numHalosToAdd);
 }
 
 template <class Particle_T>
@@ -185,16 +185,17 @@ void AutoPas<Particle_T>::addParticle(const Particle_T &p) {
 template <class Particle_T>
 template <class Collection>
 void AutoPas<Particle_T>::addParticles(Collection &&particles) {
-  addParticlesAux(particles.size(), 0, particles.size(), [&](auto i) { addParticle(particles[i]); });
+  addParticlesAux(particles.size(), 0, particles.size(),
+                  [&](auto i) { _logicHandler->template addParticle</* bulkInsertion */ true>(particles[i]); });
 }
 
 template <class Particle_T>
 template <class Collection, class F>
 void AutoPas<Particle_T>::addParticlesIf(Collection &&particles, F predicate) {
   std::vector<char> predicateMask(particles.size());
-  int numTrue = 0;
+  size_t numTrue = 0;
   AUTOPAS_OPENMP(parallel for reduction(+ : numTrue))
-  for (auto i = 0; i < particles.size(); ++i) {
+  for (size_t i = 0; i < particles.size(); ++i) {
     if (predicate(particles[i])) {
       predicateMask[i] = static_cast<char>(true);
       ++numTrue;
@@ -205,7 +206,7 @@ void AutoPas<Particle_T>::addParticlesIf(Collection &&particles, F predicate) {
 
   addParticlesAux(numTrue, 0, particles.size(), [&](auto i) {
     if (predicateMask[i]) {
-      addParticle(particles[i]);
+      _logicHandler->template addParticle</* bulkInsertion */ true>(particles[i]);
     }
   });
 }
@@ -242,16 +243,17 @@ void AutoPas<Particle_T>::addHaloParticle(const Particle_T &haloParticle) {
 template <class Particle_T>
 template <class Collection>
 void AutoPas<Particle_T>::addHaloParticles(Collection &&particles) {
-  addParticlesAux(0, particles.size(), particles.size(), [&](auto i) { addHaloParticle(particles[i]); });
+  addParticlesAux(0, particles.size(), particles.size(),
+                  [&](auto i) { _logicHandler->template addHaloParticle</* bulkInsertion */ true>(particles[i]); });
 }
 
 template <class Particle_T>
 template <class Collection, class F>
 void AutoPas<Particle_T>::addHaloParticlesIf(Collection &&particles, F predicate) {
   std::vector<char> predicateMask(particles.size());
-  int numTrue = 0;
+  size_t numTrue = 0;
   AUTOPAS_OPENMP(parallel for reduction(+ : numTrue))
-  for (auto i = 0; i < particles.size(); ++i) {
+  for (size_t i = 0; i < particles.size(); ++i) {
     if (predicate(particles[i])) {
       predicateMask[i] = static_cast<char>(true);
       ++numTrue;
@@ -262,7 +264,7 @@ void AutoPas<Particle_T>::addHaloParticlesIf(Collection &&particles, F predicate
 
   addParticlesAux(0, numTrue, particles.size(), [&](auto i) {
     if (predicateMask[i]) {
-      addHaloParticle(particles[i]);
+      _logicHandler->template addHaloParticle</* bulkInsertion */ true>(particles[i]);
     }
   });
 }
@@ -285,14 +287,13 @@ void AutoPas<Particle_T>::deleteParticle(RegionIteratorT &iter) {
 }
 
 template <class Particle_T>
-bool AutoPas<Particle_T>::deleteParticle(Particle_T &particle) {
+DeleteParticleResult AutoPas<Particle_T>::deleteParticle(Particle_T &particle) {
   _logicHandler->decreaseParticleCounter(particle);
   // if the particle was not found in the logic handler's buffers it must be in the container
-  auto [particleDeleted, refStillValid] = _logicHandler->deleteParticleFromBuffers(particle);
-  if (not particleDeleted) {
-    refStillValid = _logicHandler->getContainer().deleteParticle(particle);
+  if (not _logicHandler->deleteParticleFromBuffers(particle)) {
+    _logicHandler->getContainer().deleteParticle(particle);
   }
-  return refStillValid;
+  return {};
 }
 
 template <class Particle_T>

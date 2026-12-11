@@ -43,11 +43,6 @@ template <class Particle_T>
 class ClusterTower : public FullParticleCell<Particle_T> {
  public:
   /**
-   * Type that holds or refers to the actual particles.
-   */
-  using StorageType = typename FullParticleCell<Particle_T>::StorageType;
-
-  /**
    * Dummy constructor.
    */
   ClusterTower() : _clusterSize(0) {}
@@ -180,8 +175,8 @@ class ClusterTower : public FullParticleCell<Particle_T> {
    * @param functor The functor to use for loading the particles into the SoA.
    */
   template <class Functor>
-  void loadSoA(Functor *functor) {
-    functor->SoALoader(*this, this->_particleSoABuffer, 0, /*skipSoAResize*/ false);
+  void loadSoA(Functor &functor) {
+    functor.SoALoader(*this, this->_particleSoABuffer, 0, /*skipSoAResize*/ false);
     for (size_t index = 0; index < getNumClusters(); index++) {
       auto &cluster = getCluster(index);
       cluster.setSoAView({&(this->_particleSoABuffer), index * _clusterSize, (index + 1) * _clusterSize});
@@ -194,8 +189,8 @@ class ClusterTower : public FullParticleCell<Particle_T> {
    * @param functor The functor to use for extracting the SoA into the particles/clusters.
    */
   template <class Functor>
-  void extractSoA(Functor *functor) {
-    functor->SoAExtractor(*this, this->_particleSoABuffer, 0);
+  void extractSoA(Functor &functor) {
+    functor.SoAExtractor(*this, this->_particleSoABuffer, 0);
   }
 
   /**
@@ -379,7 +374,7 @@ class ClusterTower : public FullParticleCell<Particle_T> {
    * Get reference to internal particle vector.
    * @return
    */
-  StorageType &particleVector() { return this->_particles; }
+  std::vector<Particle_T> &particleVector() { return this->_particles; }
 
  private:
   /**

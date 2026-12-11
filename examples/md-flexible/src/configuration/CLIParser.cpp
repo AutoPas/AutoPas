@@ -45,7 +45,6 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
   // therefore workaround with make_tuple and auto
   static const auto relevantOptions{std::make_tuple(
       // clang-format off
-      config.acquisitionFunctionOption,
       config.boundaryOption,
       config.boxLength,
       config.cellSizeFactors,
@@ -56,7 +55,9 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       config.dataLayoutOptions,
       config.dataLayoutOptions3B,
       config.deltaT,
-      config.sortingThreshold,
+      config.aosSortingThreshold,
+      config.soaSortingThreshold,
+      config.useSortingThresholdBenchmark,
       config.distributionMean,
       config.distributionStdDev,
       config.dontCreateEndConfig,
@@ -65,9 +66,11 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       config.extrapolationMethodOption,
       config.energySensorOption,
       config.functorOption,
+      config.vecPatternOptions,
       config.functorOption3B,
       config.generatorOption,
       config.globalForce,
+      config.gravity,
       config.iterations,
       config.loadBalancer,
       config.loadBalancingInterval,
@@ -81,6 +84,8 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       config.newton3Options3B,
       config.outputSuffix,
       config.particleSpacing,
+      config.particleDensity,
+      config.closestPackingStructure,
       config.particlesPerDim,
       config.particlesTotal,
       config.relativeBlacklistRange,
@@ -146,7 +151,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
        (cliOption = getopt_long(argc, argv, "", long_options.data(), &cliOptionIndex)) != -1;) {
     string strArg;
     if (optarg != nullptr) strArg = optarg;
-    transform(strArg.begin(), strArg.end(), strArg.begin(), ::tolower);
+    ranges::transform(strArg, strArg.begin(), ::tolower);
     switch (cliOption) {
       case decltype(config.newton3Options)::getoptChar: {
         config.newton3Options.value = autopas::Newton3Option::parseOptions(strArg);
@@ -166,17 +171,6 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       }
       case decltype(config.checkpointfile)::getoptChar: {
         // already parsed in CLIParser::inputFilesPresent
-        break;
-      }
-      case decltype(config.acquisitionFunctionOption)::getoptChar: {
-        auto parsedOptions = autopas::AcquisitionFunctionOption::parseOptions(strArg);
-        if (parsedOptions.size() != 1) {
-          cerr << "Pass exactly one tuning acquisition function." << endl
-               << "Passed: " << strArg << endl
-               << "Parsed: " << autopas::utils::ArrayUtils::to_string(parsedOptions) << endl;
-          displayHelp = true;
-        }
-        config.acquisitionFunctionOption.value = *parsedOptions.begin();
         break;
       }
       case decltype(config.cellSizeFactors)::getoptChar: {
@@ -226,11 +220,29 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         }
         break;
       }
-      case decltype(config.sortingThreshold)::getoptChar: {
+      case decltype(config.aosSortingThreshold)::getoptChar: {
         try {
-          config.sortingThreshold.value = stoul(strArg);
+          config.aosSortingThreshold.value = stoul(strArg);
         } catch (const exception &) {
-          cerr << "Error parsing value for sorting-threshold: " << optarg << endl;
+          cerr << "Error parsing value for aos-sorting-threshold: " << optarg << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.soaSortingThreshold)::getoptChar: {
+        try {
+          config.soaSortingThreshold.value = stoul(strArg);
+        } catch (const exception &) {
+          cerr << "Error parsing value for soa-sorting-threshold: " << optarg << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.useSortingThresholdBenchmark)::getoptChar: {
+        try {
+          config.useSortingThresholdBenchmark.value = autopas::utils::StringUtils::parseBoolOption(strArg);
+        } catch (const exception &) {
+          cerr << "Error parsing 'use-sorting-threshold-benchmark': " << optarg << endl;
           displayHelp = true;
         }
         break;
@@ -261,7 +273,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       }
       case decltype(config.tuningMaxEvidence)::getoptChar: {
         try {
-          config.tuningMaxEvidence.value = (unsigned int)stoul(strArg);
+          config.tuningMaxEvidence.value = static_cast<unsigned int>(stoul(strArg));
           if (config.tuningMaxEvidence.value < 1) {
             cerr << "Tuning max evidence has to be a positive integer!" << endl;
             displayHelp = true;
@@ -285,7 +297,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       }
       case decltype(config.evidenceFirstPrediction)::getoptChar: {
         try {
-          config.evidenceFirstPrediction.value = (unsigned int)stoul(strArg);
+          config.evidenceFirstPrediction.value = static_cast<unsigned int>(stoul(strArg));
           if (config.evidenceFirstPrediction.value < 2) {
             cerr << "The number of evidence for the first prediction has to be at least two!" << endl;
             displayHelp = true;
@@ -301,6 +313,8 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
           config.functorOption.value = MDFlexConfig::FunctorOption::lj12_6_AVX;
         } else if (strArg.find("sve") != string::npos) {
           config.functorOption.value = MDFlexConfig::FunctorOption::lj12_6_SVE;
+        } else if (strArg.find("hwy") != string::npos or strArg.find("highway")) {
+          config.functorOption.value = MDFlexConfig::FunctorOption::lj12_6_HWY;
         } else if (strArg.find("lj") != string::npos or strArg.find("lennard-jones") != string::npos) {
           config.functorOption.value = MDFlexConfig::FunctorOption::lj12_6;
         } else {
@@ -321,6 +335,14 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
           displayHelp = true;
         }
         config.addInteractionType(autopas::InteractionTypeOption::triwise);
+        break;
+      }
+      case decltype(config.vecPatternOptions)::getoptChar: {
+        config.vecPatternOptions.value = autopas::VectorizationPatternOption::parseOptions(strArg);
+        if (config.vecPatternOptions.value.empty()) {
+          cerr << "Unknown Pattern: " << strArg << endl;
+          displayHelp = true;
+        }
         break;
       }
       case decltype(config.generatorOption)::getoptChar: {
@@ -365,7 +387,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       }
       case decltype(config.tuningInterval)::getoptChar: {
         try {
-          config.tuningInterval.value = (unsigned int)stoul(strArg);
+          config.tuningInterval.value = static_cast<unsigned int>(stoul(strArg));
           if (config.tuningInterval.value < 1) {
             cerr << "Tuning interval has to be a positive integer!" << endl;
             displayHelp = true;
@@ -430,7 +452,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       }
       case decltype(config.maxTuningPhasesWithoutTest)::getoptChar: {
         try {
-          config.maxTuningPhasesWithoutTest.value = (unsigned int)stoul(strArg);
+          config.maxTuningPhasesWithoutTest.value = static_cast<unsigned int>(stoul(strArg));
           if (config.maxTuningPhasesWithoutTest.value < 1) {
             cerr << "Max tuning phases without test has to be positive!" << endl;
             displayHelp = true;
@@ -496,7 +518,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       }
       case decltype(config.verletClusterSize)::getoptChar: {
         try {
-          config.verletClusterSize.value = (unsigned int)stoul(strArg);
+          config.verletClusterSize.value = static_cast<unsigned int>(stoul(strArg));
         } catch (const exception &) {
           cerr << "Error parsing verlet cluster size: " << optarg << endl;
           displayHelp = true;
@@ -518,7 +540,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       }
       case decltype(config.tuningSamples)::getoptChar: {
         try {
-          config.tuningSamples.value = (unsigned int)stoul(strArg);
+          config.tuningSamples.value = static_cast<unsigned int>(stoul(strArg));
           if (config.tuningSamples.value < 1) {
             cerr << "Tuning samples has to be a positive integer!" << endl;
             displayHelp = true;
@@ -538,6 +560,43 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
           config.particleSpacing.value = stod(strArg);
         } catch (const exception &) {
           cerr << "Error parsing separation of particles: " << strArg << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.particleDensity)::getoptChar: {
+        try {
+          config.particleDensity.value = stod(strArg);
+          if (config.particleDensity.value <= 0) {
+            cerr << "Particle density has to be a positive (floating point) number!" << endl;
+            displayHelp = true;
+          }
+        } catch (const exception &) {
+          cerr << "Error parsing particle density: " << optarg << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.closestPackingStructure)::getoptChar: {
+        if (strArg == "fcc") {
+          config.closestPackingStructure.value = CubeClosestPacked::LatticeStructure::FCC;
+        } else if (strArg == "hcp") {
+          config.closestPackingStructure.value = CubeClosestPacked::LatticeStructure::HCP;
+        } else {
+          cerr << "Unknown structure for closest packing generator: " << strArg << ". Possible values: (hcp fcc)"
+               << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.gridAlignmentCentered)::getoptChar: {
+        if (strArg == "true") {
+          config.gridAlignmentCentered.value = true;
+        } else if (strArg == "false") {
+          config.gridAlignmentCentered.value = false;
+        } else {
+          cerr << "Error parsing 'centered' for lattice alignment "
+               << ". Possible values: (true (default) false)" << endl;
           displayHelp = true;
         }
         break;
@@ -631,7 +690,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       }
       case decltype(config.verletRebuildFrequency)::getoptChar: {
         try {
-          config.verletRebuildFrequency.value = (unsigned int)stoul(strArg);
+          config.verletRebuildFrequency.value = static_cast<unsigned int>(stoul(strArg));
         } catch (const exception &) {
           cerr << "Error parsing verlet-rebuild-frequency: " << optarg << endl;
           displayHelp = true;
@@ -692,6 +751,18 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         }
         break;
       }
+      case decltype(config.gravity)::getoptChar: {
+        // when passing via cli gravity can only be in z-direction. For fancier gravity use yaml input.
+        try {
+          auto grav = stod(strArg);
+          config.gravity.value = {0, 0, grav};
+        } catch (const exception &) {
+          cerr << "Error parsing gravity: " << optarg << endl;
+          cerr << "Expecting one double as gravity along the z-axis." << endl;
+          displayHelp = true;
+        }
+        break;
+      }
       case decltype(config.boundaryOption)::getoptChar: {
         auto parsedOption = options::BoundaryTypeOption::parseOptionExact((strArg));
         config.boundaryOption.value = {parsedOption, parsedOption, parsedOption};
@@ -735,7 +806,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         break;
       }
       case decltype(config.loadBalancingInterval)::getoptChar: {
-        config.loadBalancingInterval.value = (unsigned int)stoul(strArg);
+        config.loadBalancingInterval.value = static_cast<unsigned int>(stoul(strArg));
         break;
       }
 
@@ -747,8 +818,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
   }
 
   // only create objects if nothing was set by a yaml file and there was no checkpoint
-  if (config.checkpointfile.value.empty() and config.cubeGaussObjects.empty() and config.cubeGridObjects.empty() and
-      config.cubeUniformObjects.empty() and config.sphereObjects.empty() and config.cubeClosestPackedObjects.empty()) {
+  if (config.checkpointfile.value.empty() and config.particleObjects.empty()) {
     // common settings for any object type:
     unsigned int typeID = 0;
     std::array<double, 3> bottomLeftCorner = {0, 0, 0};
@@ -756,40 +826,62 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
 
     switch (config.generatorOption.value) {
       case MDFlexConfig::GeneratorOption::grid: {
-        CubeGrid grid(velocity, typeID,
-                      {config.particlesPerDim.value, config.particlesPerDim.value, config.particlesPerDim.value},
-                      config.particleSpacing.value, bottomLeftCorner);
-        config.cubeGridObjects.push_back(grid);
+        if (config.particleDensity.value > 0) {
+          config.particleObjects.push_back(std::make_shared<CubeGrid>(
+              velocity, typeID,
+              std::array<size_t, 3>{config.particlesPerDim.value, config.particlesPerDim.value,
+                                    config.particlesPerDim.value},
+              bottomLeftCorner, config.particleDensity.value, config.gridAlignmentCentered.value));
+        } else {
+          config.particleObjects.push_back(std::make_shared<CubeGrid>(
+              velocity, typeID,
+              std::array<size_t, 3>{config.particlesPerDim.value, config.particlesPerDim.value,
+                                    config.particlesPerDim.value},
+              config.particleSpacing.value, bottomLeftCorner, config.gridAlignmentCentered.value));
+        }
         break;
       }
       case MDFlexConfig::GeneratorOption::gaussian: {
-        CubeGauss cubeGauss(velocity, typeID, config.particlesTotal.value,
-                            {config.boxLength.value, config.boxLength.value, config.boxLength.value},
-                            config.distributionMean.value, config.distributionStdDev.value, bottomLeftCorner);
-        config.cubeGaussObjects.push_back(cubeGauss);
+        config.particleObjects.push_back(std::make_shared<CubeGauss>(
+            velocity, typeID, config.particlesTotal.value,
+            std::array<double, 3>{config.boxLength.value, config.boxLength.value, config.boxLength.value},
+            config.distributionMean.value, config.distributionStdDev.value, bottomLeftCorner));
         break;
       }
       case MDFlexConfig::GeneratorOption::uniform: {
-        CubeUniform cubeUniform(velocity, typeID, config.particlesTotal.value,
-                                {config.boxLength.value, config.boxLength.value, config.boxLength.value},
-                                bottomLeftCorner);
-        config.cubeUniformObjects.push_back(cubeUniform);
+        if (config.particleDensity.value > 0) {
+          config.particleObjects.push_back(std::make_shared<CubeUniform>(
+              velocity, typeID,
+              std::array<double, 3>{config.boxLength.value, config.boxLength.value, config.boxLength.value},
+              bottomLeftCorner, config.particleDensity.value));
+        } else {
+          config.particleObjects.push_back(std::make_shared<CubeUniform>(
+              velocity, typeID, config.particlesTotal.value,
+              std::array<double, 3>{config.boxLength.value, config.boxLength.value, config.boxLength.value},
+              bottomLeftCorner));
+        }
         break;
       }
       case MDFlexConfig::GeneratorOption::sphere: {
         auto centerOfBox = config.particlesPerDim.value / 2.;
-        Sphere sphere(
-            velocity, typeID,
-            {static_cast<double>(centerOfBox), static_cast<double>(centerOfBox), static_cast<double>(centerOfBox)},
-            static_cast<int>(centerOfBox), config.particleSpacing.value);
-        config.sphereObjects.push_back(sphere);
+        config.particleObjects.push_back(
+            std::make_shared<Sphere>(velocity, typeID, std::array<double, 3>{centerOfBox, centerOfBox, centerOfBox},
+                                     static_cast<int>(centerOfBox), config.particleSpacing.value));
         break;
       }
       case MDFlexConfig::GeneratorOption::closestPacked: {
-        CubeClosestPacked cubeClosestPacked(velocity, typeID, config.particleSpacing.value,
-                                            {config.boxLength.value, config.boxLength.value, config.boxLength.value},
-                                            bottomLeftCorner);
-        config.cubeClosestPackedObjects.push_back(cubeClosestPacked);
+        if (config.particleDensity.value > 0) {
+          config.particleObjects.push_back(std::make_shared<CubeClosestPacked>(
+              velocity, typeID,
+              std::array<double, 3>{config.boxLength.value, config.boxLength.value, config.boxLength.value},
+              bottomLeftCorner, config.particleDensity.value, config.closestPackingStructure.value,
+              config.gridAlignmentCentered.value));
+        } else {
+          config.particleObjects.push_back(std::make_shared<CubeClosestPacked>(
+              velocity, typeID, config.particleSpacing.value,
+              std::array<double, 3>{config.boxLength.value, config.boxLength.value, config.boxLength.value},
+              bottomLeftCorner, config.closestPackingStructure.value, config.gridAlignmentCentered.value));
+        }
         break;
       }
     }

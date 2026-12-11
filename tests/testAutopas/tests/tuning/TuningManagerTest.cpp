@@ -6,6 +6,8 @@
 
 #include "TuningManagerTest.h"
 
+#include <ranges>
+
 #include "autopas/LogicHandler.h"
 #include "autopas/tuning/AutoTuner.h"
 #include "autopas/tuning/TuningManager.h"
@@ -14,6 +16,8 @@
 #include "autopas/tuning/tuningStrategy/fuzzyTuning/FuzzyTuning.h"
 #include "autopas/tuning/utils/AutoTunerInfo.h"
 #include "autopas/tuning/utils/SearchSpaceGenerators.h"
+#include "testingHelpers/ArbitraryConfigurations.h"
+#include "testingHelpers/GenerateValidConfigurations.h"
 #include "testingHelpers/commonTypedefs.h"
 
 using ::testing::_;
@@ -35,9 +39,9 @@ TEST_F(TuningManagerTest, testTuningIntervalIsFixed) {
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
 
   const autopas::AutoTuner::SearchSpaceType searchSpace{
-      _confDs_seq_noN3,
-      _confDs_seq_N3,
-      _confLc_c08_noN3,
+      arbitraryConfigurations::_arbitrary_config_2B_1,
+      arbitraryConfigurations::_arbitrary_config_2B_0,
+      arbitraryConfigurations::_arbitrary_config_2B_3,
   };
 
   const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
@@ -45,12 +49,14 @@ TEST_F(TuningManagerTest, testTuningIntervalIsFixed) {
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, verletRebuildFrequency, ""),
       autopas::InteractionTypeOption::pairwise);
 
-  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, verletRebuildFrequency, "");
+  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, verletRebuildFrequency, "",
+                                               autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
 
   testing::NiceMock<MockPairwiseFunctor<Molecule>> functor;
   EXPECT_CALL(functor, isRelevantForTuning()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNewton3()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNonNewton3()).WillRepeatedly(::testing::Return(true));
+  EXPECT_CALL(functor, isVecPatternAllowed(::testing::_)).WillRepeatedly(::testing::Return(true));
 
   constexpr size_t numIterations = 5 * tuningInterval;
   bool lastWasTuningInteration = false;
@@ -87,8 +93,11 @@ TEST_F(TuningManagerTest, testMultipleTuners) {
       .boxMax{10., 10., 10.},
   };
 
-  const auto pairwiseSearchSpace = {_confDs_seq_N3, _confLc_c18_N3, _confLc_c08_N3};
-  const auto triwiseSearchSpace = {_confDs_3b_N3, _confLc_c01_3b_noN3};
+  const auto pairwiseSearchSpace = {arbitraryConfigurations::_arbitrary_config_2B_0,
+                                    arbitraryConfigurations::_arbitrary_config_2B_5,
+                                    arbitraryConfigurations::_arbitrary_config_2B_2};
+  const auto triwiseSearchSpace = {arbitraryConfigurations::_arbitrary_config_3B_1,
+                                   arbitraryConfigurations::_arbitrary_config_3B_0};
 
   const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
   tuningManager->addAutoTuner(std::make_unique<autopas::AutoTuner>(tuningStrategies, pairwiseSearchSpace, autoTunerInfo,
@@ -98,7 +107,8 @@ TEST_F(TuningManagerTest, testMultipleTuners) {
       std::make_unique<autopas::AutoTuner>(tuningStrategies, triwiseSearchSpace, autoTunerInfo, rebuildFrequency, "3B"),
       autopas::InteractionTypeOption::triwise);
 
-  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "");
+  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "",
+                                               autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
 
   testing::NiceMock<MockPairwiseFunctor<Molecule>> pairFunctor;
   testing::NiceMock<MockTriwiseFunctor<Molecule>> triFunctor;
@@ -109,6 +119,8 @@ TEST_F(TuningManagerTest, testMultipleTuners) {
   EXPECT_CALL(triFunctor, allowsNewton3()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(pairFunctor, allowsNonNewton3()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(triFunctor, allowsNonNewton3()).WillRepeatedly(::testing::Return(true));
+  EXPECT_CALL(pairFunctor, isVecPatternAllowed(::testing::_)).WillRepeatedly(::testing::Return(true));
+  EXPECT_CALL(triFunctor, isVecPatternAllowed(::testing::_)).WillRepeatedly(::testing::Return(true));
 
   // Add three particles into one (linked cells) cell
   logicHandler.getContainer().addParticle((Molecule{{0.1, 0.1, 0.1}, {0., 0., 0.}, 0, 0}));
@@ -169,8 +181,8 @@ TEST_F(TuningManagerTest, testTuningPhaseLongerThanTuningInterval) {
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
 
   const autopas::AutoTuner::SearchSpaceType searchSpace{
-      _confLc_c18_noN3,
-      _confLc_c08_N3,
+      arbitraryConfigurations::_arbitrary_config_2B_4,
+      arbitraryConfigurations::_arbitrary_config_2B_2,
   };
 
   const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
@@ -178,12 +190,14 @@ TEST_F(TuningManagerTest, testTuningPhaseLongerThanTuningInterval) {
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, verletRebuildFrequency, ""),
       autopas::InteractionTypeOption::pairwise);
 
-  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, verletRebuildFrequency, "");
+  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, verletRebuildFrequency, "",
+                                               autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
 
   testing::NiceMock<MockPairwiseFunctor<Molecule>> functor;
   EXPECT_CALL(functor, isRelevantForTuning()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNewton3()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNonNewton3()).WillRepeatedly(::testing::Return(true));
+  EXPECT_CALL(functor, isVecPatternAllowed(::testing::_)).WillRepeatedly(::testing::Return(true));
 
   constexpr size_t iterationsToDo = 35;
   size_t iterationsDone = 0;
@@ -225,7 +239,9 @@ TEST_F(TuningManagerTest, testForceRetuneBetweenPhases) {
       .maxSamples = 3,
   };
 
-  autopas::AutoTuner::SearchSpaceType searchSpace{_confLc_c01_noN3, _confLc_c18_noN3, _confLc_c08_noN3};
+  autopas::AutoTuner::SearchSpaceType searchSpace{arbitraryConfigurations::_arbitrary_config_2B_6,
+                                                  arbitraryConfigurations::_arbitrary_config_2B_4,
+                                                  arbitraryConfigurations::_arbitrary_config_2B_3};
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
 
   const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
@@ -233,13 +249,15 @@ TEST_F(TuningManagerTest, testForceRetuneBetweenPhases) {
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, verletRebuildFrequency, ""),
       autopas::InteractionTypeOption::pairwise);
 
-  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, verletRebuildFrequency, "");
+  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, verletRebuildFrequency, "",
+                                               autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
 
   const size_t numExpectedTuningIterations = searchSpace.size() * autoTunerInfo.maxSamples;
   testing::NiceMock<MockPairwiseFunctor<Molecule>> functor;
   EXPECT_CALL(functor, isRelevantForTuning()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNewton3()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNonNewton3()).WillRepeatedly(::testing::Return(true));
+  EXPECT_CALL(functor, isVecPatternAllowed(::testing::_)).WillRepeatedly(::testing::Return(true));
 
   size_t iteration = 0;
   // 1. Expect a full tuning phase
@@ -298,20 +316,24 @@ TEST_F(TuningManagerTest, testForceRetuneInPhase) {
   };
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
 
-  const auto searchSpace = {_confLc_c01_noN3, _confLc_c18_noN3, _confLc_c08_noN3};
+  const auto searchSpace = {arbitraryConfigurations::_arbitrary_config_2B_6,
+                            arbitraryConfigurations::_arbitrary_config_2B_4,
+                            arbitraryConfigurations::_arbitrary_config_2B_3};
 
   const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
   tuningManager->addAutoTuner(
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, verletRebuildFrequency, ""),
       autopas::InteractionTypeOption::pairwise);
 
-  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, verletRebuildFrequency, "");
+  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, verletRebuildFrequency, "",
+                                               autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
 
   const size_t numExpectedTuningIterations = searchSpace.size() * autoTunerInfo.maxSamples;
   testing::NiceMock<MockPairwiseFunctor<Molecule>> functor;
   EXPECT_CALL(functor, isRelevantForTuning()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNewton3()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNonNewton3()).WillRepeatedly(::testing::Return(true));
+  EXPECT_CALL(functor, isVecPatternAllowed(::testing::_)).WillRepeatedly(::testing::Return(true));
 
   // Do part of the tuning phase. After the loop we should be in the middle of sampling the second configuration.
   ASSERT_GT(autoTunerInfo.maxSamples, 1);
@@ -355,7 +377,7 @@ TEST_F(TuningManagerTest, testAllConfigurations) {
       .verletSkin = .2,
   };
   constexpr autopas::AutoTunerInfo autoTunerInfo{
-      .tuningInterval = 1000,
+      .tuningInterval = std::numeric_limits<unsigned int>::max(),
       .maxSamples = 2,
   };
 
@@ -364,6 +386,7 @@ TEST_F(TuningManagerTest, testAllConfigurations) {
   EXPECT_CALL(functor, isRelevantForTuning()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNewton3()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNonNewton3()).WillRepeatedly(::testing::Return(true));
+  EXPECT_CALL(functor, isVecPatternAllowed(::testing::_)).WillRepeatedly(::testing::Return(true));
   // Need to resize cells during loading, otherwise we get exceptions in SoAFunctors
   EXPECT_CALL(functor, SoALoader(::testing::Matcher<autopas::ReferenceParticleCell<Molecule> &>(_), _, _, _))
       .Times(testing::AtLeast(1))
@@ -373,94 +396,175 @@ TEST_F(TuningManagerTest, testAllConfigurations) {
       .Times(testing::AtLeast(1))
       .WillRepeatedly(
           testing::WithArgs<0, 1>(testing::Invoke([](auto &cell, auto &buf) { buf.resizeArrays(cell.size()); })));
-  const auto searchSpace = autopas::SearchSpaceGenerators::cartesianProduct(
-      autopas::ContainerOption::getAllOptions(), autopas::TraversalOption::getAllOptions(),
-      autopas::LoadEstimatorOption::getAllOptions(), autopas::DataLayoutOption::getAllOptions(),
-      autopas::Newton3Option::getAllOptions(), &cellSizeFactors, autopas::InteractionTypeOption::pairwise);
+
+  const auto searchSpace = generateAllValidConfigurations(autopas::InteractionTypeOption::pairwise);
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
   auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
   tuningManager->addAutoTuner(
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, rebuildFrequency, ""),
       autopas::InteractionTypeOption::pairwise);
-  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "");
+  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "",
+                                               autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
   autopas::Logger::get()->set_level(autopas::Logger::LogLevel::off);
 
   std::map<autopas::ContainerOption, size_t> configsPerContainer;
 
-  // number of configs manually counted:
+  // Number of configs manually counted:
+  // Configurations considered valid by cartesian product but are typically invalid due to
+  // Traversal::isApplicableToDomain are still included in this count.
   //
-  // Direct Sum:            ds_sequential               (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
+  // Direct Sum:            ds_sequential               (AoS <=> SoA x 1 vecPat, newton3 <=> noNewton3)       =   4
+  //   Subtotal:                                                                                              =   4
+  // Direct Sum only supports CSF 1 => Multiply by 1
+
   configsPerContainer[autopas::ContainerOption::directSum] = 4;
-  // LinkedCells:           lc_c08                      (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        lc_sliced                   (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        lc_sliced_balanced          (AoS <=> SoA, newton3 <=> noNewton3, 2 heuristics)   = 8
-  //                        lc_sliced_c02               (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        lc_c18                      (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        lc_c01                      (AoS <=> SoA, noNewton3)                             = 2
-  //                        lc_c01_combined_SoA         (SoA, noNewton3)                                     = 1
-  //                        lc_c04                      (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        lc_c04_combined_SoA         (SoA, newton3 <=> noNewton3)                         = 2
-  //                        lc_c04_HCP                  (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  configsPerContainer[autopas::ContainerOption::linkedCells] = 37;
-  // same as linked Cells but load estimator stuff is currently missing
+  // LinkedCells:           lc_c08                      (AoS <=> SoA x 4 vecPat, newton3 <=> noNewton3)       =  10
+  //                        lc_sliced                   (AoS <=> SoA x 4 vecPat, newton3 <=> noNewton3)       =  10
+  //                        lc_sliced_balanced          (AoS <=> SoA x 4 vecPat, newton3 <=> noNewton3,
+  //                                                     2 LB heuristics)                                     =  20
+  //                        lc_sliced_c02               (AoS <=> SoA x 4 vecPat, newton3 <=> noNewton3)       =  10
+  //                        lc_c18                      (AoS <=> SoA x 4 vecPat, newton3 <=> noNewton3)       =  10
+  //                        lc_c01                      (AoS <=> SoA x 4 vecPat, noNewton3)                   =   5
+  //                        lc_c01_combined_SoA         (SoA x 4 vecPat, noNewton3)                           =   4
+  //                        lc_c04                      (AoS <=> SoA x 4 vecPat, newton3 <=> noNewton3) *     =  10
+  //                        lc_c04_combined_SoA         (SoA x 4 vecPat, newton3 <=> noNewton3)         *     =   8
+  //                        lc_c04_HCP                  (AoS <=> SoA x 4 vecPat, newton3 <=> noNewton3) *     =  10
+  //   Subtotal:                                                                                              =  97
+  // Linked Cells supports all CSFs (i.e. 0.5, 1.0, 1.5) => Multiply by 3
+  // * C04 traversals will almost always not support CSF 0.5, but these will be excluded later.
+  configsPerContainer[autopas::ContainerOption::linkedCells] = 291;
+
+  // Linked Cells References:
+  // same as linked Cells but without the squaredParticlesPerCell load estimator for sliced_balanced (-10 * 3  = -30)
   configsPerContainer[autopas::ContainerOption::linkedCellsReferences] =
-      configsPerContainer[autopas::ContainerOption::linkedCells] - 4;
-  // VerletLists:           vl_list_iteration           (AoS <=> SoA, noNewton3)                             = 2
-  configsPerContainer[autopas::ContainerOption::verletLists] = 2;
-  // VerletListsCells:      vlc_sliced                  (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        vlc_sliced_balanced         (AoS <=> SoA, newton3 <=> noNewton3, 3 heuristics)   = 12
-  //                        vlc_sliced_colored          (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        vlc_c18                     (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        vlc_c01                     (AoS <=> SoA, noNewton3)                             = 2
-  //                        vlc_c08                     (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  configsPerContainer[autopas::ContainerOption::verletListsCells] = 30;
-  // VerletClusterLists:    vcl_cluster_iteration       (AoS <=> SoA, noNewton3)                             = 2
-  //                        vcl_c06                     (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        vcl_c01_balanced            (AoS <=> SoA, noNewton3)                             = 2
-  //                        vcl_sliced                  (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        vcl_sliced_c02              (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        vcl_sliced_balanced         (AoS <=> SoA, newton3 <=> noNewton3, 2 heuristics)   = 8
-  configsPerContainer[autopas::ContainerOption::verletClusterLists] = 24;
-  // VarVerletListsAsBuild: vvl_as_built                (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  configsPerContainer[autopas::ContainerOption::varVerletListsAsBuild] = 4;
+      configsPerContainer[autopas::ContainerOption::linkedCells] - 30;
 
-  // PairwiseVerletLists:   vlp_sliced                  (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        vlp_sliced_balanced         (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        vlp_sliced_colored          (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        vlp_c18                     (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  //                        vlp_c01                     (AoS <=> SoA, noNewton3)                             = 2
-  //                        vlp_c08                     (AoS <=> SoA, newton3 <=> noNewton3)                 = 4
-  configsPerContainer[autopas::ContainerOption::pairwiseVerletLists] = 22;
+  // VerletLists:           vl_list_iteration           (AoS <=> SoA x 1 vecPat, noNewton3)                   =   2
+  // VerletLists:           vl_list_iteration_27        (AoS <=> SoA, newton3 <=> noNewton3)                  =   4
+  //   Subtotal:                                                                                              =   6
+  // Verlet Lists only supports CSF >= 1 (i.e. 1.0, 1.5) => Multiply by 2
+  configsPerContainer[autopas::ContainerOption::verletLists] = 12;
 
-  // Octree:                ot_c01                      (AoS <=> SoA, noNewton3)                             = 2
-  //                        ot_c18                      (AoS <=> SoA, newton3)                               = 2
-  configsPerContainer[autopas::ContainerOption::octree] = 4;
+  // VerletListsCells:      vlc_sliced                  (AoS <=> SoA x 1 vecPat, newton3 <=> noNewton3)       =   4
+  //                        vlc_sliced_balanced         (AoS <=> SoA x 1 vecPat, newton3 <=> noNewton3,
+  //                                                     3 LB heuristics)                                     =  12
+  //                        vlc_sliced_colored          (AoS <=> SoA x 1 vecPat, newton3 <=> noNewton3)       =   4
+  //                        vlc_c18                     (AoS <=> SoA x 1 vecPat, newton3 <=> noNewton3)       =   4
+  //                        vlc_c01                     (AoS <=> SoA x 1 vecPat, noNewton3)                   =   2
+  //                        vlc_c08                     (AoS <=> SoA x 1 vecPat, newton3 <=> noNewton3)       =   4
+  //   Subtotal:                                                                                              =  30
+  // Verlet Lists Cells only supports CSF >= 1 (i.e. 1.0, 1.5) => Multiply by 2
+  configsPerContainer[autopas::ContainerOption::verletListsCells] = 60;
+
+  // VerletClusterLists:    vcl_cluster_iteration       (AoS <=> SoA x 4 vecPat, noNewton3)                   =   5
+  //                        vcl_c06                     (AoS <=> SoA x 4 vecPat, newton3 <=> noNewton3)       =  10
+  //                        vcl_c01_balanced            (AoS <=> SoA x 4 vecPat, noNewton3)                   =   5
+  //                        vcl_sliced                  (AoS <=> SoA x 4 vecPat, newton3 <=> noNewton3)       =  10
+  //                        vcl_sliced_c02              (AoS <=> SoA x 4 vecPat, newton3 <=> noNewton3)       =  10
+  //                        vcl_sliced_balanced         (AoS <=> SoA x 4 vecPat, newton3 <=> noNewton3,
+  //                                                     2 LB heuristics)                                     =  20
+  //   Subtotal:                                                                                              =  60
+  // Verlet Cluster Lists only support CSF 1 => Multiply by 1
+  configsPerContainer[autopas::ContainerOption::verletClusterLists] = 60;
+
+  // VarVerletListsAsBuild: vvl_as_built                (AoS <=> SoA x 1 vecPat, newton3 <=> noNewton3)       =   4
+  //   Subtotal:                                                                                              =   4
+  // Var Verlet Lists only supports CSF >= 1 (i.e. 1.0, 1.5) => Multiply by 2
+  configsPerContainer[autopas::ContainerOption::varVerletListsAsBuild] = 8;
+
+  // PairwiseVerletLists:   vlp_sliced                  (AoS <=> SoA x 1 vecPat, newton3 <=> noNewton3)       =   4
+  //                        vlp_sliced_balanced         (AoS <=> SoA x 1 vecPat, newton3 <=> noNewton3)       =   4
+  //                        vlp_sliced_colored          (AoS <=> SoA x 1 vecPat, newton3 <=> noNewton3)       =   4
+  //                        vlp_c18                     (AoS <=> SoA x 1 vecPat, newton3 <=> noNewton3)       =   4
+  //                        vlp_c01                     (AoS <=> SoA x 1 vecPat, noNewton3)                   =   2
+  //                        vlp_c08                     (AoS <=> SoA x 1 vecPat, newton3 <=> noNewton3)       =   4
+  //   Subtotal:                                                                                              =  22
+  // Pairwise Verlet Lists only supports CSF >= 1 (i.e. 1.0, 1.5) => Multiply by 2
+  configsPerContainer[autopas::ContainerOption::pairwiseVerletLists] = 44;
+
+  // Octree:                ot_c01                      (AoS <=> SoA x 4 vecPat, noNewton3)                   =   5
+  //                        ot_c18                      (AoS <=> SoA x 4 vecPat, newton3)                     =   5
+  //   Subtotal:                                                                                              =  10
+  // Octree only supports CSF 1 => Multiply by 1
+  configsPerContainer[autopas::ContainerOption::octree] = 10;
+
+  // --------------- Check that the manually determined values above match that automatically generated ---------------
 
   // check that there is an entry for every container.
   ASSERT_EQ(configsPerContainer.size(), autopas::ContainerOption::getAllOptions().size());
 
+  // Check that there are the correct number of configurations per container, and print detailed breakdowns if not.
+  for (const auto &container : autopas::ContainerOption::getAllOptions()) {
+    const auto expectedNumConfigs = configsPerContainer.at(container);
+
+    const auto actualNumConfigs =
+        std::ranges::count_if(searchSpace, [container](const auto &config) { return config.container == container; });
+
+    auto detailedConfigsPerTraversal = [&]() {
+      // Filter configs for this container and group by traversal
+      auto containerConfigs =
+          searchSpace | std::views::filter([container](const auto &config) { return config.container == container; });
+
+      // Count configurations per traversal
+      std::map<autopas::TraversalOption, size_t> traversalCounts;
+      std::ranges::for_each(containerConfigs,
+                            [&traversalCounts](const auto &config) { ++traversalCounts[config.traversal]; });
+
+      // Build error message
+      std::ostringstream oss;
+      oss << "\n Number of configurations per traversal for this container:";
+      std::ranges::for_each(traversalCounts,
+                            [&](const auto &pair) { oss << "\n  " << pair.first.to_string() << ": " << pair.second; });
+      return oss.str();
+    };
+
+    EXPECT_EQ(actualNumConfigs, expectedNumConfigs)
+        << "Unexpected number of configurations for container " << container.to_string()
+        << ".\n Check that the manually determined values in AutoTunerTest::testAllConfigurations are correct!"
+        << detailedConfigsPerTraversal();
+  }
+
+  // Check that the total number of configurations is correct and stop if not
   const size_t numberOfConfigs = std::accumulate(configsPerContainer.begin(), configsPerContainer.end(), 0ul,
                                                  [](auto acc, auto &pair) { return acc + pair.second; });
   ASSERT_EQ(numberOfConfigs, searchSpace.size())
       << "The calculated number of configurations is not equal to the cross product search space!";
   // total number of possible configurations * number of samples + last iteration after tuning
-  const size_t expectedNumberOfIterations = numberOfConfigs * autoTunerInfo.maxSamples + 1;
+
+  // Manually determine how many configurations will not be applicable to the domain.
+  // As the domain is rather ordinary, this probably will only result from configurations with traversals not supporting
+  // CSF < 1.0, but where the container in general could support this.
+
+  // All LC C04 traversals with CSF 0.5 are expected to not be applicable
+  // => lc_c04 (10), lc_c04_combined_SoA (8), lc_c04_HCP (10) => 28 configurations
+  // Similarly for Linked Cells References => 28 more
+
+  constexpr size_t numConfigsExpectedNotApplicable{56};
+
+  const size_t expectedNumberOfIterations =
+      (numberOfConfigs - numConfigsExpectedNotApplicable) * autoTunerInfo.maxSamples + 1;
+
+  ASSERT_GT(autoTunerInfo.tuningInterval, expectedNumberOfIterations)
+      << "The tuning interval must be greater than the expected number of iterations! Fix this test.";
 
   size_t collectedSamples = 0;
   size_t iterations = 0;
   bool stillTuning = true;
   auto prevConfig = autopas::Configuration();
 
-  while (stillTuning) {
+  // We should have the loop end at iterations == expectedNumberOfIterations, but for ease of debugging we extend this
+  // to double. We don't use a while(stillTuning) to avoid infinite looping.
+  for (; iterations < 2 * expectedNumberOfIterations; ++iterations) {
     if (collectedSamples == autoTunerInfo.maxSamples) {
       collectedSamples = 0;
       logicHandler.getContainer().deleteAllParticles();
     }
 
     // Should not have any leaving particles in this test
-    auto dummyParticlesVec = logicHandler.updateContainer();
+    auto leavingParticlesVec = logicHandler.updateContainer();
+    EXPECT_EQ(leavingParticlesVec.size(), 0)
+        << "A non-zero number of particles have left the container when none should!";
     stillTuning = logicHandler.computeInteractionsPipeline(&functor, autopas::InteractionTypeOption::pairwise);
-    ++iterations;
     ++collectedSamples;
 
     const auto currentConfig = tuningManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise);
@@ -472,6 +576,10 @@ TEST_F(TuningManagerTest, testAllConfigurations) {
         EXPECT_EQ(currentConfig, prevConfig)
             << "Iteration: " << iterations << " collectedSamples: " << collectedSamples;
       }
+    } else {
+      // Increment iteration counter to "complete" this iteration
+      ++iterations;
+      break;
     }
     prevConfig = currentConfig;
   }
@@ -495,8 +603,8 @@ TEST_F(TuningManagerTest, testWillRebuildDL) {
   };
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
   const autopas::AutoTuner::SearchSpaceType searchSpace{
-      _confDs_seq_noN3,
-      _confLc_c08_noN3,
+      arbitraryConfigurations::_arbitrary_config_2B_1,
+      arbitraryConfigurations::_arbitrary_config_2B_3,
   };
 
   const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
@@ -504,12 +612,14 @@ TEST_F(TuningManagerTest, testWillRebuildDL) {
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, rebuildFrequency, ""),
       autopas::InteractionTypeOption::pairwise);
 
-  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "");
+  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "",
+                                               autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
 
   testing::NiceMock<MockPairwiseFunctor<Molecule>> functor;
   EXPECT_CALL(functor, isRelevantForTuning()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNewton3()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNonNewton3()).WillRepeatedly(::testing::Return(true));
+  EXPECT_CALL(functor, isVecPatternAllowed(::testing::_)).WillRepeatedly(::testing::Return(true));
 
   size_t iteration = 0;
   // Intended false positive
@@ -564,9 +674,9 @@ TEST_F(TuningManagerTest, testWillRebuildDDL) {
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
 
   const autopas::AutoTuner::SearchSpaceType searchSpace{
-      _confDs_seq_noN3,
-      _confDs_seq_N3,
-      _confLc_c08_noN3,
+      arbitraryConfigurations::_arbitrary_config_2B_1,
+      arbitraryConfigurations::_arbitrary_config_2B_0,
+      arbitraryConfigurations::_arbitrary_config_2B_3,
   };
 
   const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
@@ -574,12 +684,14 @@ TEST_F(TuningManagerTest, testWillRebuildDDL) {
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, rebuildFrequency, ""),
       autopas::InteractionTypeOption::pairwise);
 
-  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "");
+  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "",
+                                               autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
 
   testing::NiceMock<MockPairwiseFunctor<Molecule>> functor;
   EXPECT_CALL(functor, isRelevantForTuning()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNewton3()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNonNewton3()).WillRepeatedly(::testing::Return(true));
+  EXPECT_CALL(functor, isVecPatternAllowed(::testing::_)).WillRepeatedly(::testing::Return(true));
 
   // updateContainer increments the logic handler's iteration counters for this time step and checks the rebuild
   // conditions afterwards.
@@ -649,9 +761,9 @@ TEST_F(TuningManagerTest, testWillRebuildDDLOneConfigKicked) {
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
 
   const autopas::AutoTuner::SearchSpaceType searchSpace{
-      _confDs_seq_noN3,
-      _confDs_seq_N3,
-      _confLc_c08_N3,
+      arbitraryConfigurations::_arbitrary_config_2B_1,
+      arbitraryConfigurations::_arbitrary_config_2B_0,
+      arbitraryConfigurations::_arbitrary_config_2B_2,
   };
 
   const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
@@ -659,12 +771,14 @@ TEST_F(TuningManagerTest, testWillRebuildDDLOneConfigKicked) {
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, rebuildFrequency, ""),
       autopas::InteractionTypeOption::pairwise);
 
-  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "");
+  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "",
+                                               autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
 
   testing::NiceMock<MockPairwiseFunctor<Molecule>> functor;
   EXPECT_CALL(functor, isRelevantForTuning()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNewton3()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNonNewton3()).WillRepeatedly(::testing::Return(false));
+  EXPECT_CALL(functor, isVecPatternAllowed(::testing::_)).WillRepeatedly(::testing::Return(true));
 
   size_t iteration = 0;
   logicHandler.updateContainer();
@@ -715,20 +829,23 @@ TEST_F(TuningManagerTest, testOneConfig) {
       .maxSamples = 3,
   };
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
-  const auto searchSpace = {_confLc_c08_noN3};
+  const auto searchSpace = {arbitraryConfigurations::_arbitrary_config_2B_3};
   const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
   tuningManager->addAutoTuner(
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, rebuildFrequency, ""),
       autopas::InteractionTypeOption::pairwise);
 
-  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "");
+  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "",
+                                               autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
 
-  EXPECT_EQ(_confLc_c08_noN3, tuningManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise));
+  EXPECT_EQ(arbitraryConfigurations::_arbitrary_config_2B_3,
+            tuningManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise));
 
   testing::NiceMock<MockPairwiseFunctor<Molecule>> functor;
   EXPECT_CALL(functor, isRelevantForTuning()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNewton3()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNonNewton3()).WillRepeatedly(::testing::Return(true));
+  EXPECT_CALL(functor, isVecPatternAllowed(::testing::_)).WillRepeatedly(::testing::Return(true));
 
   size_t numSamples = 0;
   for (int i = 0; i < 5; ++i) {
@@ -737,12 +854,17 @@ TEST_F(TuningManagerTest, testOneConfig) {
     }
     logicHandler.computeInteractionsPipeline(&functor, autopas::InteractionTypeOption::pairwise);
     ++numSamples;
-    EXPECT_EQ(_confLc_c08_noN3, tuningManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise));
+    EXPECT_EQ(arbitraryConfigurations::_arbitrary_config_2B_3,
+              tuningManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise));
   }
 }
 
 /**
  * Generates exactly one valid and one invalid configuration.
+ *
+ * The invalid configuration is rejected indefinitely in the first iteration, which leaves only one configuration. As
+ * the search space was not trivial initially, there are still proper tuning phases, in which this configuration is
+ * sampled.
  */
 TEST_F(TuningManagerTest, testConfigSecondInvalid) {
   constexpr unsigned int rebuildFrequency = 20;
@@ -751,33 +873,112 @@ TEST_F(TuningManagerTest, testConfigSecondInvalid) {
       .boxMax{10., 10., 10.},
   };
   constexpr autopas::AutoTunerInfo autoTunerInfo{
-      .tuningInterval = 1000,
+      .tuningInterval = 10,
       .maxSamples = 3,
   };
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
-  const auto searchSpace = {_confLc_c08_noN3, _confLc_c08_N3};
+  const auto searchSpace = {arbitraryConfigurations::_arbitrary_config_2B_3,
+                            arbitraryConfigurations::_arbitrary_config_2B_2};
   const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
   tuningManager->addAutoTuner(
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, rebuildFrequency, ""),
       autopas::InteractionTypeOption::pairwise);
 
-  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "");
+  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "",
+                                               autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
 
   testing::NiceMock<MockPairwiseFunctor<Molecule>> functor;
 
   EXPECT_CALL(functor, isRelevantForTuning()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNewton3()).WillRepeatedly(::testing::Return(true));
   EXPECT_CALL(functor, allowsNonNewton3()).WillRepeatedly(::testing::Return(false));
+  EXPECT_CALL(functor, isVecPatternAllowed(::testing::_)).WillRepeatedly(::testing::Return(true));
 
-  logicHandler.updateContainer();
-  logicHandler.computeInteractionsPipeline(&functor, autopas::InteractionTypeOption::pairwise);
-  EXPECT_EQ(_confLc_c08_N3, tuningManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise));
-  logicHandler.updateContainer();
-  logicHandler.computeInteractionsPipeline(&functor, autopas::InteractionTypeOption::pairwise);
-  EXPECT_EQ(_confLc_c08_N3, tuningManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise));
-  logicHandler.updateContainer();
-  logicHandler.computeInteractionsPipeline(&functor, autopas::InteractionTypeOption::pairwise);
-  EXPECT_EQ(_confLc_c08_N3, tuningManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise));
+  // In each tuning phase, the remaining configuration is sampled maxSamples times.
+  constexpr size_t numTuningPhases = 2;
+  for (size_t iteration = 0; iteration < numTuningPhases * autoTunerInfo.tuningInterval; ++iteration) {
+    logicHandler.updateContainer();
+    const bool expectTuning = iteration % autoTunerInfo.tuningInterval < autoTunerInfo.maxSamples;
+    EXPECT_EQ(logicHandler.computeInteractionsPipeline(&functor, autopas::InteractionTypeOption::pairwise),
+              expectTuning)
+        << "Iteration " << iteration;
+    EXPECT_EQ(arbitraryConfigurations::_arbitrary_config_2B_2,
+              tuningManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise))
+        << "Iteration " << iteration;
+  }
+}
+
+void TuningManagerTest::testEndingTuningPhaseWithRejectedConfig(bool rejectIndefinitely) const {
+  constexpr autopas::AutoTunerInfo autoTunerInfo{.tuningInterval = 100, .maxSamples = 1};
+  constexpr unsigned int rebuildFrequency = 1;
+  autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
+
+  const autopas::AutoTuner::SearchSpaceType searchSpace{
+      arbitraryConfigurations::_arbitrary_config_2B_0,
+      arbitraryConfigurations::_arbitrary_config_2B_1,
+      arbitraryConfigurations::_arbitrary_config_2B_2,
+      arbitraryConfigurations::_arbitrary_config_2B_5,
+  };
+
+  autopas::TuningManager tuningManager{autoTunerInfo};
+  tuningManager.addAutoTuner(
+      std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, rebuildFrequency, ""),
+      autopas::InteractionTypeOption::pairwise);
+  const auto &autoTuner = *tuningManager.getAutoTuners().at(autopas::InteractionTypeOption::pairwise);
+
+  const autopas::LiveInfo info{};
+  size_t iteration = 0;
+
+  // 1) Sample the first config.
+  EXPECT_TRUE(tuningManager.tune(iteration, info));
+  const auto config1 = tuningManager.getCurrentConfig(autopas::InteractionTypeOption::pairwise);
+  tuningManager.addMeasurement(180, 20, /*neighborListRebuilt*/ true, iteration,
+                               autopas::InteractionTypeOption::pairwise);
+  iteration++;
+
+  // 2) The second config is rejected, which should immediately give the third one.
+  EXPECT_TRUE(tuningManager.tune(iteration, info));
+  const auto config2 = tuningManager.getCurrentConfig(autopas::InteractionTypeOption::pairwise);
+  const auto [config3, stillTuningAfterReject2] =
+      tuningManager.rejectConfiguration(config2, rejectIndefinitely, autopas::InteractionTypeOption::pairwise);
+  EXPECT_TRUE(stillTuningAfterReject2);
+  EXPECT_NE(config3, config1);
+  EXPECT_NE(config3, config2);
+  EXPECT_FALSE(tuningManager.tuningPhaseJustFinished());
+
+  // 3) Sample the third config. Make it faster than the first one, so it becomes the optimum.
+  tuningManager.addMeasurement(90, 10, /*neighborListRebuilt*/ true, iteration,
+                               autopas::InteractionTypeOption::pairwise);
+  iteration++;
+
+  // 4) The final config is rejected, which ends the tuning phase.
+  EXPECT_TRUE(tuningManager.tune(iteration, info));
+  ASSERT_EQ(autoTuner.getConfigQueue().size(), 1) << "The rejected config has to be the last one of the tuning phase.";
+  const auto config4 = tuningManager.getCurrentConfig(autopas::InteractionTypeOption::pairwise);
+  const auto [configAfterReject4, stillTuningAfterReject4] =
+      tuningManager.rejectConfiguration(config4, rejectIndefinitely, autopas::InteractionTypeOption::pairwise);
+  EXPECT_FALSE(stillTuningAfterReject4);
+  EXPECT_EQ(configAfterReject4, config3);
+  EXPECT_TRUE(tuningManager.tuningPhaseJustFinished());
+  iteration++;
+
+  // The best config is used until the next tuning phase.
+  EXPECT_FALSE(tuningManager.tune(iteration, info));
+  EXPECT_FALSE(tuningManager.tuningPhaseJustFinished());
+  EXPECT_EQ(tuningManager.getCurrentConfig(autopas::InteractionTypeOption::pairwise), config3);
+}
+
+/**
+ * Tests that ending a tuning phase with a rejected configuration is handled the same way as ending it with a measured
+ * one.
+ *
+ * Mimics a TuningManager with one AutoTuner trialling four configurations. The second and the final configurations will
+ * be rejected. After the rejection of the final configuration, the tuning phase should be over and the best
+ * configuration should be selected.
+ */
+TEST_F(TuningManagerTest, testEndingTuningPhaseWithRejectedConfig) {
+  testEndingTuningPhaseWithRejectedConfig(true);
+  testEndingTuningPhaseWithRejectedConfig(false);
 }
 
 /**
@@ -795,13 +996,15 @@ TEST_F(TuningManagerTest, testLastConfigThrownOut) {
   };
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
 
-  const auto searchSpace = {_confLc_c08_noN3, _confLc_c18_noN3};
+  const auto searchSpace = {arbitraryConfigurations::_arbitrary_config_2B_3,
+                            arbitraryConfigurations::_arbitrary_config_2B_4};
   const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
   tuningManager->addAutoTuner(
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, rebuildFrequency, ""),
       autopas::InteractionTypeOption::pairwise);
 
-  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "");
+  autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "",
+                                               autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
 
   testing::NiceMock<MockPairwiseFunctor<Molecule>> functor;
   EXPECT_CALL(functor, isRelevantForTuning()).WillRepeatedly(::testing::Return(true));
@@ -826,9 +1029,11 @@ TEST_F(TuningManagerTest, testSetOptimalConfigurationsCommonContainer) {
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies2{};
 
   // Pairwise Search Space
-  const autopas::AutoTuner::SearchSpaceType pairwiseSpace{_confLc_c08_noN3, _confDs_seq_noN3};
+  const autopas::AutoTuner::SearchSpaceType pairwiseSpace{arbitraryConfigurations::_arbitrary_config_2B_3,
+                                                          arbitraryConfigurations::_arbitrary_config_2B_1};
   // Triwise Search Space
-  const autopas::AutoTuner::SearchSpaceType triwiseSpace{_confLc_c01_3b_noN3, _confDs_3b_N3};
+  const autopas::AutoTuner::SearchSpaceType triwiseSpace{arbitraryConfigurations::_arbitrary_config_3B_0,
+                                                         arbitraryConfigurations::_arbitrary_config_3B_1};
 
   auto tunerManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
   tunerManager->addAutoTuner(
@@ -861,8 +1066,10 @@ TEST_F(TuningManagerTest, testSetOptimalConfigurationsCommonContainer) {
   tunerManager->tune(iteration, info);
 
   // Assert both tuners were forcefully locked into the LC container
-  EXPECT_EQ(tunerManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise), _confLc_c08_noN3);
-  EXPECT_EQ(tunerManager->getCurrentConfig(autopas::InteractionTypeOption::triwise), _confLc_c01_3b_noN3);
+  EXPECT_EQ(tunerManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise),
+            arbitraryConfigurations::_arbitrary_config_2B_3);
+  EXPECT_EQ(tunerManager->getCurrentConfig(autopas::InteractionTypeOption::triwise),
+            arbitraryConfigurations::_arbitrary_config_3B_0);
 
   // Assert both tuners correctly exited the tuning phase
   EXPECT_FALSE(tunerManager->getAutoTuners().at(autopas::InteractionTypeOption::pairwise)->inTuningPhase());
@@ -883,9 +1090,11 @@ TEST_F(TuningManagerTest, testSetOptimalConfigurationsDifferentContainers) {
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies2{};
 
   // Pairwise Search Space
-  const autopas::AutoTuner::SearchSpaceType pairwiseSpace{_confLc_c08_noN3, _confDs_seq_noN3};
+  const autopas::AutoTuner::SearchSpaceType pairwiseSpace{arbitraryConfigurations::_arbitrary_config_2B_3,
+                                                          arbitraryConfigurations::_arbitrary_config_2B_1};
   // Triwise Search Space
-  const autopas::AutoTuner::SearchSpaceType triwiseSpace{_confLc_c01_3b_noN3, _confDs_3b_N3};
+  const autopas::AutoTuner::SearchSpaceType triwiseSpace{arbitraryConfigurations::_arbitrary_config_3B_0,
+                                                         arbitraryConfigurations::_arbitrary_config_3B_1};
 
   const auto tunerManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
   tunerManager->addAutoTuner(
@@ -917,8 +1126,10 @@ TEST_F(TuningManagerTest, testSetOptimalConfigurationsDifferentContainers) {
   // triwise functor call is still better, even if we have to rebuild every time.
   tunerManager->tune(iteration, info);
 
-  EXPECT_EQ(tunerManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise), _confDs_seq_noN3);
-  EXPECT_EQ(tunerManager->getCurrentConfig(autopas::InteractionTypeOption::triwise), _confLc_c01_3b_noN3);
+  EXPECT_EQ(tunerManager->getCurrentConfig(autopas::InteractionTypeOption::pairwise),
+            arbitraryConfigurations::_arbitrary_config_2B_1);
+  EXPECT_EQ(tunerManager->getCurrentConfig(autopas::InteractionTypeOption::triwise),
+            arbitraryConfigurations::_arbitrary_config_3B_0);
 
   // Assert both tuners correctly exited the tuning phase
   EXPECT_FALSE(tunerManager->getAutoTuners().at(autopas::InteractionTypeOption::pairwise)->inTuningPhase());
@@ -936,14 +1147,13 @@ TEST_F(TuningManagerTest, testLiveInfoRouting) {
   };
 
   // We need a tuner that actually requests LiveInfo to test the gatekeeper
-  const autopas::AutoTuner::SearchSpaceType searchSpace{_confLc_c08_noN3};
+  const autopas::AutoTuner::SearchSpaceType searchSpace{arbitraryConfigurations::_arbitrary_config_2B_3};
 
-  autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
-
-  // Create and add a dummy tuning strategy that actually requests live info
-  class DummyTuningStrategy : public autopas::TuningStrategyInterface {
+  // Dummy strategy 1: Only needs standard LiveInfo (at the start of a phase)
+  class DummyStrategyLiveInfo : public autopas::TuningStrategyInterface {
+   public:
     bool needsLiveInfo() const override { return true; }
-
+    bool needsDomainSimilarityStatistics() const override { return false; }
     autopas::TuningStrategyOption getOptionType() const override { return autopas::TuningStrategyOption::fullSearch; }
     bool optimizeSuggestions(std::vector<autopas::Configuration> &configQueue,
                              const autopas::EvidenceCollection &evidenceCollection) override {
@@ -955,22 +1165,59 @@ TEST_F(TuningManagerTest, testLiveInfoRouting) {
     }
   };
 
-  tuningStrategies.emplace_back(std::make_unique<DummyTuningStrategy>());
+  // Dummy strategy 2: Only needs Domain Similarity Statistics (before a phase begins)
+  class DummyStrategyDomainStats : public autopas::TuningStrategyInterface {
+   public:
+    bool needsLiveInfo() const override { return false; }
+    bool needsDomainSimilarityStatistics() const override { return true; }
+    autopas::TuningStrategyOption getOptionType() const override { return autopas::TuningStrategyOption::fullSearch; }
+    bool optimizeSuggestions(std::vector<autopas::Configuration> &configQueue,
+                             const autopas::EvidenceCollection &evidenceCollection) override {
+      return true;
+    }
+    bool reset(size_t iteration, size_t tuningPhase, std::vector<autopas::Configuration> &configQueue,
+               const autopas::EvidenceCollection &evidenceCollection) override {
+      return true;
+    }
+  };
 
-  auto autoTuner = std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, 20, "");
+  // Loop over all 4 permutations:
+  // [None, Only LiveInfoStrat, Only DomainStatsStrat, Both]
+  for (const bool includeLiveInfoStrat : {false, true}) {
+    for (const bool includeDomainStatsStrat : {false, true}) {
+      autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
 
-  const auto tunerManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
-  tunerManager->addAutoTuner(std::move(autoTuner), autopas::InteractionTypeOption::pairwise);
+      if (includeLiveInfoStrat) {
+        tuningStrategies.emplace_back(std::make_unique<DummyStrategyLiveInfo>());
+      }
+      if (includeDomainStatsStrat) {
+        tuningStrategies.emplace_back(std::make_unique<DummyStrategyDomainStats>());
+      }
 
-  // Iteration 0: Start of Phase -> Should need info
-  EXPECT_TRUE(tunerManager->needsLiveInfo(0)) << "Manager should request LiveInfo at the start of a phase.";
+      auto autoTuner = std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, 20, "");
 
-  // Iteration 50: Middle of Phase -> Should NOT need info
-  EXPECT_FALSE(tunerManager->needsLiveInfo(50)) << "Manager should block LiveInfo mid-phase.";
+      const auto tunerManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
+      tunerManager->addAutoTuner(std::move(autoTuner), autopas::InteractionTypeOption::pairwise);
 
-  // Iteration 95: Phase about to begin (within 10 steps of interval 100) -> Should need info
-  EXPECT_TRUE(tunerManager->needsLiveInfo(95)) << "Manager should request LiveInfo when a phase is about to begin.";
+      // Iteration 0: Start of Phase -> Should need info ONLY if a strategy requests LiveInfo
+      EXPECT_EQ(tunerManager->needsLiveInfo(0), includeLiveInfoStrat)
+          << "Failed at Iteration 0 with includeLiveInfoStrat=" << includeLiveInfoStrat
+          << " and includeDomainStatsStrat=" << includeDomainStatsStrat;
 
-  // Iteration 100: Start of new Phase -> Should need info
-  EXPECT_TRUE(tunerManager->needsLiveInfo(100)) << "Manager should request LiveInfo at interval boundary.";
+      // Iteration 50: Middle of Phase -> Should ALWAYS be false, regardless of strategies
+      EXPECT_FALSE(tunerManager->needsLiveInfo(50))
+          << "Failed at Iteration 50 with includeLiveInfoStrat=" << includeLiveInfoStrat
+          << " and includeDomainStatsStrat=" << includeDomainStatsStrat;
+
+      // Iteration 95: Phase about to begin -> Should need info ONLY if a strategy requests DomainStats
+      EXPECT_EQ(tunerManager->needsLiveInfo(95), includeDomainStatsStrat)
+          << "Failed at Iteration 95 with includeLiveInfoStrat=" << includeLiveInfoStrat
+          << " and includeDomainStatsStrat=" << includeDomainStatsStrat;
+
+      // Iteration 100: Start of new Phase -> Should need info ONLY if a strategy requests LiveInfo
+      EXPECT_EQ(tunerManager->needsLiveInfo(100), includeLiveInfoStrat)
+          << "Failed at Iteration 100 with includeLiveInfoStrat=" << includeLiveInfoStrat
+          << " and includeDomainStatsStrat=" << includeDomainStatsStrat;
+    }
+  }
 }

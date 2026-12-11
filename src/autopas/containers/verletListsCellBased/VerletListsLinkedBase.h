@@ -10,7 +10,6 @@
 #include "autopas/containers/ParticleContainerInterface.h"
 #include "autopas/containers/linkedCells/LinkedCells.h"
 #include "autopas/utils/ArrayMath.h"
-#include "autopas/utils/ParticleCellHelpers.h"
 #include "autopas/utils/markParticleAsDeleted.h"
 
 namespace autopas {
@@ -43,16 +42,31 @@ class VerletListsLinkedBase : public ParticleContainerInterface<Particle_T> {
    * @param cutoff the cutoff radius of the interaction
    * @param skin   the skin radius
    * @param cellSizeFactor cell size factor relative to cutoff. Verlet lists are only implemented for values >= 1.0
-   * (smaller values are set to 1.0).
    */
   VerletListsLinkedBase(const std::array<double, 3> &boxMin, const std::array<double, 3> &boxMax, const double cutoff,
                         const double skin, const double cellSizeFactor)
       : ParticleContainerInterface<Particle_T>(skin),
         _linkedCells(boxMin, boxMax, cutoff, skin, std::max(1.0, cellSizeFactor)) {
     if (cellSizeFactor < 1.0) {
-      AutoPasLog(DEBUG, "VerletListsLinkedBase: CellSizeFactor smaller 1 detected. Set to 1.");
+      // Throw exception - this config should have been caught by LogicHandler. Note: This is not a fundamental issue
+      // with the algorithm but simply has not been implemented.
+      utils::ExceptionHandler::exception(
+          "Trying to construct a VerletListsLinkedBase with CSF < 1.0! This should never occur as the LogicHandler "
+          "should reject this (as Configuration::hasCompatibleValues should return false).");
     }
   }
+
+  /**
+   * @copydoc autopas::ParticleContainerInterface::setAoSSortingThresholds()
+   * This container does not use a CellFunctor, so the function has no effect here.
+   */
+  void setAoSSortingThresholds(std::shared_ptr<const SortingThresholdInfoInterface> aosSortingThresholds) override {}
+
+  /**
+   * @copydoc autopas::ParticleContainerInterface::setSoASortingThresholds()
+   * This container does not use a CellFunctor, so the function has no effect here.
+   */
+  void setSoASortingThresholds(std::shared_ptr<const SortingThresholdInfoInterface> soaSortingThresholds) override {}
 
   void reserve(size_t numParticles, size_t numParticlesHaloEstimate) override {
     _linkedCells.reserve(numParticles, numParticlesHaloEstimate);
@@ -145,16 +159,14 @@ class VerletListsLinkedBase : public ParticleContainerInterface<Particle_T> {
                                                              boxMax);
   }
 
-  bool deleteParticle(Particle_T &particle) override {
+  void deleteParticle(Particle_T &particle) override {
     // This function doesn't actually delete anything as it would mess up the references in the lists.
     internal::markParticleAsDeleted(particle);
-    return false;
   }
 
-  bool deleteParticle(size_t cellIndex, size_t particleIndex) override {
+  void deleteParticle(size_t cellIndex, size_t particleIndex) override {
     // This function doesn't actually delete anything as it would mess up the references in the lists.
     internal::markParticleAsDeleted(this->_linkedCells.getCells()[cellIndex][particleIndex]);
-    return false;
   }
 
   /**
@@ -177,12 +189,10 @@ class VerletListsLinkedBase : public ParticleContainerInterface<Particle_T> {
    * @return true if a particle was found and updated, false if it was not found.
    */
   bool updateHaloParticle(const Particle_T &haloParticle) override {
-    auto cells = _linkedCells.getCellBlock().getNearbyHaloCells(haloParticle.getR(), this->getVerletSkin());
-    for (auto cellptr : cells) {
-      bool updated = internal::checkParticleInCellAndUpdateByID(*cellptr, haloParticle);
-      if (updated) {
-        return true;
-      }
+    const auto skinHalf = 0.5 * this->getVerletSkin();
+    const bool updateSuccessful = _linkedCells.getCellBlock().updateHaloParticle(haloParticle, skinHalf);
+    if (updateSuccessful) {
+      return true;
     }
     AutoPasLog(TRACE,
                "updateHaloParticle was not able to update particle at "

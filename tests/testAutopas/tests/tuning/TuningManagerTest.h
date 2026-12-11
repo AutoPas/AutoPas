@@ -14,54 +14,13 @@ class TuningManagerTest : public AutoPasTestBase {
   TuningManagerTest() = default;
   ~TuningManagerTest() override = default;
 
-  const double _cellSizeFactor{1.};
-
-  // configurations used throughout various tests
-  const autopas::Configuration _confDs_seq_N3{
-      autopas::ContainerOption::directSum,     _cellSizeFactor,
-      autopas::TraversalOption::ds_sequential, autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,          autopas::Newton3Option::enabled,
-      autopas::InteractionTypeOption::pairwise};
-  const autopas::Configuration _confDs_seq_noN3{
-      autopas::ContainerOption::directSum,     _cellSizeFactor,
-      autopas::TraversalOption::ds_sequential, autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,          autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::pairwise};
-  const autopas::Configuration _confLc_c08_N3{
-      autopas::ContainerOption::linkedCells,   _cellSizeFactor,
-      autopas::TraversalOption::lc_c08,        autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,          autopas::Newton3Option::enabled,
-      autopas::InteractionTypeOption::pairwise};
-  const autopas::Configuration _confLc_c08_noN3{
-      autopas::ContainerOption::linkedCells,   _cellSizeFactor,
-      autopas::TraversalOption::lc_c08,        autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,          autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::pairwise};
-  const autopas::Configuration _confLc_c18_noN3{
-      autopas::ContainerOption::linkedCells,   _cellSizeFactor,
-      autopas::TraversalOption::lc_c18,        autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,          autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::pairwise};
-  const autopas::Configuration _confLc_c18_N3{
-      autopas::ContainerOption::linkedCells,   _cellSizeFactor,
-      autopas::TraversalOption::lc_c18,        autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,          autopas::Newton3Option::enabled,
-      autopas::InteractionTypeOption::pairwise};
-  const autopas::Configuration _confLc_c01_noN3{
-      autopas::ContainerOption::linkedCells,   _cellSizeFactor,
-      autopas::TraversalOption::lc_c01,        autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,          autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::pairwise};
-
-  // Triwise configs:
-  const autopas::Configuration _confLc_c01_3b_noN3{
-      autopas::ContainerOption::linkedCells,  _cellSizeFactor,
-      autopas::TraversalOption::lc_c01,       autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,         autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::triwise};
-  const autopas::Configuration _confDs_3b_N3{
-      autopas::ContainerOption::directSum,     _cellSizeFactor,
-      autopas::TraversalOption::ds_sequential, autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,          autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::triwise};
+  /**
+   * Tests that ending a tuning phase with a rejected configuration is handled correctly.
+   *
+   * Mimics a TuningManager with one AutoTuner trialling four configurations. The second and the final configurations
+   * will be rejected.
+   *
+   * @param rejectIndefinitely Run the test, passing this rejectIndefinitely value to rejectConfiguration
+   */
+  void testEndingTuningPhaseWithRejectedConfig(bool rejectIndefinitely) const;
 };

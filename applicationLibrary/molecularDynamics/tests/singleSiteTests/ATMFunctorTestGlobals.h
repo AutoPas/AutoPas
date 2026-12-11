@@ -9,7 +9,7 @@
 #include <gtest/gtest.h>
 
 #include "ATMFunctorTest.h"
-#include "testingHelpers/commonTypedefs.h"
+#include "commonTypedefs.h"
 
 template <class FuncType>
 class ATMFunctorTestGlobals : public ATMFunctorTest {
