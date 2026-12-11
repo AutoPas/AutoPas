@@ -230,13 +230,12 @@ class KokkosTestParticle {
   }
 
  private:
-
   /**
- * Getter, which returns the value of an attribute using the corresponding attribute name (defined in
- * AttributeNames).
- * @tparam attribute Attribute name.
- * @return Value of the requested attribute.
- */
+   * Getter, which returns the value of an attribute using the corresponding attribute name (defined in
+   * AttributeNames).
+   * @tparam attribute Attribute name.
+   * @return Value of the requested attribute.
+   */
   template <AttributeNames attribute>
   KOKKOS_FUNCTION constexpr auto get() const {
     if constexpr (attribute == AttributeNames::id) {
