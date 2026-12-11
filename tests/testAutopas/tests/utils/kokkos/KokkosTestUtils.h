@@ -26,19 +26,19 @@ namespace kokkosTestUtils {
 /**
  * Particle type used in all Kokkos storage tests.
  */
-using TestParticle = KokkosTestParticle<>;
+using TestParticleFP32 = KokkosTestParticle<float, unsigned int>;
 /**
  * Attribute names of the particle type.
  */
-using Attr = TestParticle::AttributeNames;
+using Attr = TestParticleFP32::AttributeNames;
 /**
  * SoA storage of the particle type.
  */
-using SoA = TestParticle::KokkosSoAArraysType;
+using SoA = TestParticleFP32::KokkosSoAArraysType;
 /**
  * AoS storage of the particle type.
  */
-using AoS = autopas::utils::kokkos::KokkosAoS<TestParticle>;
+using AoS = autopas::utils::kokkos::KokkosAoS<TestParticleFP32>;
 using autopas::utils::kokkos::DeviceExecSpace;
 using autopas::utils::kokkos::HostExecSpace;
 
@@ -96,9 +96,9 @@ KOKKOS_INLINE_FUNCTION ExpectedParticle expectedAt(size_t i, float offset = 0.f)
  * @param i Index of the particle.
  * @return The particle.
  */
-inline TestParticle makeParticle(size_t i) {
+inline TestParticleFP32 makeParticle(size_t i) {
   const auto expected = expectedAt(i);
-  TestParticle particle{};
+  TestParticleFP32 particle{};
   particle.setID(expected.id);
   particle.setR({expected.x, expected.y, expected.z});
   particle.setV({expected.vx, expected.vy, expected.vz});
