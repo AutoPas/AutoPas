@@ -170,10 +170,20 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
   };
 };
 /**
- * Provides a set of all traversals that only support DataLayout AoS.
- * @return
+ * Provides a set of all traversals that only support DataLayout AoS for the given interaction type.
+ * @param interactionType Interaction type for which AoS-only traversals are queried.
+ * @return Set of AoS-only traversals.
  */
-[[maybe_unused]] static std::set<TraversalOption> allTraversalsSupportingOnlyAoS() {
+[[maybe_unused]] static std::set<TraversalOption> allTraversalsSupportingOnlyAoS(
+    const InteractionTypeOption interactionType = InteractionTypeOption::pairwise) {
+  if (interactionType == InteractionTypeOption::triwise) {
+    return {
+        TraversalOption::vl_list_iteration,
+        TraversalOption::vl_list_iteration_c27,
+        TraversalOption::vl_list_intersection,
+        TraversalOption::vl_pair_list_iteration,
+    };
+  }
   return {
       TraversalOption::vl_pair_list_iteration,
       TraversalOption::vl_list_intersection,
