@@ -266,7 +266,7 @@ void ATMFunctorTestGlobals<FuncType>::ATMFunctorTestGlobalsPeriodicBCs(const std
 
   // Get reference globals for both mixed owned/halo triplets
   // Note on virial: W = f_12 * r_12 + f_13 * r_13 + f_23 * r_23
-  // Only for non-periodic BCs, this is equal to W = f_1 * r_1 + f_2 * r_2 + f_3 + r_3
+  // Only for non-periodic BCs, this is equal to W = f_1 * r_1 + f_2 * r_2 + f_3 * r_3
   const auto expectedVirial1 = calculateATMVirialTotal(p1OwnedPos, p2HaloPos, p3HaloPos, cutoff, nu);
   const auto expectedVirial2 = calculateATMVirialTotal(p1HaloPos, p2OwnedPos, p3OwnedPos, cutoff, nu);
 

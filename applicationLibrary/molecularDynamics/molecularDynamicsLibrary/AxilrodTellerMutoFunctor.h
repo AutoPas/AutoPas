@@ -13,7 +13,6 @@
 #include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/ExceptionHandler.h"
 #include "autopas/utils/SoA.h"
-#include "autopas/utils/Timer.h"
 #include "autopas/utils/WrapOpenMP.h"
 
 namespace mdLib {
@@ -329,20 +328,25 @@ class AxilrodTellerMutoFunctor
     const size_t soaSize = soa.size();
 
     // Store pairwise distances in a flattened triangular matrix as a look-up table.
-    std::vector<std::array<SoAFloatPrecision, 4>, autopas::AlignedAllocator<std::array<SoAFloatPrecision, 4>>> soaDists(
-        soaSize * (soaSize - 1) / 2);
-    for (unsigned int i = 0; i < soaSize; ++i) {
-      const size_t baseIndex = i * soaSize - (i * (i + 1) / 2) - i - 1;
-      for (unsigned int j = i + 1; j < soaSize; ++j) {
+    const size_t numPairs = soaSize * (soaSize - 1) / 2;
+    thread_local std::vector<std::array<SoAFloatPrecision, 4>,
+                             autopas::AlignedAllocator<std::array<SoAFloatPrecision, 4>>>
+        soaDists;
+    if (soaDists.size() < numPairs) {
+      soaDists.resize(numPairs);
+    }
+    for (size_t i = 0; i < soaSize; ++i) {
+      const size_t rowOffsetI = i * soaSize - (i * (i + 1) / 2);
+      for (size_t j = i + 1; j < soaSize; ++j) {
         const SoAFloatPrecision distXIJ = xptr[j] - xptr[i];
         const SoAFloatPrecision distYIJ = yptr[j] - yptr[i];
         const SoAFloatPrecision distZIJ = zptr[j] - zptr[i];
         const SoAFloatPrecision distSquaredIJ = distXIJ * distXIJ + distYIJ * distYIJ + distZIJ * distZIJ;
-        soaDists[baseIndex + j] = std::array<SoAFloatPrecision, 4>{distXIJ, distYIJ, distZIJ, distSquaredIJ};
+        soaDists[rowOffsetI + (j - i - 1)] = std::array<SoAFloatPrecision, 4>{distXIJ, distYIJ, distZIJ, distSquaredIJ};
       }
     }
 
-    for (unsigned int i = 0; i < soaSize - 2; ++i) {
+    for (size_t i = 0; i < soaSize - 2; ++i) {
       const auto ownedStateI = ownedStatePtr[i];
       if (ownedStateI == autopas::OwnershipState::dummy) {
         continue;
@@ -351,15 +355,15 @@ class AxilrodTellerMutoFunctor
       SoAFloatPrecision fYAccI = 0.;
       SoAFloatPrecision fZAccI = 0.;
 
-      for (unsigned int j = i + 1; j < soaSize - 1; ++j) {
+      const size_t rowOffsetI = i * soaSize - (i * (i + 1) / 2);
+      for (size_t j = i + 1; j < soaSize - 1; ++j) {
         const auto ownedStateJ = ownedStatePtr[j];
         if (ownedStateJ == autopas::OwnershipState::dummy) {
           continue;
         }
 
         // Get distance from the look-up table
-        const size_t baseIndexI = i * soaSize - (i * (i + 1) / 2) - i - 1;
-        const auto &[distXIJ, distYIJ, distZIJ, distSquaredIJ] = soaDists[baseIndexI + j];
+        const auto &[distXIJ, distYIJ, distZIJ, distSquaredIJ] = soaDists[rowOffsetI + (j - i - 1)];
 
         if constexpr (countFLOPs) {
           ++numDistanceCalculationSum;
@@ -372,13 +376,14 @@ class AxilrodTellerMutoFunctor
         SoAFloatPrecision fYAccJ = 0.;
         SoAFloatPrecision fZAccJ = 0.;
 
-        for (unsigned int k = j + 1; k < soaSize; ++k) {
+        const size_t rowOffsetJ = j * soaSize - (j * (j + 1) / 2);
+        for (size_t k = j + 1; k < soaSize; ++k) {
           const auto ownedStateK = ownedStatePtr[k];
           if (ownedStateK == autopas::OwnershipState::dummy) {
             continue;
           }
 
-          const auto &[distXIK, distYIK, distZIK, distSquaredIK] = soaDists[baseIndexI + k];
+          const auto &[distXIK, distYIK, distZIK, distSquaredIK] = soaDists[rowOffsetI + (k - i - 1)];
 
           if constexpr (countFLOPs) {
             ++numDistanceCalculationSum;
@@ -387,8 +392,7 @@ class AxilrodTellerMutoFunctor
             continue;
           }
 
-          const size_t baseIndexJ = j * soaSize - (j * (j + 1) / 2) - j - 1;
-          const auto &[distXJK, distYJK, distZJK, distSquaredJK] = soaDists[baseIndexJ + k];
+          const auto &[distXJK, distYJK, distZJK, distSquaredJK] = soaDists[rowOffsetJ + (k - j - 1)];
 
           if constexpr (countFLOPs) {
             ++numDistanceCalculationSum;
@@ -766,7 +770,7 @@ class AxilrodTellerMutoFunctor
     size_t soa2Size = soa2.size();
 
     //// CASE 1: Particle i is the single particle in SoA1, j and k are in SoA2
-    for (auto i = 0; i < soa1Size; ++i) {
+    for (size_t i = 0; i < soa1Size; ++i) {
       const auto ownedStateI = ownedStatePtr1[i];
       if (ownedStateI == autopas::OwnershipState::dummy) {
         continue;
@@ -781,7 +785,7 @@ class AxilrodTellerMutoFunctor
       SoAFloatPrecision fyAccI = 0.0;
       SoAFloatPrecision fzAccI = 0.0;
 
-      for (auto j = 0; j < soa2Size; ++j) {
+      for (size_t j = 0; j < soa2Size; ++j) {
         const auto ownedStateJ = ownedStatePtr2[j];
         if (ownedStateJ == autopas::OwnershipState::dummy) {
           continue;
@@ -809,7 +813,7 @@ class AxilrodTellerMutoFunctor
         SoAFloatPrecision fzAccJ = 0.0;
 
 #pragma omp simd reduction (+:fxAccI, fyAccI, fzAccI, fxAccJ, fyAccJ, fzAccJ, potentialEnergySum, virialSumX, virialSumY, virialSumZ)
-        for (auto k = j + 1; k < soa2Size; ++k) {
+        for (size_t k = j + 1; k < soa2Size; ++k) {
           const auto ownedStateK = ownedStatePtr2[k];
           if (ownedStateK == autopas::OwnershipState::dummy) {
             continue;
@@ -947,7 +951,7 @@ class AxilrodTellerMutoFunctor
     }
 
     //// CASE 2: Particle i is the single particle in SoA2, j and k are in SoA1
-    for (auto i = 0; i < soa2Size; ++i) {
+    for (size_t i = 0; i < soa2Size; ++i) {
       const auto ownedStateI = ownedStatePtr2[i];
       if (ownedStateI == autopas::OwnershipState::dummy) {
         continue;
@@ -963,7 +967,7 @@ class AxilrodTellerMutoFunctor
       SoAFloatPrecision fzAccI = 0.0;
 
       // Step 2: Iterate over unique pairs in the neighbor list
-      for (auto k = 0; k < soa1Size; ++k) {
+      for (size_t k = 0; k < soa1Size; ++k) {
         const auto ownedStateK = ownedStatePtr1[k];
         if (ownedStateK == autopas::OwnershipState::dummy) {
           continue;
@@ -992,7 +996,7 @@ class AxilrodTellerMutoFunctor
         SoAFloatPrecision fzAccK = 0.0;
 
 #pragma omp simd reduction (+:fxAccK, fyAccK, fzAccK, fxAccI, fyAccI, fzAccI, potentialEnergySum, virialSumX, virialSumY, virialSumZ)
-        for (auto j = k + 1; j < soa1Size; ++j) {
+        for (size_t j = k + 1; j < soa1Size; ++j) {
           const auto ownedStateJ = ownedStatePtr1[j];
           if (ownedStateJ == autopas::OwnershipState::dummy) {
             continue;

@@ -8,6 +8,8 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "ATMFunctorTest.h"
 #include "commonTypedefs.h"
 

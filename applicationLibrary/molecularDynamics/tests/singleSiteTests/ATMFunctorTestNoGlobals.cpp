@@ -332,11 +332,14 @@ TYPED_TEST_P(ATMFunctorTestNoGlobals, testSoANoGlobalsATM) {
     ///// First Iteration /////
 
     loadParticlesToSoA();
-    // Perform the interaction based on the soa functor type - Skip if not yet implemented
+    // Perform the interaction based on the soa functor type - only Verlet is allowed to be unimplemented
     if (auto msg = this->shouldSkipIfNotImplemented([&]() { computeFunctorInteractions(cell1, cell2, cell3); });
-        msg != "") {
-      std::cout << msg << std::endl;
-      continue;
+        not msg.empty()) {
+      if (soaFunctorType == TestType::SoAFunctorType::verlet) {
+        std::cout << msg << std::endl;
+        continue;
+      }
+      FAIL() << msg;
     }
     extractParticlesFromSoA();
 

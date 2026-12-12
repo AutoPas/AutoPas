@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <string>
+
 #include "AutoPasTestBase.h"
 #include "autopas/options/DataLayoutOption.h"
 

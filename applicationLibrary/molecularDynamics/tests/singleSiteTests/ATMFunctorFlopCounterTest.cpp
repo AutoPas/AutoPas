@@ -306,16 +306,16 @@ void ATMFunctorFlopCounterTest::testFLOPCounterSoAOMP(bool newton3) {
   cell3.addParticle(p6);
 
   autopas::FullParticleCell<Molecule> cell4;
-  cell3.addParticle(p7);
-  cell3.addParticle(p8);
-  cell3.addParticle(p9);
+  cell4.addParticle(p7);
+  cell4.addParticle(p8);
+  cell4.addParticle(p9);
 
   autopas::FullParticleCell<Molecule> cell5;
-  cell4.addParticle(p10);
-  cell4.addParticle(p11);
+  cell5.addParticle(p10);
+  cell5.addParticle(p11);
 
   autopas::FullParticleCell<Molecule> cell6;
-  cell5.addParticle(p12);
+  cell6.addParticle(p12);
 
   atmFunctor.SoALoader(cell1, cell1._particleSoABuffer, 0, /*skipSoAResize*/ false);
   atmFunctor.SoALoader(cell2, cell2._particleSoABuffer, 0, /*skipSoAResize*/ false);
@@ -403,24 +403,10 @@ TEST_P(ATMFunctorFlopCounterTest, testFLOPCountingAoSOMP) {
  */
 TEST_P(ATMFunctorFlopCounterTest, testFLOPCountingSoAOMP) {
   const auto [newton3, calculateGlobals] = GetParam();
-  auto functorFunctionOptions = {ATMFunctorFlopCounterTest::FunctorFunction::soaSingle,
-                                 ATMFunctorFlopCounterTest::FunctorFunction::soaPair,
-                                 ATMFunctorFlopCounterTest::FunctorFunction::soaTriple};
-
-  for (auto functorOption : functorFunctionOptions) {
-    if (calculateGlobals) {
-      if (functorOption == verlet) {
-        ATMFunctorFlopCounterTest::testFLOPCounterSoAVerletOMP<true>(newton3);
-      } else {
-        ATMFunctorFlopCounterTest::testFLOPCounterSoAOMP<true>(newton3);
-      }
-    } else {
-      if (functorOption == verlet) {
-        ATMFunctorFlopCounterTest::testFLOPCounterSoAVerletOMP<false>(newton3);
-      } else {
-        ATMFunctorFlopCounterTest::testFLOPCounterSoAOMP<false>(newton3);
-      }
-    }
+  if (calculateGlobals) {
+    ATMFunctorFlopCounterTest::testFLOPCounterSoAOMP<true>(newton3);
+  } else {
+    ATMFunctorFlopCounterTest::testFLOPCounterSoAOMP<false>(newton3);
   }
 }
 

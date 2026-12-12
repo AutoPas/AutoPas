@@ -8,6 +8,8 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "AutoPasTestBase.h"
 #include "autopas/utils/ExceptionHandler.h"
 #include "molecularDynamicsLibrary/AxilrodTellerMutoFunctor.h"
