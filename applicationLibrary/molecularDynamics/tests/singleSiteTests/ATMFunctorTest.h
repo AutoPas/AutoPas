@@ -12,8 +12,8 @@
 
 #include "AutoPasTestBase.h"
 #include "autopas/utils/ExceptionHandler.h"
-#include "molecularDynamicsLibrary/AxilrodTellerMutoFunctor.h"
 #include "commonTypedefs.h"
+#include "molecularDynamicsLibrary/AxilrodTellerMutoFunctor.h"
 
 class ATMFunctorTest : public AutoPasTestBase {
  public:
