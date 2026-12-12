@@ -247,20 +247,30 @@ void ATMFunctorFlopCounterTest::testFLOPCounterSoA(bool newton3, FunctorFunction
   constexpr int numFLOPsPerN3KernelCall = 100;
   constexpr int numFLOPsPerNoN3GlobalsCall = 13;
   constexpr int numFLOPsPerN3GlobalsCall = 33;
-  // Maximum number of FLOPs computed with the maximum number of distance calculations
-  const auto expectedFlopsMax =
-      maxNumDistanceCalculations * numFLOPsPerDistanceCalc + expectedN3KernelCalls * numFLOPsPerN3KernelCall +
-      expectedNoN3KernelCalls * numFLOPsPerNoN3KernelCall + expectedN3GlobalsCalcs * numFLOPsPerN3GlobalsCall +
-      expectedNoN3GlobalsCalcs * numFLOPsPerNoN3GlobalsCall;
-  // Minimum number of FLOPs assumes just one distance calculation per triplet
-  const auto expectedFlopsMin =
-      expectedNumTriplets * numFLOPsPerDistanceCalc + expectedN3KernelCalls * numFLOPsPerN3KernelCall +
-      expectedNoN3KernelCalls * numFLOPsPerNoN3KernelCall + expectedN3GlobalsCalcs * numFLOPsPerN3GlobalsCall +
-      expectedNoN3GlobalsCalcs * numFLOPsPerNoN3GlobalsCall;
+  if (functorFunctionType == soaSingle) {
+    // SoAFunctorSingle builds a pairwise distance LUT for small cells: 4 * 3 / 2 = 6 distance calculations.
+    constexpr size_t expectedSingleDistanceCalcs = 6;
+    const auto expectedSingleFlops =
+        expectedSingleDistanceCalcs * numFLOPsPerDistanceCalc + expectedN3KernelCalls * numFLOPsPerN3KernelCall +
+        expectedNoN3KernelCalls * numFLOPsPerNoN3KernelCall + expectedN3GlobalsCalcs * numFLOPsPerN3GlobalsCall +
+        expectedNoN3GlobalsCalcs * numFLOPsPerNoN3GlobalsCall;
+    ASSERT_EQ(countedFlops, expectedSingleFlops) << "Tested for " << to_string(functorFunctionType);
+  } else {
+    // Maximum number of FLOPs computed with the maximum number of distance calculations
+    const auto expectedFlopsMax =
+        maxNumDistanceCalculations * numFLOPsPerDistanceCalc + expectedN3KernelCalls * numFLOPsPerN3KernelCall +
+        expectedNoN3KernelCalls * numFLOPsPerNoN3KernelCall + expectedN3GlobalsCalcs * numFLOPsPerN3GlobalsCall +
+        expectedNoN3GlobalsCalcs * numFLOPsPerNoN3GlobalsCall;
+    // Minimum number of FLOPs assumes just one distance calculation per triplet
+    const auto expectedFlopsMin =
+        expectedNumTriplets * numFLOPsPerDistanceCalc + expectedN3KernelCalls * numFLOPsPerN3KernelCall +
+        expectedNoN3KernelCalls * numFLOPsPerNoN3KernelCall + expectedN3GlobalsCalcs * numFLOPsPerN3GlobalsCall +
+        expectedNoN3GlobalsCalcs * numFLOPsPerNoN3GlobalsCall;
 
-  // We cannot predict the exact number of FLOPs as distance checks can be 1, 2 or 3 per triplet
-  ASSERT_LE(countedFlops, expectedFlopsMax) << "Tested for " << to_string(functorFunctionType);
-  ASSERT_GE(countedFlops, expectedFlopsMin) << "Tested for " << to_string(functorFunctionType);
+    // We cannot predict the exact number of FLOPs as distance checks can be 1, 2 or 3 per triplet
+    ASSERT_LE(countedFlops, expectedFlopsMax) << "Tested for " << to_string(functorFunctionType);
+    ASSERT_GE(countedFlops, expectedFlopsMin) << "Tested for " << to_string(functorFunctionType);
+  }
 
   const auto expectedHitRate =
       (static_cast<double>(expectedN3KernelCalls) + static_cast<double>(expectedNoN3KernelCalls)) /

@@ -327,148 +327,243 @@ class AxilrodTellerMutoFunctor
     const SoAFloatPrecision const_nu = _nu;
     const size_t soaSize = soa.size();
 
-    // Store pairwise distances in a flattened triangular matrix as a look-up table.
-    const size_t numPairs = soaSize * (soaSize - 1) / 2;
-    thread_local std::vector<std::array<SoAFloatPrecision, 4>,
-                             autopas::AlignedAllocator<std::array<SoAFloatPrecision, 4>>>
-        soaDists;
-    if (soaDists.size() < numPairs) {
-      soaDists.resize(numPairs);
-    }
-    for (size_t i = 0; i < soaSize; ++i) {
-      const size_t rowOffsetI = i * soaSize - (i * (i + 1) / 2);
-      for (size_t j = i + 1; j < soaSize; ++j) {
-        const SoAFloatPrecision distXIJ = xptr[j] - xptr[i];
-        const SoAFloatPrecision distYIJ = yptr[j] - yptr[i];
-        const SoAFloatPrecision distZIJ = zptr[j] - zptr[i];
-        const SoAFloatPrecision distSquaredIJ = distXIJ * distXIJ + distYIJ * distYIJ + distZIJ * distZIJ;
-        soaDists[rowOffsetI + (j - i - 1)] = std::array<SoAFloatPrecision, 4>{distXIJ, distYIJ, distZIJ, distSquaredIJ};
+    auto evaluateTriplet = [&](size_t i, size_t j, size_t k, autopas::OwnershipState ownedStateI,
+                               autopas::OwnershipState ownedStateJ, autopas::OwnershipState ownedStateK,
+                               SoAFloatPrecision distXIJ, SoAFloatPrecision distYIJ, SoAFloatPrecision distZIJ,
+                               SoAFloatPrecision distSquaredIJ, SoAFloatPrecision distXIK, SoAFloatPrecision distYIK,
+                               SoAFloatPrecision distZIK, SoAFloatPrecision distSquaredIK, SoAFloatPrecision distXJK,
+                               SoAFloatPrecision distYJK, SoAFloatPrecision distZJK, SoAFloatPrecision distSquaredJK,
+                               SoAFloatPrecision &fXAccI, SoAFloatPrecision &fYAccI, SoAFloatPrecision &fZAccI,
+                               SoAFloatPrecision &fXAccJ, SoAFloatPrecision &fYAccJ, SoAFloatPrecision &fZAccJ) {
+      SoAFloatPrecision nu = const_nu;
+      if constexpr (useMixing) {
+        nu = _PPLibrary->getMixingNu(typeptr[i], typeptr[j], typeptr[k]);
       }
-    }
 
-    for (size_t i = 0; i < soaSize - 2; ++i) {
-      const auto ownedStateI = ownedStatePtr[i];
-      if (ownedStateI == autopas::OwnershipState::dummy) {
-        continue;
+      SoAFloatPrecision forceIX, forceIY, forceIZ;
+      SoAFloatPrecision forceJX, forceJY, forceJZ;
+      SoAFloatPrecision factor, allDotProducts, allDistsSquared;
+      SoAKernelN3(distXIJ, distYIJ, distZIJ, distXJK, distYJK, distZJK, -distXIK, -distYIK, -distZIK, distSquaredIJ,
+                  distSquaredJK, distSquaredIK, nu, forceIX, forceIY, forceIZ, forceJX, forceJY, forceJZ, factor,
+                  allDotProducts, allDistsSquared);
+
+      fXAccI += forceIX;
+      fYAccI += forceIY;
+      fZAccI += forceIZ;
+
+      fXAccJ += forceJX;
+      fYAccJ += forceJY;
+      fZAccJ += forceJZ;
+
+      const SoAFloatPrecision forceKX = -(forceIX + forceJX);
+      const SoAFloatPrecision forceKY = -(forceIY + forceJY);
+      const SoAFloatPrecision forceKZ = -(forceIZ + forceJZ);
+
+      fxptr[k] += forceKX;
+      fyptr[k] += forceKY;
+      fzptr[k] += forceKZ;
+
+      if constexpr (countFLOPs) {
+        ++numKernelCallsN3Sum;
       }
-      SoAFloatPrecision fXAccI = 0.;
-      SoAFloatPrecision fYAccI = 0.;
-      SoAFloatPrecision fZAccI = 0.;
 
-      const size_t rowOffsetI = i * soaSize - (i * (i + 1) / 2);
-      for (size_t j = i + 1; j < soaSize - 1; ++j) {
-        const auto ownedStateJ = ownedStatePtr[j];
-        if (ownedStateJ == autopas::OwnershipState::dummy) {
-          continue;
+      if constexpr (calculateGlobals) {
+        const SoAFloatPrecision potentialEnergy3 = factor * (allDistsSquared - 3.0 * allDotProducts);
+        if (ownedStateI == autopas::OwnershipState::owned) {
+          potentialEnergySum += potentialEnergy3;
+          virialSumX += forceIX * (-distXIK - distXIJ);
+          virialSumY += forceIY * (-distYIK - distYIJ);
+          virialSumZ += forceIZ * (-distZIK - distZIJ);
         }
-
-        // Get distance from the look-up table
-        const auto &[distXIJ, distYIJ, distZIJ, distSquaredIJ] = soaDists[rowOffsetI + (j - i - 1)];
+        if (ownedStateJ == autopas::OwnershipState::owned) {
+          potentialEnergySum += potentialEnergy3;
+          virialSumX += forceJX * (distXIJ - distXJK);
+          virialSumY += forceJY * (distYIJ - distYJK);
+          virialSumZ += forceJZ * (distZIJ - distZJK);
+        }
+        if (ownedStateK == autopas::OwnershipState::owned) {
+          potentialEnergySum += potentialEnergy3;
+          virialSumX += forceKX * (distXJK + distXIK);
+          virialSumY += forceKY * (distYJK + distYIK);
+          virialSumZ += forceKZ * (distZJK + distZIK);
+        }
 
         if constexpr (countFLOPs) {
-          ++numDistanceCalculationSum;
+          ++numGlobalCalcsSum;
         }
-        if (distSquaredIJ > cutoffSquared) {
+      }
+    };
+
+    // Bound the O(N^2) pairwise LUT scratch buffer (~16 MiB at 1024 particles) so large views (e.g., DirectSum)
+    // fall back to an O(1)-memory on-demand distance path.
+    constexpr size_t maxLUTParticles = 1024;
+    if (soaSize <= maxLUTParticles) {
+      // Store pairwise distances in a flattened triangular matrix as a look-up table.
+      const size_t numPairs = soaSize * (soaSize - 1) / 2;
+      thread_local std::vector<std::array<SoAFloatPrecision, 4>,
+                               autopas::AlignedAllocator<std::array<SoAFloatPrecision, 4>>>
+          soaDists;
+      if (soaDists.size() < numPairs) {
+        soaDists.resize(numPairs);
+      }
+      for (size_t i = 0; i < soaSize; ++i) {
+        if (ownedStatePtr[i] == autopas::OwnershipState::dummy) {
           continue;
         }
-
-        SoAFloatPrecision fXAccJ = 0.;
-        SoAFloatPrecision fYAccJ = 0.;
-        SoAFloatPrecision fZAccJ = 0.;
-
-        const size_t rowOffsetJ = j * soaSize - (j * (j + 1) / 2);
-        for (size_t k = j + 1; k < soaSize; ++k) {
-          const auto ownedStateK = ownedStatePtr[k];
-          if (ownedStateK == autopas::OwnershipState::dummy) {
+        const size_t rowOffsetI = i * soaSize - (i * (i + 1) / 2);
+        for (size_t j = i + 1; j < soaSize; ++j) {
+          if (ownedStatePtr[j] == autopas::OwnershipState::dummy) {
             continue;
           }
-
-          const auto &[distXIK, distYIK, distZIK, distSquaredIK] = soaDists[rowOffsetI + (k - i - 1)];
-
+          const SoAFloatPrecision distXIJ = xptr[j] - xptr[i];
+          const SoAFloatPrecision distYIJ = yptr[j] - yptr[i];
+          const SoAFloatPrecision distZIJ = zptr[j] - zptr[i];
+          const SoAFloatPrecision distSquaredIJ = distXIJ * distXIJ + distYIJ * distYIJ + distZIJ * distZIJ;
+          soaDists[rowOffsetI + (j - i - 1)] =
+              std::array<SoAFloatPrecision, 4>{distXIJ, distYIJ, distZIJ, distSquaredIJ};
           if constexpr (countFLOPs) {
             ++numDistanceCalculationSum;
-          }
-          if (distSquaredIK > cutoffSquared) {
-            continue;
-          }
-
-          const auto &[distXJK, distYJK, distZJK, distSquaredJK] = soaDists[rowOffsetJ + (k - j - 1)];
-
-          if constexpr (countFLOPs) {
-            ++numDistanceCalculationSum;
-          }
-          if (distSquaredJK > cutoffSquared) {
-            continue;
-          }
-
-          SoAFloatPrecision nu = const_nu;
-          if constexpr (useMixing) {
-            nu = _PPLibrary->getMixingNu(typeptr[i], typeptr[j], typeptr[k]);
-          }
-
-          SoAFloatPrecision forceIX, forceIY, forceIZ;
-          SoAFloatPrecision forceJX, forceJY, forceJZ;
-          SoAFloatPrecision factor, allDotProducts, allDistsSquared;
-          SoAKernelN3(distXIJ, distYIJ, distZIJ, distXJK, distYJK, distZJK, -distXIK, -distYIK, -distZIK, distSquaredIJ,
-                      distSquaredJK, distSquaredIK, nu, forceIX, forceIY, forceIZ, forceJX, forceJY, forceJZ, factor,
-                      allDotProducts, allDistsSquared);
-
-          fXAccI += forceIX;
-          fYAccI += forceIY;
-          fZAccI += forceIZ;
-
-          fXAccJ += forceJX;
-          fYAccJ += forceJY;
-          fZAccJ += forceJZ;
-
-          const SoAFloatPrecision forceKX = -(forceIX + forceJX);
-          const SoAFloatPrecision forceKY = -(forceIY + forceJY);
-          const SoAFloatPrecision forceKZ = -(forceIZ + forceJZ);
-
-          fxptr[k] += forceKX;
-          fyptr[k] += forceKY;
-          fzptr[k] += forceKZ;
-
-          if constexpr (countFLOPs) {
-            ++numKernelCallsN3Sum;
-          }
-
-          if constexpr (calculateGlobals) {
-            const SoAFloatPrecision potentialEnergy3 = factor * (allDistsSquared - 3.0 * allDotProducts);
-            if (ownedStateI == autopas::OwnershipState::owned) {
-              potentialEnergySum += potentialEnergy3;
-              virialSumX += forceIX * (-distXIK - distXIJ);
-              virialSumY += forceIY * (-distYIK - distYIJ);
-              virialSumZ += forceIZ * (-distZIK - distZIJ);
-            }
-            if (ownedStateJ == autopas::OwnershipState::owned) {
-              potentialEnergySum += potentialEnergy3;
-              virialSumX += forceJX * (distXIJ - distXJK);
-              virialSumY += forceJY * (distYIJ - distYJK);
-              virialSumZ += forceJZ * (distZIJ - distZJK);
-            }
-            if (ownedStateK == autopas::OwnershipState::owned) {
-              potentialEnergySum += potentialEnergy3;
-              virialSumX += forceKX * (distXJK + distXIK);
-              virialSumY += forceKY * (distYJK + distYIK);
-              virialSumZ += forceKZ * (distZJK + distZIK);
-            }
-
-            if constexpr (countFLOPs) {
-              ++numGlobalCalcsSum;
-            }
           }
         }
-        fxptr[j] += fXAccJ;
-        fyptr[j] += fYAccJ;
-        fzptr[j] += fZAccJ;
       }
-      fxptr[i] += fXAccI;
-      fyptr[i] += fYAccI;
-      fzptr[i] += fZAccI;
+
+      for (size_t i = 0; i < soaSize - 2; ++i) {
+        const auto ownedStateI = ownedStatePtr[i];
+        if (ownedStateI == autopas::OwnershipState::dummy) {
+          continue;
+        }
+        SoAFloatPrecision fXAccI = 0.;
+        SoAFloatPrecision fYAccI = 0.;
+        SoAFloatPrecision fZAccI = 0.;
+
+        const size_t rowOffsetI = i * soaSize - (i * (i + 1) / 2);
+        for (size_t j = i + 1; j < soaSize - 1; ++j) {
+          const auto ownedStateJ = ownedStatePtr[j];
+          if (ownedStateJ == autopas::OwnershipState::dummy) {
+            continue;
+          }
+
+          // Get distance from the look-up table
+          const auto &[distXIJ, distYIJ, distZIJ, distSquaredIJ] = soaDists[rowOffsetI + (j - i - 1)];
+          if (distSquaredIJ > cutoffSquared) {
+            continue;
+          }
+
+          SoAFloatPrecision fXAccJ = 0.;
+          SoAFloatPrecision fYAccJ = 0.;
+          SoAFloatPrecision fZAccJ = 0.;
+
+          const size_t rowOffsetJ = j * soaSize - (j * (j + 1) / 2);
+          for (size_t k = j + 1; k < soaSize; ++k) {
+            const auto ownedStateK = ownedStatePtr[k];
+            if (ownedStateK == autopas::OwnershipState::dummy) {
+              continue;
+            }
+
+            const auto &[distXIK, distYIK, distZIK, distSquaredIK] = soaDists[rowOffsetI + (k - i - 1)];
+            if (distSquaredIK > cutoffSquared) {
+              continue;
+            }
+
+            const auto &[distXJK, distYJK, distZJK, distSquaredJK] = soaDists[rowOffsetJ + (k - j - 1)];
+            if (distSquaredJK > cutoffSquared) {
+              continue;
+            }
+
+            evaluateTriplet(i, j, k, ownedStateI, ownedStateJ, ownedStateK, distXIJ, distYIJ, distZIJ, distSquaredIJ,
+                            distXIK, distYIK, distZIK, distSquaredIK, distXJK, distYJK, distZJK, distSquaredJK, fXAccI,
+                            fYAccI, fZAccI, fXAccJ, fYAccJ, fZAccJ);
+          }
+          fxptr[j] += fXAccJ;
+          fyptr[j] += fYAccJ;
+          fzptr[j] += fZAccJ;
+        }
+        fxptr[i] += fXAccI;
+        fyptr[i] += fYAccI;
+        fzptr[i] += fZAccI;
+      }
+    } else {
+      for (size_t i = 0; i < soaSize - 2; ++i) {
+        const auto ownedStateI = ownedStatePtr[i];
+        if (ownedStateI == autopas::OwnershipState::dummy) {
+          continue;
+        }
+        const SoAFloatPrecision xi = xptr[i];
+        const SoAFloatPrecision yi = yptr[i];
+        const SoAFloatPrecision zi = zptr[i];
+        SoAFloatPrecision fXAccI = 0.;
+        SoAFloatPrecision fYAccI = 0.;
+        SoAFloatPrecision fZAccI = 0.;
+
+        for (size_t j = i + 1; j < soaSize - 1; ++j) {
+          const auto ownedStateJ = ownedStatePtr[j];
+          if (ownedStateJ == autopas::OwnershipState::dummy) {
+            continue;
+          }
+          const SoAFloatPrecision xj = xptr[j];
+          const SoAFloatPrecision yj = yptr[j];
+          const SoAFloatPrecision zj = zptr[j];
+          const SoAFloatPrecision distXIJ = xj - xi;
+          const SoAFloatPrecision distYIJ = yj - yi;
+          const SoAFloatPrecision distZIJ = zj - zi;
+          const SoAFloatPrecision distSquaredIJ = distXIJ * distXIJ + distYIJ * distYIJ + distZIJ * distZIJ;
+          if constexpr (countFLOPs) {
+            ++numDistanceCalculationSum;
+          }
+          if (distSquaredIJ > cutoffSquared) {
+            continue;
+          }
+
+          SoAFloatPrecision fXAccJ = 0.;
+          SoAFloatPrecision fYAccJ = 0.;
+          SoAFloatPrecision fZAccJ = 0.;
+
+          for (size_t k = j + 1; k < soaSize; ++k) {
+            const auto ownedStateK = ownedStatePtr[k];
+            if (ownedStateK == autopas::OwnershipState::dummy) {
+              continue;
+            }
+            const SoAFloatPrecision xk = xptr[k];
+            const SoAFloatPrecision yk = yptr[k];
+            const SoAFloatPrecision zk = zptr[k];
+            const SoAFloatPrecision distXIK = xk - xi;
+            const SoAFloatPrecision distYIK = yk - yi;
+            const SoAFloatPrecision distZIK = zk - zi;
+            const SoAFloatPrecision distSquaredIK = distXIK * distXIK + distYIK * distYIK + distZIK * distZIK;
+            if constexpr (countFLOPs) {
+              ++numDistanceCalculationSum;
+            }
+            if (distSquaredIK > cutoffSquared) {
+              continue;
+            }
+
+            const SoAFloatPrecision distXJK = xk - xj;
+            const SoAFloatPrecision distYJK = yk - yj;
+            const SoAFloatPrecision distZJK = zk - zj;
+            const SoAFloatPrecision distSquaredJK = distXJK * distXJK + distYJK * distYJK + distZJK * distZJK;
+            if constexpr (countFLOPs) {
+              ++numDistanceCalculationSum;
+            }
+            if (distSquaredJK > cutoffSquared) {
+              continue;
+            }
+
+            evaluateTriplet(i, j, k, ownedStateI, ownedStateJ, ownedStateK, distXIJ, distYIJ, distZIJ, distSquaredIJ,
+                            distXIK, distYIK, distZIK, distSquaredIK, distXJK, distYJK, distZJK, distSquaredJK, fXAccI,
+                            fYAccI, fZAccI, fXAccJ, fYAccJ, fZAccJ);
+          }
+          fxptr[j] += fXAccJ;
+          fyptr[j] += fYAccJ;
+          fzptr[j] += fZAccJ;
+        }
+        fxptr[i] += fXAccI;
+        fyptr[i] += fYAccI;
+        fzptr[i] += fZAccI;
+      }
     }
     if constexpr (countFLOPs) {
-      const size_t numTriplets = countFLOPs ? soaSize * (soaSize - 1) * (soaSize - 2) / 6 : 0;
+      const size_t numValid = countNonDummyParticles(ownedStatePtr, soaSize);
+      const size_t numTriplets = (numValid >= 3) ? numValid * (numValid - 1) * (numValid - 2) / 6 : 0;
       _aosThreadDataFLOPs[threadnum].numTripletsCount += numTriplets;
       _aosThreadDataFLOPs[threadnum].numDistCalls += numDistanceCalculationSum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsN3 += numKernelCallsN3Sum;
@@ -728,6 +823,19 @@ class AxilrodTellerMutoFunctor
   }
 
  private:
+  /**
+   * Counts non-dummy particles in an SoA ownership-state array for accurate triplet hit-rate accounting.
+   */
+  static size_t countNonDummyParticles(const autopas::OwnershipState *ownedStatePtr, size_t size) {
+    size_t count = 0;
+    for (size_t idx = 0; idx < size; ++idx) {
+      if (ownedStatePtr[idx] != autopas::OwnershipState::dummy) {
+        ++count;
+      }
+    }
+    return count;
+  }
+
   template <bool newton3>
   void SoAFunctorPairImpl(autopas::SoAView<SoAArraysType> soa1, autopas::SoAView<SoAArraysType> soa2) {
     const auto threadnum = autopas::autopas_get_thread_num();
@@ -1113,7 +1221,11 @@ class AxilrodTellerMutoFunctor
     }
 
     if constexpr (countFLOPs) {
-      const size_t numTriplets = soa1Size * soa2Size * (soa1Size + soa2Size - 2) / 2;
+      const size_t numValid1 = countNonDummyParticles(ownedStatePtr1, soa1Size);
+      const size_t numValid2 = countNonDummyParticles(ownedStatePtr2, soa2Size);
+      const size_t numTriplets = (numValid1 > 0 and numValid2 > 0 and numValid1 + numValid2 >= 3)
+                                     ? numValid1 * numValid2 * (numValid1 + numValid2 - 2) / 2
+                                     : 0;
       _aosThreadDataFLOPs[threadnum].numTripletsCount += numTriplets;
       _aosThreadDataFLOPs[threadnum].numDistCalls += numDistanceCalculationSum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsNoN3 += numKernelCallsNoN3Sum;
@@ -1359,7 +1471,10 @@ class AxilrodTellerMutoFunctor
       }
     }
     if constexpr (countFLOPs) {
-      const size_t numTriplets = soa1Size * soa2Size * soa3Size;
+      const size_t numValid1 = countNonDummyParticles(ownedStatePtr1, soa1Size);
+      const size_t numValid2 = countNonDummyParticles(ownedStatePtr2, soa2Size);
+      const size_t numValid3 = countNonDummyParticles(ownedStatePtr3, soa3Size);
+      const size_t numTriplets = numValid1 * numValid2 * numValid3;
       _aosThreadDataFLOPs[threadnum].numTripletsCount += numTriplets;
       _aosThreadDataFLOPs[threadnum].numDistCalls += numDistanceCalculationSum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsNoN3 += numKernelCallsNoN3Sum;
