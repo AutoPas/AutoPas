@@ -42,7 +42,6 @@ class VLListIntersectionTraversal : public TraversalInterface, public VLTraversa
   [[nodiscard]] bool isApplicableToDomain() const override { return true; }
 
   void initTraversal() override {
-    auto &cells = *(this->_cells);
     if (_dataLayout == DataLayoutOption::soa) {
       utils::ExceptionHandler::exception(
           "VLListIntersectionTraversal::initTraversal(): SoA dataLayout not implemented yet for "
@@ -51,7 +50,6 @@ class VLListIntersectionTraversal : public TraversalInterface, public VLTraversa
   }
 
   void endTraversal() override {
-    auto &cells = *(this->_cells);
     if (_dataLayout == DataLayoutOption::soa) {
       utils::ExceptionHandler::exception(
           "VLListIntersectionTraversal::endTraversal(): SoA dataLayout not implemented yet for "

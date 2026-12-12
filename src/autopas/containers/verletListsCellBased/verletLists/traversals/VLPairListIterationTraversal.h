@@ -38,7 +38,6 @@ class VLPairListIterationTraversal : public TraversalInterface, public VLTravers
   [[nodiscard]] bool isApplicableToDomain() const override { return true; }
 
   void initTraversal() override {
-    auto &cells = *(this->_cells);
     if (_dataLayout == DataLayoutOption::soa) {
       utils::ExceptionHandler::exception(
           "VLPairListIterationTraversal::initTraversal(): SoA dataLayout not implemented yet for "
@@ -47,7 +46,6 @@ class VLPairListIterationTraversal : public TraversalInterface, public VLTravers
   }
 
   void endTraversal() override {
-    auto &cells = *(this->_cells);
     if (_dataLayout == DataLayoutOption::soa) {
       utils::ExceptionHandler::exception(
           "VLPairListIterationTraversal::endTraversal(): SoA dataLayout not implemented yet for "
