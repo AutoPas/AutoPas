@@ -39,6 +39,29 @@ template <class Particle_T>
 class LogicHandler;
 
 /**
+ * Temporary deprecation helper struct.
+ *
+ * AutoPas::deleteParticle(Particle_T &particle) used to return a bool. As deleting a particle now only marks it as
+ * deleted, this bool is always false and thus redundant so we want to move it to a void function. As the return type is
+ * not part of the function signature, we cannot have a new void deleteParticle alongside a deprecated bool
+ * deleteParticle. So instead, we return this struct which will implicitly convert to bool with a deprecation warning,
+ * but will be treated silently where the return struct is not used.
+ *
+ * @note This type will be removed in AutoPas v3, when AutoPas::deleteParticle(Particle_T &particle) returns void.
+ */
+struct DeleteParticleResult {
+  /**
+   * Conversion to the bool that AutoPas::deleteParticle(Particle_T &particle) used to return.
+   * @return Always false.
+   */
+  [[deprecated(
+      "The return value of AutoPas::deleteParticle(Particle_T &) is always false and will be removed in AutoPas v3.")]]
+  operator bool() const {
+    return false;
+  }
+};
+
+/**
  * The AutoPas class is intended to be the main point of Interaction for the user.
  * It acts as an interface from where all features of the library can be triggered and configured.
  * @tparam Particle_T Class for particles
@@ -174,7 +197,8 @@ class AutoPas {
   /**
    * Adds all particles from the collection to the container.
    * @note This function uses reserve().
-   * @note This function uses addParticle().
+   * @note This function delegates directly to LogicHandler::addParticle() with batched counter updates and unlocked
+   * thread-private buffer insertion, performing the same position checks as addParticle().
    * @tparam Collection Collection type that contains the particles (e.g. std::vector). Needs to support `.size()`.
    * @param particles
    */
@@ -184,7 +208,8 @@ class AutoPas {
   /**
    * Adds all particles for which predicate(particle) == true to the container.
    * @note This function uses reserve().
-   * @note This function uses addParticle().
+   * @note This function delegates directly to LogicHandler::addParticle() with batched counter updates and unlocked
+   * thread-private buffer insertion, performing the same position checks as addParticle().
    * @tparam Collection Collection type that contains the particles (e.g. std::vector). Needs to support `.size()`.
    * @tparam F Function type of predicate. Should be of the form: (const Particle_T &) -> bool.
    * @param particles Particles that are potentially added.
@@ -198,6 +223,8 @@ class AutoPas {
    * @param haloParticle Particle to be added.
    * @note An exception is thrown if the halo particle is added and it is inside of the owned domain (defined by boxMin
    * and boxMax) of the container.
+   * @note Several halo particles may have the same ID only if they are different periodic copies of the same particle.
+   * Such copies are expected to be at least cutoff + skin apart.
    * @note This function is NOT thread-safe if the container is Octree.
    */
   void addHaloParticle(const Particle_T &haloParticle);
@@ -205,7 +232,8 @@ class AutoPas {
   /**
    * Adds all halo particles from the collection to the container.
    * @note This function uses reserve().
-   * @note This function uses addHaloParticle().
+   * @note This function delegates directly to LogicHandler::addHaloParticle() with batched counter updates and unlocked
+   * thread-private buffer insertion, performing the same position checks as addHaloParticle().
    * @tparam Collection Collection type that contains the particles (e.g. std::vector). Needs to support `.size()`.
    * @param particles
    */
@@ -215,7 +243,8 @@ class AutoPas {
   /**
    * Adds all halo particles for which predicate(particle) == true to the container.
    * @note This function uses reserve().
-   * @note This function uses addHaloParticle().
+   * @note This function delegates directly to LogicHandler::addHaloParticle() with batched counter updates and unlocked
+   * thread-private buffer insertion, performing the same position checks as addHaloParticle().
    * @tparam Collection Collection type that contains the particles (e.g. std::vector). Needs to support `.size()`.
    * @tparam F Function type of predicate. Should be of the form: (const Particle_T &) -> bool.
    * @param particles Particles that are potentially added.
@@ -233,8 +262,8 @@ class AutoPas {
   /**
    * Deletes the particle behind the current iterator position and leaves the container in a valid state.
    *
-   * Internally, depending on the container, this might just mark the particle as deleted without actually removing it.
-   * If this can not be done without compromising e.g. a VerletList reference structure the particle is only marked.
+   * Internally, the particle is only marked as deleted (i.e. a dummy particle) and removed when the container
+   * is rebuilt.
    *
    * @param iter Needs to be a modify-able iterator.
    */
@@ -250,16 +279,16 @@ class AutoPas {
   /**
    * Deletes the given particle and leaves the container in a valid state.
    *
-   * Internally, depending on the container, this might just mark the particle as deleted without actually removing it.
-   * If this can not be done without compromising e.g. a VerletList reference structure the particle is only marked.
-   *
-   * @note This function might invalidate iterators.
+   * Internally, the particle is only marked as deleted (i.e. a dummy particle) and removed when the container is
+   * rebuilt.
    *
    * @param particle Reference to the particle that should be deleted.
    *
-   * @return True iff the reference still points to a valid particle.
+   * @return Deprecated: True iff the reference still points to a valid particle. After changing AutoPas to always mark
+   * deleted particles as dummies, this always returns false, and is therefore redundant. Using the return value
+   * triggers a deprecation warning. In AutoPas v3, this function will return void.
    */
-  bool deleteParticle(Particle_T &particle);
+  DeleteParticleResult deleteParticle(Particle_T &particle);
 
   /**
    * Function to iterate over all inter-particle interactions in the container
@@ -1269,12 +1298,12 @@ class AutoPas {
   /**
    * Helper function to reduce code duplication for all forms of addParticle while minimizing overhead through loops.
    * Triggers reserve() and provides a parallel loop with deliberate scheduling.
-   * @tparam F Function type of loopBody: (int) -> void.
+   * @tparam F Function type of loopBody: (size_t) -> void.
    * @param numParticlesToAdd For how many new owned particles should space be allocated.
    * @param numHalosToAdd For how many new halo particles should space be allocated.
    * @param collectionSize Size of the collection from which particles are added.
    * @param loopBody Function to be called in the parallel loop over collectionSize.
-   * Typically `[&](auto i) {addParticle(collection[i]);}`.
+   * Typically, `[&](auto i) {addParticle(collection[i]);}`.
    */
   template <class F>
   void addParticlesAux(size_t numParticlesToAdd, size_t numHalosToAdd, size_t collectionSize, F loopBody);

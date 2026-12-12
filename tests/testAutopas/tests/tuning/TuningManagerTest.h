@@ -51,4 +51,14 @@ class TuningManagerTest : public AutoPasTestBase {
                                                               autopas::Newton3Option::disabled,
                                                               autopas::InteractionTypeOption::triwise,
                                                               autopas::VectorizationPatternOption::NA};
+
+  /**
+   * Tests that ending a tuning phase with a rejected configuration is handled correctly.
+   *
+   * Mimics a TuningManager with one AutoTuner trialling four configurations. The second and the final configurations
+   * will be rejected.
+   *
+   * @param rejectIndefinitely Run the test, passing this rejectIndefinitely value to rejectConfiguration
+   */
+  void testEndingTuningPhaseWithRejectedConfig(bool rejectIndefinitely) const;
 };

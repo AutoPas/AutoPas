@@ -401,7 +401,7 @@ class MDFlexConfig {
    * EarlyStoppingFactor
    */
   MDFlexOption<double, __LINE__> earlyStoppingFactor{
-      std::numeric_limits<double>::infinity(), "early-stopping-factor", false,
+      std::numeric_limits<double>::max(), "early-stopping-factor", false,
       "EarlyStoppingFactor for the auto-tuner. A configuration seeming to perform worse than the "
       "previously best configuration "
       "by this factor will not be sampled again during that tuning phase."};
@@ -828,13 +828,10 @@ class MDFlexConfig {
       "Brownian motion. Possible Values: (true false) Default: true"};
 
   /**
-   * Global external force like e.g. gravity
+   * Global external force
    */
   MDFlexOption<std::array<double, 3>, __LINE__> globalForce{
-      {0, 0, 0},
-      "globalForce",
-      true,
-      "Global force applied on every particle. Useful to model e.g. gravity. Default: {0,0,0}"};
+      {0, 0, 0}, "globalForce", true, "Global force applied on every particle. Default: {0,0,0}"};
 
   /**
    * Convenience function testing if the global force contains only 0 entries.
@@ -844,6 +841,27 @@ class MDFlexConfig {
     bool isZero = true;
     for (auto gf : globalForce.value) {
       isZero &= gf == 0;
+    }
+    return isZero;
+  }
+
+  /**
+   * Gravitational acceleration
+   */
+  MDFlexOption<std::array<double, 3>, __LINE__> gravity{
+      {0, 0, 0},
+      "gravity",
+      true,
+      "Gravitational acceleration applied on every particle (resulting force scales with mass). Default: {0,0,0}"};
+
+  /**
+   * Convenience function testing if gravity contains only 0 entries.
+   * @return false if any entry in gravity.value is != 0.
+   */
+  [[nodiscard]] bool gravityIsZero() const {
+    bool isZero = true;
+    for (auto g : gravity.value) {
+      isZero &= g == 0;
     }
     return isZero;
   }

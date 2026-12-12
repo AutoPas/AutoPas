@@ -336,7 +336,14 @@ class LogicHandler {
 
   /**
    * @copydoc AutoPas::addParticle()
+   * @tparam bulkInsertion If false (default), acquires the buffer lock if needed and increments _numParticlesOwned
+   * atomically. Set to true only during flat OpenMP bulk insertions where per-thread buffer access is exclusive and
+   * counters are batch-updated afterwards.
+   * @note When called with bulkInsertion=true, the caller MUST guarantee exclusive per-thread access to
+   * _particleBuffer[autopas_get_thread_num()] and MUST update the particle counters manually afterwards by calling
+   * addToParticleCounters(numOwned, numHalos).
    */
+  template <bool bulkInsertion = false>
   void addParticle(const Particle_T &p) {
     // first check that the particle actually belongs in the container
     const auto &boxMin = _currentContainer->getBoxMin();
@@ -356,14 +363,23 @@ class LogicHandler {
       _currentContainer->template addParticle<false>(particleCopy);
     } else {
       // If the container is valid, we add it to the particle buffer.
-      _particleBuffer[autopas_get_thread_num()].addParticle(particleCopy);
+      _particleBuffer[autopas_get_thread_num()].template addParticle</* lock */ not bulkInsertion>(particleCopy);
     }
-    _numParticlesOwned.fetch_add(1, std::memory_order_relaxed);
+    if constexpr (not bulkInsertion) {
+      _numParticlesOwned.fetch_add(1, std::memory_order_relaxed);
+    }
   }
 
   /**
    * @copydoc AutoPas::addHaloParticle()
+   * @tparam bulkInsertion If false (default), acquires the buffer lock if needed and increments _numParticlesHalo
+   * atomically. Set to true only during flat OpenMP bulk insertions where per-thread buffer access is exclusive and
+   * counters are batch-updated afterwards.
+   * @note When called with bulkInsertion=true, the caller MUST guarantee exclusive per-thread access to
+   * _haloParticleBuffer[autopas_get_thread_num()] and MUST update the particle counters manually afterwards by calling
+   * addToParticleCounters(numOwned, numHalos).
    */
+  template <bool bulkInsertion = false>
   void addHaloParticle(const Particle_T &haloParticle) {
     const auto &boxMin = _currentContainer->getBoxMin();
     const auto &boxMax = _currentContainer->getBoxMax();
@@ -385,10 +401,28 @@ class LogicHandler {
       bool updated = _currentContainer->updateHaloParticle(haloParticleCopy);
       if (not updated) {
         // If we couldn't find an existing particle, add it to the halo particle buffer.
-        _haloParticleBuffer[autopas_get_thread_num()].addParticle(haloParticleCopy);
+        _haloParticleBuffer[autopas_get_thread_num()].template addParticle</* lock */ not bulkInsertion>(
+            haloParticleCopy);
       }
     }
-    _numParticlesHalo.fetch_add(1, std::memory_order_relaxed);
+    if constexpr (not bulkInsertion) {
+      _numParticlesHalo.fetch_add(1, std::memory_order_relaxed);
+    }
+  }
+
+  /**
+   * Adds the given counts to the internal owned and halo particle counters.
+   * Intended for bulk insertions that disable per-particle counter updates.
+   * @param numOwned Number of owned particles added.
+   * @param numHalo Number of halo particles added.
+   */
+  void addToParticleCounters(const size_t numOwned, const size_t numHalo) {
+    if (numOwned > 0) {
+      _numParticlesOwned.fetch_add(numOwned, std::memory_order_relaxed);
+    }
+    if (numHalo > 0) {
+      _numParticlesHalo.fetch_add(numHalo, std::memory_order_relaxed);
+    }
   }
 
   /**
@@ -405,26 +439,23 @@ class LogicHandler {
   }
 
   /**
-   * Takes a particle, checks if it is in any of the particle buffers, and deletes it from them if found.
-   * @param particle Particle to delete. If something was deleted this reference might point to a different particle or
-   * invalid memory.
-   * @return Tuple: <True iff the particle was found and deleted, True iff the reference is valid>
+   * Takes a particle, checks if it is in any of the particle buffers, and marks it as deleted if found. No particle is
+   * moved by this. The particle is removed from the buffer by the next updateContainer().
+   * @param particle Particle to delete.
+   * @return True iff the particle was found and marked as deleted.
    */
-  std::tuple<bool, bool> deleteParticleFromBuffers(Particle_T &particle) {
+  bool deleteParticleFromBuffers(Particle_T &particle) {
     // find the buffer the particle belongs to
     auto &bufferCollection = particle.isOwned() ? _particleBuffer : _haloParticleBuffer;
     for (auto &cell : bufferCollection) {
       auto &buffer = cell._particles;
       // if the address of the particle is between start and end of the buffer it is in this buffer
       if (not buffer.empty() and &(buffer.front()) <= &particle and &particle <= &(buffer.back())) {
-        const bool isRearParticle = &particle == &buffer.back();
-        // swap-delete
-        particle = buffer.back();
-        buffer.pop_back();
-        return {true, not isRearParticle};
+        internal::markParticleAsDeleted(particle);
+        return true;
       }
     }
-    return {false, true};
+    return false;
   }
 
   /**
@@ -782,6 +813,7 @@ class LogicHandler {
 
   /**
    * Sets the current container to the given one and transfers all particles from the old container to the new one.
+   * Invalidates the neighbor lists, so the new container is rebuilt before the next traversal.
    * @param newContainer The new container to set.
    */
   void setCurrentContainer(std::unique_ptr<ParticleContainerInterface<Particle_T>> newContainer);
@@ -1241,7 +1273,8 @@ std::tuple<Configuration, std::unique_ptr<TraversalInterface>, bool> LogicHandle
     }
     numRejectedConfigs++;
     // if no config is left after rejecting this one, an exception is thrown here.
-    configuration = _tuningManager->rejectConfiguration(configuration, rejectIndefinitely, interactionType);
+    std::tie(configuration, stillTuning) =
+        _tuningManager->rejectConfiguration(configuration, rejectIndefinitely, interactionType);
   } while (true);
 }
 
@@ -1269,7 +1302,7 @@ void LogicHandler<Particle_T>::setCurrentContainer(
   }
 
   _currentContainer = std::move(newContainer);
-  _neighborListsAreValid.store(false, std::memory_order::relaxed);
+  _neighborListsAreValid.store(false, std::memory_order_relaxed);
 }
 
 template <typename Particle_T>
