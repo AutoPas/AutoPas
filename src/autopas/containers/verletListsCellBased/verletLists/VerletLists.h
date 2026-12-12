@@ -103,17 +103,54 @@ class VerletLists : public VerletListsLinkedBase<Particle_T> {
   const VerletListHelpers<Particle_T>::NeighborPairsListCRS &getNeighborPairsList() const { return _neighborPairsList; }
 
   /**
-   * Build the pair neighbor list if necessary without fully rebuilding the other neighbor lists.
+   * Prepare specialized neighbor-list structures on demand when the container was already rebuilt
+   * for another traversal (e.g., pairwise followed by triwise within the same rebuild interval).
    * @param traversal
-   * @note This case happens if a rebuild started with a pairwise functor, at which point no
-   * pair lists were built. For the following triwise functor, the LogicHandler does not call
-   * for rebuilding again, so in this case, we need to build the pair list 'on demand'.
+   * @return True if any list rebuilding or preparation work was performed, false if existing lists could be reused.
    */
-  void prepareForTraversal(TraversalInterface *traversal) override {
-    if (traversal->getTraversalType() == TraversalOption::vl_pair_list_iteration) {
-      if (not _pairListWasBuilt) {
-        this->updateNeighborPairsList(this->_verletBuiltNewton3);
+  bool prepareForTraversal(TraversalInterface *traversal) override {
+    if (traversal->getUseNewton3() != this->_verletBuiltNewton3) {
+      this->rebuildNeighborLists(traversal);
+      return true;
+    }
+    switch (traversal->getTraversalType()) {
+      case TraversalOption::vl_list_iteration: {
+        if (_neighborListState == NeighborListState::intersection) {
+          // Intersection lists contain halo-halo edges; rebuild clean neighbor lists for vl_list_iteration.
+          this->rebuildNeighborLists(traversal);
+          return true;
+        }
+        return false;
       }
+      case TraversalOption::vl_pair_list_iteration: {
+        if (not _pairListWasBuilt) {
+          this->buildNeighborPairsList(this->_verletBuiltNewton3);
+          return true;
+        }
+        return false;
+      }
+      case TraversalOption::vl_list_intersection: {
+        if (_neighborListState != NeighborListState::intersection) {
+          if (_neighborListState == NeighborListState::c27) {
+            this->rebuildNeighborLists(traversal);
+          } else {
+            this->modifyNeighborListsForTriwiseTraversal(TraversalOption::vl_list_intersection);
+            _neighborListState = NeighborListState::intersection;
+          }
+          return true;
+        }
+        return false;
+      }
+      case TraversalOption::vl_list_iteration_c27: {
+        if (_neighborListState != NeighborListState::c27) {
+          this->modifyNeighborListsForTriwiseTraversal(TraversalOption::vl_list_iteration_c27);
+          _neighborListState = NeighborListState::c27;
+          return true;
+        }
+        return false;
+      }
+      default:
+        return false;
     }
   }
 
@@ -134,6 +171,7 @@ class VerletLists : public VerletListsLinkedBase<Particle_T> {
     this->_verletBuiltNewton3 = traversal->getUseNewton3();
     const auto buildWithN3 = traversal->getUseNewton3();
     _pairListWasBuilt = false;
+    _neighborListState = NeighborListState::standard;
 
     // Depending on the traversal type, different neighbor lists are built. Mostly relevant for triwise interactions.
     switch (traversal->getTraversalType()) {
@@ -144,11 +182,13 @@ class VerletLists : public VerletListsLinkedBase<Particle_T> {
       case TraversalOption::vl_list_iteration_c27: {
         this->updateNeighborLists(buildWithN3);
         this->modifyNeighborListsForTriwiseTraversal(TraversalOption::vl_list_iteration_c27);
+        _neighborListState = NeighborListState::c27;
         break;
       }
       case TraversalOption::vl_list_intersection: {
         this->updateNeighborLists(buildWithN3);
         this->modifyNeighborListsForTriwiseTraversal(TraversalOption::vl_list_intersection);
+        _neighborListState = NeighborListState::intersection;
         break;
       }
       case TraversalOption::vl_pair_list_iteration: {
@@ -399,12 +439,21 @@ class VerletLists : public VerletListsLinkedBase<Particle_T> {
   }
 
   /**
-   * Rebuilds _neighborPairsList from scratch.
+   * Rebuilds _neighborList and _neighborPairsList from scratch.
    *
    * @param useNewton3 Whether the traversal will use Newton's third law.
    */
   void updateNeighborPairsList(const bool useNewton3) {
     updateNeighborLists(useNewton3);
+    buildNeighborPairsList(useNewton3);
+  }
+
+  /**
+   * Builds _neighborPairsList from the already-populated _neighborList without rebuilding _neighborList.
+   *
+   * @param useNewton3 Whether the traversal will use Newton's third law.
+   */
+  void buildNeighborPairsList(const bool useNewton3) {
     const size_t N = _neighborList.size();
     const double interactionLength = this->getInteractionLength();
 
@@ -528,9 +577,23 @@ class VerletLists : public VerletListsLinkedBase<Particle_T> {
   bool _soaListIsValid{false};
 
   /**
+   * Tracks the current layout/post-processing state of _neighborList.
+   */
+  enum class NeighborListState {
+    standard,      ///< Standard list built by updateNeighborLists (no halo-halo edges, halo lists intact)
+    c27,           ///< Re-oriented halo->owned edges to owned->halo, halo lists cleared, sorted
+    intersection,  ///< Halo-halo edges added for shared owned neighbors, sorted
+  };
+
+  /**
    * Shows if the pair list for triwise interactions is currently valid.
    */
   bool _pairListWasBuilt{false};
+
+  /**
+   * Tracks the current post-processing state of _neighborList.
+   */
+  NeighborListState _neighborListState{NeighborListState::standard};
 
   /**
    * Specifies which data layout is used when building the neighbor lists.

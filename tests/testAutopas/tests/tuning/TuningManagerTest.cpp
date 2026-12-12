@@ -9,6 +9,8 @@
 #include <ranges>
 
 #include "autopas/LogicHandler.h"
+#include "autopas/containers/directSum/DirectSum.h"
+#include "autopas/containers/directSum/traversals/DSSequentialTraversal.h"
 #include "autopas/tuning/AutoTuner.h"
 #include "autopas/tuning/TuningManager.h"
 #include "autopas/tuning/tuningStrategy/RandomSearch.h"
@@ -16,6 +18,8 @@
 #include "autopas/tuning/tuningStrategy/fuzzyTuning/FuzzyTuning.h"
 #include "autopas/tuning/utils/AutoTunerInfo.h"
 #include "autopas/tuning/utils/SearchSpaceGenerators.h"
+#include "molecularDynamicsLibrary/AxilrodTellerMutoFunctor.h"
+#include "molecularDynamicsLibrary/LJFunctor.h"
 #include "testingHelpers/ArbitraryConfigurations.h"
 #include "testingHelpers/GenerateValidConfigurations.h"
 #include "testingHelpers/commonTypedefs.h"
@@ -1389,5 +1393,311 @@ TEST_F(TuningManagerTest, testLiveInfoRouting) {
           << "Failed at Iteration 100 with includeLiveInfoStrat=" << includeLiveInfoStrat
           << " and includeDomainStatsStrat=" << includeDomainStatsStrat;
     }
+  }
+}
+
+/**
+ * Verifies that when pairwise and triwise tuners share a VerletLists container and the triwise traversal lazily
+ * prepares or rebuilds lists inside prepareForTraversal(), that rebuild time is recorded in the triwise AutoTuner's
+ * rebuild evidence rather than dropped, while reusing lists without preparation records zero rebuild time.
+ */
+TEST_F(TuningManagerTest, testPrepareForTraversalRecordedInAutoTunerRebuildEvidence) {
+  constexpr unsigned int rebuildFrequency = 10;
+  constexpr double cutoff = 1.0;
+  constexpr double skin = 0.2;
+  constexpr autopas::AutoTunerInfo autoTunerInfo{
+      .tuningInterval = 100,
+      .maxSamples = 2,
+  };
+  constexpr autopas::LogicHandlerInfo logicHandlerInfo{
+      .boxMin{1., 1., 1.},
+      .boxMax{4., 4., 4.},
+      .cutoff = cutoff,
+      .verletSkin = skin,
+  };
+
+  const autopas::Configuration triwiseIntersection{
+      autopas::ContainerOption::verletLists,    1.0,
+      autopas::TraversalOption::vl_list_intersection,
+      autopas::LoadEstimatorOption::none,       autopas::DataLayoutOption::aos,
+      autopas::Newton3Option::disabled,         autopas::InteractionTypeOption::triwise,
+      autopas::VectorizationPatternOption::NA};
+  const autopas::Configuration triwiseC27N3{
+      autopas::ContainerOption::verletLists,    1.0,
+      autopas::TraversalOption::vl_list_iteration_c27,
+      autopas::LoadEstimatorOption::none,       autopas::DataLayoutOption::aos,
+      autopas::Newton3Option::enabled,          autopas::InteractionTypeOption::triwise,
+      autopas::VectorizationPatternOption::NA};
+
+  const std::vector<std::pair<autopas::Configuration, bool>> triwiseCases{
+      {_confVl_list_iteration_3b, false},
+      {_confVl_pair_list_iteration_3b, true},
+      {triwiseIntersection, true},
+      {triwiseC27N3, true},
+  };
+
+  const autopas::Configuration triwiseDummySecondConfig{
+      autopas::ContainerOption::verletLists,    1.0,
+      autopas::TraversalOption::vl_list_iteration_c27,
+      autopas::LoadEstimatorOption::none,       autopas::DataLayoutOption::aos,
+      autopas::Newton3Option::disabled,         autopas::InteractionTypeOption::triwise,
+      autopas::VectorizationPatternOption::NA};
+
+  for (const auto &[triwiseConfig, expectPreparedRebuild] : triwiseCases) {
+    autopas::AutoTuner::TuningStrategiesListType strategies2B{};
+    autopas::AutoTuner::TuningStrategiesListType strategies3B{};
+    const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
+    // Single-config pairwise space is trivial (does not tune), so 3B tunes immediately while sharing VerletLists.
+    tuningManager->addAutoTuner(
+        std::make_unique<autopas::AutoTuner>(strategies2B, autopas::AutoTuner::SearchSpaceType{_confVl_list_iteration},
+                                             autoTunerInfo, rebuildFrequency, "2B"),
+        autopas::InteractionTypeOption::pairwise);
+    // Include a second VerletLists config so the 3B search space is non-trivial and collects Evidence.
+    const autopas::AutoTuner::SearchSpaceType triwiseSpace{triwiseConfig, triwiseDummySecondConfig};
+    tuningManager->addAutoTuner(
+        std::make_unique<autopas::AutoTuner>(strategies3B, triwiseSpace, autoTunerInfo, rebuildFrequency, "3B"),
+        autopas::InteractionTypeOption::triwise);
+
+    autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "",
+                                                 autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
+
+    // Populate a 3x3x3 owned grid plus nearby halo particles so list preparation does measurable work.
+    size_t id = 0;
+    for (int ix = 0; ix < 3; ++ix) {
+      for (int iy = 0; iy < 3; ++iy) {
+        for (int iz = 0; iz < 3; ++iz) {
+          logicHandler.addParticle(Molecule{{1.2 + 0.8 * ix, 1.2 + 0.8 * iy, 1.2 + 0.8 * iz}, {0., 0., 0.}, id++, 0});
+        }
+      }
+    }
+    const std::vector<Molecule> halos{
+        Molecule{{0.75, 1.2, 1.2}, {0., 0., 0.}, id++, 0},
+        Molecule{{0.75, 1.6, 1.2}, {0., 0., 0.}, id++, 0},
+    };
+
+    mdLib::LJFunctor<Molecule, true, false, autopas::FunctorN3Modes::Both, false> ljFunctor(cutoff);
+    ljFunctor.setParticleProperties(24.0, 1.0);
+    mdLib::AxilrodTellerMutoFunctor<Molecule, false, autopas::FunctorN3Modes::Both, false> atmFunctor(cutoff);
+    atmFunctor.setParticleProperties(1.0);
+
+    for (unsigned int step = 0; step < 2 * autoTunerInfo.maxSamples; ++step) {
+      logicHandler.updateContainer();
+      for (const auto &h : halos) {
+        logicHandler.addHaloParticle(h);
+      }
+      logicHandler.computeInteractionsPipeline(&ljFunctor, autopas::InteractionTypeOption::pairwise);
+      logicHandler.computeInteractionsPipeline(&atmFunctor, autopas::InteractionTypeOption::triwise);
+    }
+
+    const auto *evidenceVec = tuningManager->getAutoTuners()
+                                  .at(autopas::InteractionTypeOption::triwise)
+                                  ->getEvidenceCollection()
+                                  .getEvidence(triwiseConfig);
+    ASSERT_NE(evidenceVec, nullptr) << "Expected evidence to be collected for " << triwiseConfig;
+    ASSERT_FALSE(evidenceVec->empty());
+    if (expectPreparedRebuild) {
+      EXPECT_GT(evidenceVec->front().rebuildValue, 0)
+          << "Expected prepareForTraversal() rebuild time to be recorded for " << triwiseConfig;
+    } else {
+      EXPECT_EQ(evidenceVec->front().rebuildValue, 0)
+          << "Expected no rebuild sample when reusing pairwise VerletLists for " << triwiseConfig;
+    }
+  }
+}
+
+/**
+ * Verifies that combining pairwise and triwise functors over multiple timesteps (rebuild, non-rebuild, and subsequent
+ * rebuild steps) produces exact forces and potential energies matching DirectSum across all VerletLists traversal
+ * combinations (as well as mixed LinkedCells/VerletLists combinations) and both 2B->3B and 3B->2B call orders.
+ */
+TEST_F(TuningManagerTest, testCombinedPairwiseAndTriwiseRebuildAllConfigurations) {
+  constexpr unsigned int rebuildFrequency = 2;
+  constexpr double cutoff = 1.0;
+  constexpr double skin = 0.2;
+  constexpr std::array<double, 3> boxMin{1., 1., 1.};
+  constexpr std::array<double, 3> boxMax{4., 4., 4.};
+  constexpr autopas::AutoTunerInfo autoTunerInfo{
+      .tuningInterval = 100,
+      .maxSamples = 1,
+  };
+  constexpr autopas::LogicHandlerInfo logicHandlerInfo{
+      .boxMin = boxMin,
+      .boxMax = boxMax,
+      .cutoff = cutoff,
+      .verletSkin = skin,
+  };
+
+  // Build deterministic well-spaced owned and halo particles including an (owned, halo1, halo2) boundary triplet.
+  std::vector<Molecule> ownedParticles;
+  size_t id = 0;
+  for (int ix = 0; ix < 3; ++ix) {
+    for (int iy = 0; iy < 3; ++iy) {
+      for (int iz = 0; iz < 3; ++iz) {
+        ownedParticles.emplace_back(
+            std::array<double, 3>{1.18 + 0.82 * ix, 1.18 + 0.82 * iy, 1.18 + 0.82 * iz},
+            std::array<double, 3>{0., 0., 0.}, id++, 0);
+      }
+    }
+  }
+  std::vector<Molecule> haloParticles;
+  for (const auto &pos : {std::array<double, 3>{0.72, 1.18, 1.18}, std::array<double, 3>{0.72, 1.62, 1.18},
+                          std::array<double, 3>{0.72, 2.00, 2.00}, std::array<double, 3>{4.35, 2.82, 2.82},
+                          std::array<double, 3>{2.00, 0.72, 2.00}}) {
+    Molecule h(pos, {0., 0., 0.}, id++, 0);
+    h.setOwnershipState(autopas::OwnershipState::halo);
+    haloParticles.push_back(h);
+  }
+
+  using LJFunctorGlobals = mdLib::LJFunctor<Molecule, true, false, autopas::FunctorN3Modes::Both, true>;
+  using ATMFunctorGlobals = mdLib::AxilrodTellerMutoFunctor<Molecule, false, autopas::FunctorN3Modes::Both, true>;
+
+  // Compute reference forces and global potential energies with DirectSum.
+  std::map<size_t, std::array<double, 3>> refForcesById;
+  double refPairEnergy = 0.0;
+  double refTriEnergy = 0.0;
+  {
+    autopas::DirectSum<Molecule> directSum(boxMin, boxMax, cutoff, skin, 0, 0);
+    for (const auto &p : ownedParticles) {
+      directSum.addParticle(p);
+    }
+    for (const auto &h : haloParticles) {
+      directSum.addHaloParticle(h);
+    }
+
+    LJFunctorGlobals ljRef(cutoff);
+    ljRef.setParticleProperties(24.0, 1.0);
+    autopas::DSSequentialTraversal<FMCell, LJFunctorGlobals> dsPair(ljRef, directSum.getInteractionLength(),
+                                                                    autopas::DataLayoutOption::aos, false);
+    ljRef.initTraversal();
+    directSum.computeInteractions(&dsPair);
+    ljRef.endTraversal(false);
+    refPairEnergy = ljRef.getPotentialEnergy();
+
+    ATMFunctorGlobals atmRef(cutoff);
+    atmRef.setParticleProperties(1.0);
+    autopas::DSSequentialTraversal<FMCell, ATMFunctorGlobals> dsTri(atmRef, directSum.getInteractionLength(),
+                                                                    autopas::DataLayoutOption::aos, false);
+    atmRef.initTraversal();
+    directSum.computeInteractions(&dsTri);
+    atmRef.endTraversal(false);
+    refTriEnergy = atmRef.getPotentialEnergy();
+
+    for (auto iter = directSum.begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
+      refForcesById[iter->getID()] = iter->getF();
+    }
+  }
+  ASSERT_NE(refPairEnergy, 0.0);
+  ASSERT_NE(refTriEnergy, 0.0);
+
+  const std::vector<autopas::Configuration> pairwiseConfigs{
+      _confVl_list_iteration,
+      {autopas::ContainerOption::verletLists, 1.0, autopas::TraversalOption::vl_list_iteration,
+       autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::soa, autopas::Newton3Option::disabled,
+       autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::p1xVec},
+      {autopas::ContainerOption::verletLists, 1.0, autopas::TraversalOption::vl_list_iteration_c27,
+       autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos, autopas::Newton3Option::disabled,
+       autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::NA},
+      {autopas::ContainerOption::verletLists, 1.0, autopas::TraversalOption::vl_list_iteration_c27,
+       autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos, autopas::Newton3Option::enabled,
+       autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::NA},
+      {autopas::ContainerOption::verletLists, 1.0, autopas::TraversalOption::vl_list_iteration_c27,
+       autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::soa, autopas::Newton3Option::enabled,
+       autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::p1xVec},
+      {autopas::ContainerOption::linkedCells, 1.0, autopas::TraversalOption::lc_c08,
+       autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos, autopas::Newton3Option::enabled,
+       autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::NA},
+  };
+
+  const std::vector<autopas::Configuration> triwiseConfigs{
+      _confVl_list_iteration_3b,
+      {autopas::ContainerOption::verletLists, 1.0, autopas::TraversalOption::vl_list_iteration_c27,
+       autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos, autopas::Newton3Option::disabled,
+       autopas::InteractionTypeOption::triwise, autopas::VectorizationPatternOption::NA},
+      {autopas::ContainerOption::verletLists, 1.0, autopas::TraversalOption::vl_list_iteration_c27,
+       autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos, autopas::Newton3Option::enabled,
+       autopas::InteractionTypeOption::triwise, autopas::VectorizationPatternOption::NA},
+      {autopas::ContainerOption::verletLists, 1.0, autopas::TraversalOption::vl_list_intersection,
+       autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos, autopas::Newton3Option::disabled,
+       autopas::InteractionTypeOption::triwise, autopas::VectorizationPatternOption::NA},
+      _confVl_pair_list_iteration_3b,
+      {autopas::ContainerOption::linkedCells, 1.0, autopas::TraversalOption::lc_c08,
+       autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos, autopas::Newton3Option::enabled,
+       autopas::InteractionTypeOption::triwise, autopas::VectorizationPatternOption::NA},
+  };
+
+  auto verifyPair = [&](const autopas::Configuration &config2B, const autopas::Configuration &config3B,
+                        const bool triwiseFirst) {
+    autopas::AutoTuner::TuningStrategiesListType strategies2B{};
+    autopas::AutoTuner::TuningStrategiesListType strategies3B{};
+    const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
+    tuningManager->addAutoTuner(
+        std::make_unique<autopas::AutoTuner>(strategies2B, autopas::AutoTuner::SearchSpaceType{config2B}, autoTunerInfo,
+                                             rebuildFrequency, "2B"),
+        autopas::InteractionTypeOption::pairwise);
+    tuningManager->addAutoTuner(
+        std::make_unique<autopas::AutoTuner>(strategies3B, autopas::AutoTuner::SearchSpaceType{config3B}, autoTunerInfo,
+                                             rebuildFrequency, "3B"),
+        autopas::InteractionTypeOption::triwise);
+
+    autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "",
+                                                 autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
+    for (const auto &p : ownedParticles) {
+      logicHandler.addParticle(p);
+    }
+
+    LJFunctorGlobals ljFunctor(cutoff);
+    ljFunctor.setParticleProperties(24.0, 1.0);
+    ATMFunctorGlobals atmFunctor(cutoff);
+    atmFunctor.setParticleProperties(1.0);
+
+    // Run 3 timesteps: step 0 = rebuild, step 1 = non-rebuild (reusing/preparing lists), step 2 = rebuild again.
+    for (unsigned int step = 0; step < 3; ++step) {
+      const auto leaving = logicHandler.updateContainer();
+      ASSERT_TRUE(leaving.empty());
+      for (const auto &h : haloParticles) {
+        logicHandler.addHaloParticle(h);
+      }
+      for (auto iter = logicHandler.begin(autopas::IteratorBehavior::ownedOrHalo); iter.isValid(); ++iter) {
+        iter->setF({0., 0., 0.});
+      }
+
+      if (triwiseFirst) {
+        logicHandler.computeInteractionsPipeline(&atmFunctor, autopas::InteractionTypeOption::triwise);
+        logicHandler.computeInteractionsPipeline(&ljFunctor, autopas::InteractionTypeOption::pairwise);
+      } else {
+        logicHandler.computeInteractionsPipeline(&ljFunctor, autopas::InteractionTypeOption::pairwise);
+        logicHandler.computeInteractionsPipeline(&atmFunctor, autopas::InteractionTypeOption::triwise);
+      }
+
+      const std::string ctx = "step=" + std::to_string(step) + " triwiseFirst=" + std::to_string(triwiseFirst) +
+                              "\n  2B: " + config2B.toString() + "\n  3B: " + config3B.toString();
+      EXPECT_NEAR(ljFunctor.getPotentialEnergy(), refPairEnergy, 1e-8 * std::max(1.0, std::abs(refPairEnergy))) << ctx;
+      EXPECT_NEAR(atmFunctor.getPotentialEnergy(), refTriEnergy, 1e-8 * std::max(1.0, std::abs(refTriEnergy))) << ctx;
+
+      size_t ownedCount = 0;
+      for (auto iter = logicHandler.begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
+        ++ownedCount;
+        const auto &refF = refForcesById.at(iter->getID());
+        const auto &gotF = iter->getF();
+        for (size_t d = 0; d < 3; ++d) {
+          EXPECT_NEAR(gotF[d], refF[d], 1e-8 * std::max(1.0, std::abs(refF[d])))
+              << "Particle ID " << iter->getID() << " dim " << d << " " << ctx;
+        }
+      }
+      EXPECT_EQ(ownedCount, ownedParticles.size()) << ctx;
+    }
+  };
+
+  for (const auto &config2B : pairwiseConfigs) {
+    for (const auto &config3B : triwiseConfigs) {
+      verifyPair(config2B, config3B, /*triwiseFirst*/ false);
+    }
+  }
+
+  // Also verify reversed (3B -> 2B) call order for shared VerletLists combinations with differing list layouts/N3.
+  for (const auto &config3B : {triwiseConfigs[2], triwiseConfigs[3], triwiseConfigs[4]}) {
+    verifyPair(pairwiseConfigs[0], config3B, /*triwiseFirst*/ true);
+    verifyPair(pairwiseConfigs[2], config3B, /*triwiseFirst*/ true);
+    verifyPair(pairwiseConfigs[3], config3B, /*triwiseFirst*/ true);
   }
 }

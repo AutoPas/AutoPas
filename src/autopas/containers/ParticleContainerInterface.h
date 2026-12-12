@@ -342,8 +342,9 @@ class ParticleContainerInterface {
    * Prepare the container for a specific traversal.
    * Useful for adding additional work (like pair lists) outside the main force computation timing.
    * @param traversal The traversal that will be used for computeInteractions.
+   * @return True if any neighbor list rebuilding or preparation work was performed, false otherwise.
    */
-  virtual void prepareForTraversal(TraversalInterface *traversal) {}
+  virtual bool prepareForTraversal(TraversalInterface *traversal) { return false; }
 
   /**
    * Fetch the pointer to a particle, identified via a cell and particle index.
