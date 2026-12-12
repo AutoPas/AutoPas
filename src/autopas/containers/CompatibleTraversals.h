@@ -100,6 +100,15 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
 }
 
 /**
+ * Lists all triwise traversal options applicable for the Verlet Lists container.
+ * @return set of all applicable traversal options.
+ */
+[[maybe_unused]] static const std::set<TraversalOption> &allVLCompatibleTraversals3B() {
+  static const auto s = filterAllOptions("vl_", InteractionTypeOption::triwise);
+  return s;
+}
+
+/**
  * Lists all traversal options applicable for the Verlet Lists Cells container.
  * @return set of all applicable traversal options.
  */
@@ -142,10 +151,12 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
 [[maybe_unused]] static std::set<TraversalOption> allTraversalsSupportingOnlyNewton3Disabled() {
   return {TraversalOption::lc_c01,
           TraversalOption::lc_c01_combined_SoA,
-          TraversalOption::vl_list_iteration,
           TraversalOption::ot_c01,
           TraversalOption::vcl_c01_balanced,
           TraversalOption::vcl_cluster_iteration,
+          TraversalOption::vl_list_iteration,
+          TraversalOption::vl_list_intersection,
+          TraversalOption::vl_pair_list_iteration,
           TraversalOption::vlc_c01,
           TraversalOption::vlp_c01};
 }
@@ -159,10 +170,25 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
   };
 };
 /**
- * Provides a set of all traversals that only support DataLayout AoS.
- * @return
+ * Provides a set of all traversals that only support DataLayout AoS for the given interaction type.
+ * @param interactionType Interaction type for which AoS-only traversals are queried.
+ * @return Set of AoS-only traversals.
  */
-[[maybe_unused]] static std::set<TraversalOption> allTraversalsSupportingOnlyAoS() { return {}; };
+[[maybe_unused]] static std::set<TraversalOption> allTraversalsSupportingOnlyAoS(
+    const InteractionTypeOption interactionType = InteractionTypeOption::pairwise) {
+  if (interactionType == InteractionTypeOption::triwise) {
+    return {
+        TraversalOption::vl_list_iteration,
+        TraversalOption::vl_list_iteration_c27,
+        TraversalOption::vl_list_intersection,
+        TraversalOption::vl_pair_list_iteration,
+    };
+  }
+  return {
+      TraversalOption::vl_pair_list_iteration,
+      TraversalOption::vl_list_intersection,
+  };
+};
 /**
  * Provides a set of all traversals that only support DataLayout SoA.
  * @return
@@ -223,6 +249,9 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
         }
         case ContainerOption::linkedCells: {
           return allLCCompatibleTraversals3B();
+        }
+        case ContainerOption::verletLists: {
+          return allVLCompatibleTraversals3B();
         }
         default: {
           static const std::set<TraversalOption> s{};

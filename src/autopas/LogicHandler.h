@@ -829,11 +829,11 @@ class LogicHandler {
    * @tparam Functor
    * @param functor
    * @param traversal
-   * @return Struct containing time and energy measurements. If no energy measurements were possible the respective
-   * fields are filled with NaN.
+   * @return Pair of (measurements struct, bool indicating whether neighbor lists were rebuilt or prepared).
+   * If no energy measurements were possible the respective fields are filled with NaN.
    */
   template <class Functor>
-  IterationMeasurements computeInteractions(Functor &functor, TraversalInterface &traversal);
+  std::pair<IterationMeasurements, bool> computeInteractions(Functor &functor, TraversalInterface &traversal);
 
   /**
    * Select the right Remainder function depending on the interaction type and newton3 setting.
@@ -1102,7 +1102,8 @@ LogicHandler<Particle_T>::getParticleBuffers() const {
 
 template <typename Particle_T>
 template <class Functor>
-IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &functor, TraversalInterface &traversal) {
+std::pair<IterationMeasurements, bool> LogicHandler<Particle_T>::computeInteractions(Functor &functor,
+                                                                                     TraversalInterface &traversal) {
   // Helper to derive the Functor type at compile time
   constexpr auto interactionType = [] {
     if (utils::isPairwiseFunctor<Functor>()) {
@@ -1130,6 +1131,7 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
   timerRebuild.start();
   functor.initTraversal();
 
+  bool neighborListRebuilt{false};
   // if lists are not valid -> rebuild;
   if (not _neighborListsAreValid.load(std::memory_order_relaxed)) {
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
@@ -1144,6 +1146,9 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
     }
 #endif
     _neighborListsAreValid.store(true, std::memory_order_relaxed);
+    neighborListRebuilt = true;
+  } else {
+    neighborListRebuilt = _currentContainer->prepareForTraversal(&traversal);
   }
   timerRebuild.stop();
   std::tie(std::ignore, std::ignore, std::ignore, energyTotalRebuild) = autoTuner.sampleEnergy();
@@ -1175,18 +1180,19 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
 
   constexpr auto nanD = std::numeric_limits<double>::quiet_NaN();
   constexpr auto nanL = std::numeric_limits<long>::quiet_NaN();
-  return {timerComputeInteractions.getTotalTime(),
-          timerComputeRemainder.getTotalTime(),
-          timerRebuild.getTotalTime(),
-          timerTotal.getTotalTime(),
-          energyMeasurementsPossible,
-          energyMeasurementsPossible ? energyWatts : nanD,
-          energyMeasurementsPossible ? energyJoules : nanD,
-          energyMeasurementsPossible ? energyDeltaT : nanD,
-          energyMeasurementsPossible ? energyTotalRebuild : nanL,
-          energyMeasurementsPossible ? energyTotal - energyTotalRebuild
-                                     : nanL,  // ComputeInteractions + Remainder Traversal energy consumption
-          energyMeasurementsPossible ? energyTotal : nanL};
+  return {{timerComputeInteractions.getTotalTime(),
+           timerComputeRemainder.getTotalTime(),
+           timerRebuild.getTotalTime(),
+           timerTotal.getTotalTime(),
+           energyMeasurementsPossible,
+           energyMeasurementsPossible ? energyWatts : nanD,
+           energyMeasurementsPossible ? energyJoules : nanD,
+           energyMeasurementsPossible ? energyDeltaT : nanD,
+           energyMeasurementsPossible ? energyTotalRebuild : nanL,
+           energyMeasurementsPossible ? energyTotal - energyTotalRebuild
+                                      : nanL,  // ComputeInteractions + Remainder Traversal energy consumption
+           energyMeasurementsPossible ? energyTotal : nanL},
+          neighborListRebuilt};
 }
 
 template <typename Particle_T>
@@ -1356,12 +1362,11 @@ bool LogicHandler<Particle_T>::computeInteractionsPipeline(Functor *functor,
   _currentContainer->setAoSSortingThresholds(sortingThresholdBenchmark.getAoSThreshold());
   _currentContainer->setSoASortingThresholds(sortingThresholdBenchmark.getSoAThreshold());
 
-  // Retrieve rebuild info before calling `computeInteractions()` to get the correct value.
-  const auto rebuildIteration = not _neighborListsAreValid.load(std::memory_order_relaxed);
-
   /// Computing the particle interactions
   AutoPasLog(DEBUG, "Iterating with configuration: {} tuning: {}", configuration.toString(), stillTuning);
-  const IterationMeasurements measurements = computeInteractions(*functor, *traversalPtr);
+  const auto computeResult = computeInteractions(*functor, *traversalPtr);
+  const IterationMeasurements &measurements = computeResult.first;
+  const bool rebuildIteration = computeResult.second;
 
   /// Debug Output
   auto bufferSizeListing = [](const auto &buffers) -> std::string {

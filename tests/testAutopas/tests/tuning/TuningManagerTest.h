@@ -14,6 +14,44 @@ class TuningManagerTest : public AutoPasTestBase {
   TuningManagerTest() = default;
   ~TuningManagerTest() override = default;
 
+  // Pairwise Linked Cells Config
+  const double _cellSizeFactor{1.};
+  const autopas::Configuration _confLc_c01_noN3{
+      autopas::ContainerOption::linkedCells,    _cellSizeFactor,
+      autopas::TraversalOption::lc_c01,         autopas::LoadEstimatorOption::none,
+      autopas::DataLayoutOption::aos,           autopas::Newton3Option::disabled,
+      autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::NA};
+
+  // Pairwise Verlet Lists Config
+  const autopas::Configuration _confVl_list_iteration{autopas::ContainerOption::verletLists,
+                                                      _cellSizeFactor,
+                                                      autopas::TraversalOption::vl_list_iteration,
+                                                      autopas::LoadEstimatorOption::none,
+                                                      autopas::DataLayoutOption::aos,
+                                                      autopas::Newton3Option::disabled,
+                                                      autopas::InteractionTypeOption::pairwise,
+                                                      autopas::VectorizationPatternOption::NA};
+
+  // Triwise Verlet Lists Config
+  const autopas::Configuration _confVl_list_iteration_3b{autopas::ContainerOption::verletLists,
+                                                         _cellSizeFactor,
+                                                         autopas::TraversalOption::vl_list_iteration,
+                                                         autopas::LoadEstimatorOption::none,
+                                                         autopas::DataLayoutOption::aos,
+                                                         autopas::Newton3Option::disabled,
+                                                         autopas::InteractionTypeOption::triwise,
+                                                         autopas::VectorizationPatternOption::NA};
+
+  // Triwise Verlet Lists Config with Pair List Traversal
+  const autopas::Configuration _confVl_pair_list_iteration_3b{autopas::ContainerOption::verletLists,
+                                                              _cellSizeFactor,
+                                                              autopas::TraversalOption::vl_pair_list_iteration,
+                                                              autopas::LoadEstimatorOption::none,
+                                                              autopas::DataLayoutOption::aos,
+                                                              autopas::Newton3Option::disabled,
+                                                              autopas::InteractionTypeOption::triwise,
+                                                              autopas::VectorizationPatternOption::NA};
+
   /**
    * Tests that ending a tuning phase with a rejected configuration is handled correctly.
    *
