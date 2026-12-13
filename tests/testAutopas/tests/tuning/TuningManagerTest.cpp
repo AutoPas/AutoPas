@@ -1416,18 +1416,22 @@ TEST_F(TuningManagerTest, testPrepareForTraversalRecordedInAutoTunerRebuildEvide
       .verletSkin = skin,
   };
 
-  const autopas::Configuration triwiseIntersection{
-      autopas::ContainerOption::verletLists,    1.0,
-      autopas::TraversalOption::vl_list_intersection,
-      autopas::LoadEstimatorOption::none,       autopas::DataLayoutOption::aos,
-      autopas::Newton3Option::disabled,         autopas::InteractionTypeOption::triwise,
-      autopas::VectorizationPatternOption::NA};
-  const autopas::Configuration triwiseC27N3{
-      autopas::ContainerOption::verletLists,    1.0,
-      autopas::TraversalOption::vl_list_iteration_c27,
-      autopas::LoadEstimatorOption::none,       autopas::DataLayoutOption::aos,
-      autopas::Newton3Option::enabled,          autopas::InteractionTypeOption::triwise,
-      autopas::VectorizationPatternOption::NA};
+  const autopas::Configuration triwiseIntersection{autopas::ContainerOption::verletLists,
+                                                   1.0,
+                                                   autopas::TraversalOption::vl_list_intersection,
+                                                   autopas::LoadEstimatorOption::none,
+                                                   autopas::DataLayoutOption::aos,
+                                                   autopas::Newton3Option::disabled,
+                                                   autopas::InteractionTypeOption::triwise,
+                                                   autopas::VectorizationPatternOption::NA};
+  const autopas::Configuration triwiseC27N3{autopas::ContainerOption::verletLists,
+                                            1.0,
+                                            autopas::TraversalOption::vl_list_iteration_c27,
+                                            autopas::LoadEstimatorOption::none,
+                                            autopas::DataLayoutOption::aos,
+                                            autopas::Newton3Option::enabled,
+                                            autopas::InteractionTypeOption::triwise,
+                                            autopas::VectorizationPatternOption::NA};
 
   const std::vector<std::pair<autopas::Configuration, bool>> triwiseCases{
       {_confVl_list_iteration_3b, false},
@@ -1436,12 +1440,14 @@ TEST_F(TuningManagerTest, testPrepareForTraversalRecordedInAutoTunerRebuildEvide
       {triwiseC27N3, true},
   };
 
-  const autopas::Configuration triwiseDummySecondConfig{
-      autopas::ContainerOption::verletLists,    1.0,
-      autopas::TraversalOption::vl_list_iteration_c27,
-      autopas::LoadEstimatorOption::none,       autopas::DataLayoutOption::aos,
-      autopas::Newton3Option::disabled,         autopas::InteractionTypeOption::triwise,
-      autopas::VectorizationPatternOption::NA};
+  const autopas::Configuration triwiseDummySecondConfig{autopas::ContainerOption::verletLists,
+                                                        1.0,
+                                                        autopas::TraversalOption::vl_list_iteration_c27,
+                                                        autopas::LoadEstimatorOption::none,
+                                                        autopas::DataLayoutOption::aos,
+                                                        autopas::Newton3Option::disabled,
+                                                        autopas::InteractionTypeOption::triwise,
+                                                        autopas::VectorizationPatternOption::NA};
 
   for (const auto &[triwiseConfig, expectPreparedRebuild] : triwiseCases) {
     autopas::AutoTuner::TuningStrategiesListType strategies2B{};
@@ -1533,9 +1539,8 @@ TEST_F(TuningManagerTest, testCombinedPairwiseAndTriwiseRebuildAllConfigurations
   for (int ix = 0; ix < 3; ++ix) {
     for (int iy = 0; iy < 3; ++iy) {
       for (int iz = 0; iz < 3; ++iz) {
-        ownedParticles.emplace_back(
-            std::array<double, 3>{1.18 + 0.82 * ix, 1.18 + 0.82 * iy, 1.18 + 0.82 * iz},
-            std::array<double, 3>{0., 0., 0.}, id++, 0);
+        ownedParticles.emplace_back(std::array<double, 3>{1.18 + 0.82 * ix, 1.18 + 0.82 * iy, 1.18 + 0.82 * iz},
+                                    std::array<double, 3>{0., 0., 0.}, id++, 0);
       }
     }
   }
@@ -1603,9 +1608,9 @@ TEST_F(TuningManagerTest, testCombinedPairwiseAndTriwiseRebuildAllConfigurations
       {autopas::ContainerOption::verletLists, 1.0, autopas::TraversalOption::vl_list_iteration_c27,
        autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::soa, autopas::Newton3Option::enabled,
        autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::p1xVec},
-      {autopas::ContainerOption::linkedCells, 1.0, autopas::TraversalOption::lc_c08,
-       autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos, autopas::Newton3Option::enabled,
-       autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::NA},
+      {autopas::ContainerOption::linkedCells, 1.0, autopas::TraversalOption::lc_c08, autopas::LoadEstimatorOption::none,
+       autopas::DataLayoutOption::aos, autopas::Newton3Option::enabled, autopas::InteractionTypeOption::pairwise,
+       autopas::VectorizationPatternOption::NA},
   };
 
   const std::vector<autopas::Configuration> triwiseConfigs{
@@ -1620,9 +1625,9 @@ TEST_F(TuningManagerTest, testCombinedPairwiseAndTriwiseRebuildAllConfigurations
        autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos, autopas::Newton3Option::disabled,
        autopas::InteractionTypeOption::triwise, autopas::VectorizationPatternOption::NA},
       _confVl_pair_list_iteration_3b,
-      {autopas::ContainerOption::linkedCells, 1.0, autopas::TraversalOption::lc_c08,
-       autopas::LoadEstimatorOption::none, autopas::DataLayoutOption::aos, autopas::Newton3Option::enabled,
-       autopas::InteractionTypeOption::triwise, autopas::VectorizationPatternOption::NA},
+      {autopas::ContainerOption::linkedCells, 1.0, autopas::TraversalOption::lc_c08, autopas::LoadEstimatorOption::none,
+       autopas::DataLayoutOption::aos, autopas::Newton3Option::enabled, autopas::InteractionTypeOption::triwise,
+       autopas::VectorizationPatternOption::NA},
   };
 
   auto verifyPair = [&](const autopas::Configuration &config2B, const autopas::Configuration &config3B,

@@ -172,9 +172,9 @@ inline void LCC08CellHandler<ParticleCell_T, Functor_T>::processBaseCellPairwise
     ParticleCell_T &cell2 = cells[cellIndex2];
 
     if (cellIndex1 == cellIndex2) {
-      _cellFunctor.processCell(cell1);
+      this->_cellFunctor.processCell(cell1);
     } else {
-      _cellFunctor.processCellPair(cell1, cell2, r);
+      this->_cellFunctor.processCellPair(cell1, cell2, r);
     }
   }
 }

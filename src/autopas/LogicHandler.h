@@ -1180,14 +1180,9 @@ std::pair<IterationMeasurements, bool> LogicHandler<Particle_T>::computeInteract
 
   constexpr auto nanD = std::numeric_limits<double>::quiet_NaN();
   constexpr auto nanL = std::numeric_limits<long>::quiet_NaN();
-  return {{timerComputeInteractions.getTotalTime(),
-           timerComputeRemainder.getTotalTime(),
-           timerRebuild.getTotalTime(),
-           timerTotal.getTotalTime(),
-           energyMeasurementsPossible,
-           energyMeasurementsPossible ? energyWatts : nanD,
-           energyMeasurementsPossible ? energyJoules : nanD,
-           energyMeasurementsPossible ? energyDeltaT : nanD,
+  return {{timerComputeInteractions.getTotalTime(), timerComputeRemainder.getTotalTime(), timerRebuild.getTotalTime(),
+           timerTotal.getTotalTime(), energyMeasurementsPossible, energyMeasurementsPossible ? energyWatts : nanD,
+           energyMeasurementsPossible ? energyJoules : nanD, energyMeasurementsPossible ? energyDeltaT : nanD,
            energyMeasurementsPossible ? energyTotalRebuild : nanL,
            energyMeasurementsPossible ? energyTotal - energyTotalRebuild
                                       : nanL,  // ComputeInteractions + Remainder Traversal energy consumption
