@@ -154,44 +154,44 @@ TYPED_TEST_P(ATMFunctorTestNoGlobals, testAoSNoGlobalsATM) {
   p1.setF({0., 0., 0.});
   p2.setF({0., 0., 0.});
   p3.setF({0., 0., 0.});
-  functor->AoSFunctor(p1, p3, p2, newton3);
+  functor->AoSFunctor(p1, p2, p3, newton3);
 
   const auto f1four = p1.getF();
   const auto f2four = p2.getF();
   const auto f3four = p3.getF();
 
   if (mixing) {
-    EXPECT_NEAR(f1one[0], this->expectedForceMixingP1[0], this->absDelta);
-    EXPECT_NEAR(f1one[1], this->expectedForceMixingP1[1], this->absDelta);
-    EXPECT_NEAR(f1one[2], this->expectedForceMixingP1[2], this->absDelta);
+    EXPECT_NEAR(f1four[0], this->expectedForceMixingP1[0], this->absDelta);
+    EXPECT_NEAR(f1four[1], this->expectedForceMixingP1[1], this->absDelta);
+    EXPECT_NEAR(f1four[2], this->expectedForceMixingP1[2], this->absDelta);
   } else {
-    EXPECT_NEAR(f1one[0], this->expectedForceNonMixingP1[0], this->absDelta);
-    EXPECT_NEAR(f1one[1], this->expectedForceNonMixingP1[1], this->absDelta);
-    EXPECT_NEAR(f1one[2], this->expectedForceNonMixingP1[2], this->absDelta);
+    EXPECT_NEAR(f1four[0], this->expectedForceNonMixingP1[0], this->absDelta);
+    EXPECT_NEAR(f1four[1], this->expectedForceNonMixingP1[1], this->absDelta);
+    EXPECT_NEAR(f1four[2], this->expectedForceNonMixingP1[2], this->absDelta);
   }
   if (newton3) {
     if (mixing) {
-      EXPECT_NEAR(f2one[0], this->expectedForceMixingP2[0], this->absDelta);
-      EXPECT_NEAR(f2one[1], this->expectedForceMixingP2[1], this->absDelta);
-      EXPECT_NEAR(f2one[2], this->expectedForceMixingP2[2], this->absDelta);
-      EXPECT_NEAR(f3one[0], this->expectedForceMixingP3[0], this->absDelta);
-      EXPECT_NEAR(f3one[1], this->expectedForceMixingP3[1], this->absDelta);
-      EXPECT_NEAR(f3one[2], this->expectedForceMixingP3[2], this->absDelta);
+      EXPECT_NEAR(f2four[0], this->expectedForceMixingP2[0], this->absDelta);
+      EXPECT_NEAR(f2four[1], this->expectedForceMixingP2[1], this->absDelta);
+      EXPECT_NEAR(f2four[2], this->expectedForceMixingP2[2], this->absDelta);
+      EXPECT_NEAR(f3four[0], this->expectedForceMixingP3[0], this->absDelta);
+      EXPECT_NEAR(f3four[1], this->expectedForceMixingP3[1], this->absDelta);
+      EXPECT_NEAR(f3four[2], this->expectedForceMixingP3[2], this->absDelta);
     } else {
-      EXPECT_NEAR(f2one[0], this->expectedForceNonMixingP2[0], this->absDelta);
-      EXPECT_NEAR(f2one[1], this->expectedForceNonMixingP2[1], this->absDelta);
-      EXPECT_NEAR(f2one[2], this->expectedForceNonMixingP2[2], this->absDelta);
-      EXPECT_NEAR(f3one[0], this->expectedForceNonMixingP3[0], this->absDelta);
-      EXPECT_NEAR(f3one[1], this->expectedForceNonMixingP3[1], this->absDelta);
-      EXPECT_NEAR(f3one[2], this->expectedForceNonMixingP3[2], this->absDelta);
+      EXPECT_NEAR(f2four[0], this->expectedForceNonMixingP2[0], this->absDelta);
+      EXPECT_NEAR(f2four[1], this->expectedForceNonMixingP2[1], this->absDelta);
+      EXPECT_NEAR(f2four[2], this->expectedForceNonMixingP2[2], this->absDelta);
+      EXPECT_NEAR(f3four[0], this->expectedForceNonMixingP3[0], this->absDelta);
+      EXPECT_NEAR(f3four[1], this->expectedForceNonMixingP3[1], this->absDelta);
+      EXPECT_NEAR(f3four[2], this->expectedForceNonMixingP3[2], this->absDelta);
     }
   } else {
-    EXPECT_DOUBLE_EQ(f2one[0], 0);
-    EXPECT_DOUBLE_EQ(f2one[1], 0);
-    EXPECT_DOUBLE_EQ(f2one[2], 0);
-    EXPECT_DOUBLE_EQ(f3one[0], 0);
-    EXPECT_DOUBLE_EQ(f3one[1], 0);
-    EXPECT_DOUBLE_EQ(f3one[2], 0);
+    EXPECT_DOUBLE_EQ(f2four[0], 0);
+    EXPECT_DOUBLE_EQ(f2four[1], 0);
+    EXPECT_DOUBLE_EQ(f2four[2], 0);
+    EXPECT_DOUBLE_EQ(f3four[0], 0);
+    EXPECT_DOUBLE_EQ(f3four[1], 0);
+    EXPECT_DOUBLE_EQ(f3four[2], 0);
   }
 }
 
@@ -332,12 +332,12 @@ TYPED_TEST_P(ATMFunctorTestNoGlobals, testSoANoGlobalsATM) {
     ///// First Iteration /////
 
     loadParticlesToSoA();
-    // Perform the interaction based on the soa functor type - Skip if not yet implemented
-    if (auto msg = this->shouldSkipIfNotImplemented([&]() { computeFunctorInteractions(cell1, cell2, cell3); });
-        msg != "") {
-      std::cout << msg << std::endl;
+    if (soaFunctorType == TestType::SoAFunctorType::verlet) {
+      EXPECT_FALSE(
+          this->shouldSkipIfNotImplemented([&]() { computeFunctorInteractions(cell1, cell2, cell3); }).empty());
       continue;
     }
+    computeFunctorInteractions(cell1, cell2, cell3);
     extractParticlesFromSoA();
 
     // Test the forces
@@ -422,6 +422,7 @@ using MyTypes =
                      Newton3False<ATMFunNoMixNoGlob>, Newton3True<ATMFunHWYMixNoGlob>, Newton3False<ATMFunHWYMixNoGlob>,
                      Newton3True<ATMFunHWYNoMixNoGlob>, Newton3False<ATMFunHWYNoMixNoGlob>>;
 
+namespace {
 template <typename TypeList>
 struct ATMFunctorTypeNames {
   template <typename T>
@@ -441,5 +442,7 @@ struct ATMFunctorTypeNames {
     }
   }
 };
+
+}  // namespace
 
 INSTANTIATE_TYPED_TEST_SUITE_P(GeneratedTyped, ATMFunctorTestNoGlobals, MyTypes, ATMFunctorTypeNames<MyTypes>);

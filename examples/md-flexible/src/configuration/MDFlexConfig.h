@@ -543,7 +543,7 @@ class MDFlexConfig {
   MDFlexOption<FunctorOption3B, __LINE__> functorOption3B{
       // Default is a dummy option
       FunctorOption3B::none, "functor-3b", true,
-      "Triwise force functor to use. Possible Values: (axilrod-teller-muto, axilrod-teller-muto highway)"};
+      "Triwise force functor to use. Possible Values: (axilrod-teller-muto, axilrod-teller-muto-highway)"};
   /**
    * iterations
    */

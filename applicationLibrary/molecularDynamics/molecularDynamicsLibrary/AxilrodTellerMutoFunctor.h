@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <algorithm>
+
 #include "ParticlePropertiesLibrary.h"
 #include "autopas/baseFunctors/TriwiseFunctor.h"
 #include "autopas/particles/OwnershipState.h"
@@ -288,11 +290,8 @@ class AxilrodTellerMutoFunctor
         _aosThreadDataGlobals[threadnum].virialSum += virialK;
       }
       if constexpr (countFLOPs) {
-        if (newton3) {
-          ++_aosThreadDataFLOPs[threadnum].numGlobalCalcsN3;
-        } else {
-          ++_aosThreadDataFLOPs[threadnum].numGlobalCalcsNoN3;
-        }
+        const size_t owned = i.isOwned() + (newton3 and j.isOwned()) + (newton3 and k.isOwned());
+        _aosThreadDataFLOPs[threadnum].globalFLOPs += 3 + 10 * owned;
       }
     }
   }
@@ -324,12 +323,16 @@ class AxilrodTellerMutoFunctor
     size_t numTripletsCountingSum = 0;
     size_t numDistanceCalculationSum = 0;
     size_t numKernelCallsN3Sum = 0;
-    size_t numGlobalCalcsSum = 0;
+    size_t globalFLOPs = 0;
 
     const SoAFloatPrecision const_nu = _nu;
     const size_t soaSize = soa.size();
     if constexpr (countFLOPs) {
-      numTripletsCountingSum = soaSize * (soaSize - 1) * (soaSize - 2) / 6;
+      const size_t numNonDummyParticles =
+          soaSize - std::count(ownedStatePtr, ownedStatePtr + soaSize, autopas::OwnershipState::dummy);
+      numTripletsCountingSum = numNonDummyParticles < 3
+                                   ? 0
+                                   : numNonDummyParticles * (numNonDummyParticles - 1) * (numNonDummyParticles - 2) / 6;
     }
 
     for (unsigned int i = 0; i < soaSize - 2; ++i) {
@@ -459,7 +462,9 @@ class AxilrodTellerMutoFunctor
             }
 
             if constexpr (countFLOPs) {
-              ++numGlobalCalcsSum;
+              globalFLOPs += 3 + 10 * ((ownedStateI == autopas::OwnershipState::owned) +
+                                       (ownedStateJ == autopas::OwnershipState::owned) +
+                                       (ownedStateK == autopas::OwnershipState::owned));
             }
           }
         }
@@ -475,7 +480,7 @@ class AxilrodTellerMutoFunctor
       _aosThreadDataFLOPs[threadnum].numTripletsCount += numTripletsCountingSum;
       _aosThreadDataFLOPs[threadnum].numDistCalls += numDistanceCalculationSum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsN3 += numKernelCallsN3Sum;
-      _aosThreadDataFLOPs[threadnum].numGlobalCalcsN3 += numGlobalCalcsSum;  // Always N3 in Single SoAFunctor
+      _aosThreadDataFLOPs[threadnum].globalFLOPs += globalFLOPs;
     }
     if (calculateGlobals) {
       _aosThreadDataGlobals[threadnum].potentialEnergySum += potentialEnergySum;
@@ -559,6 +564,9 @@ class AxilrodTellerMutoFunctor
    * Will set the global values to zero to prepare for the next iteration.
    */
   void initTraversal() final {
+    if constexpr (countFLOPs) {
+      for (auto &data : _aosThreadDataFLOPs) data.setZero();
+    }
     _potentialEnergySum = 0.;
     _virialSum = {0., 0., 0.};
     _postProcessed = false;
@@ -668,7 +676,7 @@ class AxilrodTellerMutoFunctor
    * - potential: 3
    * - virial: 6 without n3, 18 with n3
    * - accumulation: 4 without n3, 12 with n3
-   * - Total: 13 without n3, 33 with n3
+   * - Total: 3 per accepted triplet plus 10 per owned particle updated
    * @note The exact number of FLOPs can slightly deviate due to SoAFunctorPair sometimes doing a N3 kernel call for
    * only 2 out of three particles.
    * @return number of FLOPs since initTraversal() is called.
@@ -684,22 +692,15 @@ class AxilrodTellerMutoFunctor
       const size_t numKernelCallsNoN3Acc =
           std::accumulate(_aosThreadDataFLOPs.begin(), _aosThreadDataFLOPs.end(), 0ul,
                           [](size_t sum, const auto &data) { return sum + data.numKernelCallsNoN3; });
-      const size_t numGlobalCalcsN3Acc =
-          std::accumulate(_aosThreadDataFLOPs.begin(), _aosThreadDataFLOPs.end(), 0ul,
-                          [](size_t sum, const auto &data) { return sum + data.numGlobalCalcsN3; });
-      const size_t numGlobalCalcsNoN3Acc =
-          std::accumulate(_aosThreadDataFLOPs.begin(), _aosThreadDataFLOPs.end(), 0ul,
-                          [](size_t sum, const auto &data) { return sum + data.numGlobalCalcsNoN3; });
+      const size_t globalFLOPs = std::accumulate(_aosThreadDataFLOPs.begin(), _aosThreadDataFLOPs.end(), 0ul,
+                                                 [](size_t sum, const auto &data) { return sum + data.globalFLOPs; });
 
       constexpr size_t numFLOPsPerDistanceCall = 8;
       constexpr size_t numFLOPsPerN3KernelCall = 100;
       constexpr size_t numFLOPsPerNoN3KernelCall = 59;
-      constexpr size_t numFLOPsPerN3GlobalCalc = 33;
-      constexpr size_t numFLOPsPerNoN3GlobalCalc = 13;
 
       return numDistCallsAcc * numFLOPsPerDistanceCall + numKernelCallsN3Acc * numFLOPsPerN3KernelCall +
-             numKernelCallsNoN3Acc * numFLOPsPerNoN3KernelCall + numGlobalCalcsN3Acc * numFLOPsPerN3GlobalCalc +
-             numGlobalCalcsNoN3Acc * numFLOPsPerNoN3GlobalCalc;
+             numKernelCallsNoN3Acc * numFLOPsPerNoN3KernelCall + globalFLOPs;
     } else {
       // This is needed because this function still gets called with FLOP logging disabled, just nothing is done with it
       return std::numeric_limits<size_t>::max();
@@ -722,6 +723,7 @@ class AxilrodTellerMutoFunctor
           std::accumulate(_aosThreadDataFLOPs.begin(), _aosThreadDataFLOPs.end(), 0ul,
                           [](size_t sum, const auto &data) { return sum + data.numKernelCallsNoN3; });
 
+      if (numTripletsCount == 0) return 0.;
       return (static_cast<double>(numKernelCallsNoN3Acc) + static_cast<double>(numKernelCallsN3Acc)) /
              (static_cast<double>(numTripletsCount));
     } else {
@@ -731,6 +733,15 @@ class AxilrodTellerMutoFunctor
   }
 
  private:
+  using Distance = std::array<SoAFloatPrecision, 4>;
+  using DistanceCache = std::vector<Distance, autopas::AlignedAllocator<Distance>>;
+  // Bound scratch storage per scalar functor call, including DirectSum views.
+  static constexpr size_t maxCachedDistances = (1024 * 1024) / sizeof(Distance);
+
+  static Distance displacement(SoAFloatPrecision dx, SoAFloatPrecision dy, SoAFloatPrecision dz) {
+    return {dx, dy, dz, dx * dx + dy * dy + dz * dz};
+  }
+
   template <bool newton3>
   void SoAFunctorPairImpl(autopas::SoAView<SoAArraysType> soa1, autopas::SoAView<SoAArraysType> soa2) {
     const auto threadnum = autopas::autopas_get_thread_num();
@@ -765,32 +776,37 @@ class AxilrodTellerMutoFunctor
     size_t numDistanceCalculationSum = 0;
     size_t numKernelCallsN3Sum = 0;
     size_t numKernelCallsNoN3Sum = 0;
-    size_t numGlobalCalcsN3Sum = 0;
-    size_t numGlobalCalcsNoN3Sum = 0;
+    size_t globalFLOPs = 0;
 
     const SoAFloatPrecision const_nu = _nu;
 
     size_t soa1Size = soa1.size();
     size_t soa2Size = soa2.size();
     if constexpr (countFLOPs) {
-      numTripletsCountingSum = soa1Size * soa2Size * (soa1Size + soa2Size - 2) / 2;
+      const size_t numNonDummyParticles1 =
+          soa1Size - std::count(ownedStatePtr1, ownedStatePtr1 + soa1Size, autopas::OwnershipState::dummy);
+      const size_t numNonDummyParticles2 =
+          soa2Size - std::count(ownedStatePtr2, ownedStatePtr2 + soa2Size, autopas::OwnershipState::dummy);
+      numTripletsCountingSum =
+          (numNonDummyParticles1 == 0 or numNonDummyParticles2 == 0)
+              ? 0
+              : numNonDummyParticles1 * numNonDummyParticles2 * (numNonDummyParticles1 + numNonDummyParticles2 - 2) / 2;
     }
 
-    // Precompute distances between soa1 and soa2
-    std::vector<std::array<SoAFloatPrecision, 4>, autopas::AlignedAllocator<std::array<SoAFloatPrecision, 4>>>
-        soa1Soa2Dists(soa1Size * soa2Size);
-    for (unsigned int i = 0; i < soa1Size; ++i) {
-      for (unsigned int j = 0; j < soa2Size; ++j) {
-        const SoAFloatPrecision distXIJ = xptr2[j] - xptr1[i];
-        const SoAFloatPrecision distYIJ = yptr2[j] - yptr1[i];
-        const SoAFloatPrecision distZIJ = zptr2[j] - zptr1[i];
-        const SoAFloatPrecision distSquaredIJ = distXIJ * distXIJ + distYIJ * distYIJ + distZIJ * distZIJ;
-        soa1Soa2Dists[j + i * soa2Size] = std::array<SoAFloatPrecision, 4>{distXIJ, distYIJ, distZIJ, distSquaredIJ};
+    const auto computeDistance = [&](size_t i, size_t j) {
+      if constexpr (countFLOPs) ++numDistanceCalculationSum;
+      return displacement(xptr2[j] - xptr1[i], yptr2[j] - yptr1[i], zptr2[j] - zptr1[i]);
+    };
+    DistanceCache cache;
+    if (soa1Size <= maxCachedDistances / soa2Size) {
+      cache.resize(soa1Size * soa2Size);
+      for (size_t i = 0; i < soa1Size; ++i) {
+        for (size_t j = 0; j < soa2Size; ++j) cache[i * soa2Size + j] = computeDistance(i, j);
       }
     }
-    if constexpr (countFLOPs) {
-      numDistanceCalculationSum += soa1Size * soa2Size;
-    }
+    const auto pairDistance = [&](size_t i, size_t j) {
+      return cache.empty() ? computeDistance(i, j) : cache[i * soa2Size + j];
+    };
 
     for (unsigned int i = 0; i < soa1.size(); ++i) {
       const auto ownedStateI = ownedStatePtr1[i];
@@ -815,7 +831,7 @@ class AxilrodTellerMutoFunctor
         SoAFloatPrecision fYAccJ = 0.;
         SoAFloatPrecision fZAccJ = 0.;
 
-        const auto &[distXIJ, distYIJ, distZIJ, distSquaredIJ] = soa1Soa2Dists[i * soa2Size + j];
+        const auto &[distXIJ, distYIJ, distZIJ, distSquaredIJ] = pairDistance(i, j);
 
         if (distSquaredIJ > cutoffSquared) {
           continue;
@@ -833,7 +849,7 @@ class AxilrodTellerMutoFunctor
           }
 
           // Actual return values are IK, not KI
-          const auto &[distXIK, distYIK, distZIK, distSquaredKI] = soa1Soa2Dists[i * soa2Size + k];
+          const auto &[distXIK, distYIK, distZIK, distSquaredKI] = pairDistance(i, k);
 
           // Due to low 3-body hitrate, mostly better than masking
           if (distSquaredKI > cutoffSquared) {
@@ -877,7 +893,7 @@ class AxilrodTellerMutoFunctor
                 virialSumZ += forceIZ * (-distZIK - distZIJ);
               }
               if constexpr (countFLOPs) {
-                ++numGlobalCalcsNoN3Sum;
+                globalFLOPs += 3 + 10 * (ownedStateI == autopas::OwnershipState::owned);
               }
             }
           } else {
@@ -931,7 +947,9 @@ class AxilrodTellerMutoFunctor
                 virialSumZ += forceKZ * (distZJK + distZIK);
               }
               if constexpr (countFLOPs) {
-                ++numGlobalCalcsN3Sum;
+                globalFLOPs += 3 + 10 * ((ownedStateI == autopas::OwnershipState::owned) +
+                                         (ownedStateJ == autopas::OwnershipState::owned) +
+                                         (newton3 and (ownedStateK == autopas::OwnershipState::owned)));
               }
             }
           }
@@ -976,14 +994,14 @@ class AxilrodTellerMutoFunctor
             nu = _PPLibrary->getMixingNu(typeptr1[i], typeptr1[j], typeptr2[k]);
           }
 
-          const auto &[distXJK, distYJK, distZJK, distSquaredJK] = soa1Soa2Dists[j * soa2Size + k];
+          const auto &[distXJK, distYJK, distZJK, distSquaredJK] = pairDistance(j, k);
 
           // Due to low 3-body hitrate, mostly better than masking
           if (distSquaredJK > cutoffSquared) {
             continue;
           }
 
-          const auto &[distXIK, distYIK, distZIK, distSquaredKI] = soa1Soa2Dists[i * soa2Size + k];
+          const auto &[distXIK, distYIK, distZIK, distSquaredKI] = pairDistance(i, k);
 
           if (distSquaredKI > cutoffSquared) {
             continue;
@@ -1041,7 +1059,9 @@ class AxilrodTellerMutoFunctor
               virialSumZ += forceJZ * (distZIJ - distZJK);
             }
             if constexpr (countFLOPs) {
-              ++numGlobalCalcsN3Sum;
+              globalFLOPs += 3 + 10 * ((ownedStateI == autopas::OwnershipState::owned) +
+                                       (ownedStateJ == autopas::OwnershipState::owned) +
+                                       (newton3 and (ownedStateK == autopas::OwnershipState::owned)));
             }
           }
         }
@@ -1058,8 +1078,7 @@ class AxilrodTellerMutoFunctor
       _aosThreadDataFLOPs[threadnum].numDistCalls += numDistanceCalculationSum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsNoN3 += numKernelCallsNoN3Sum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsN3 += numKernelCallsN3Sum;
-      _aosThreadDataFLOPs[threadnum].numGlobalCalcsNoN3 += numGlobalCalcsNoN3Sum;
-      _aosThreadDataFLOPs[threadnum].numGlobalCalcsN3 += numGlobalCalcsN3Sum;
+      _aosThreadDataFLOPs[threadnum].globalFLOPs += globalFLOPs;
     }
     if (calculateGlobals) {
       _aosThreadDataGlobals[threadnum].potentialEnergySum += potentialEnergySum;
@@ -1112,8 +1131,7 @@ class AxilrodTellerMutoFunctor
     size_t numDistanceCalculationSum = 0;
     size_t numKernelCallsN3Sum = 0;
     size_t numKernelCallsNoN3Sum = 0;
-    size_t numGlobalCalcsN3Sum = 0;
-    size_t numGlobalCalcsNoN3Sum = 0;
+    size_t globalFLOPs = 0;
 
     const SoAFloatPrecision const_nu = _nu;
 
@@ -1121,24 +1139,21 @@ class AxilrodTellerMutoFunctor
     const auto soa2Size = soa2.size();
     const auto soa3Size = soa3.size();
     if constexpr (countFLOPs) {
-      numTripletsCountingSum = soa1Size * soa2Size * soa3Size;
+      const size_t numNonDummyParticles1 =
+          soa1Size - std::count(ownedStatePtr1, ownedStatePtr1 + soa1Size, autopas::OwnershipState::dummy);
+      const size_t numNonDummyParticles2 =
+          soa2Size - std::count(ownedStatePtr2, ownedStatePtr2 + soa2Size, autopas::OwnershipState::dummy);
+      const size_t numNonDummyParticles3 =
+          soa3Size - std::count(ownedStatePtr3, ownedStatePtr3 + soa3Size, autopas::OwnershipState::dummy);
+      numTripletsCountingSum = numNonDummyParticles1 * numNonDummyParticles2 * numNonDummyParticles3;
     }
 
-    // Precompute distances between soa2 and soa3
-    std::vector<std::array<SoAFloatPrecision, 4>, autopas::AlignedAllocator<std::array<SoAFloatPrecision, 4>>> jkDists(
-        soa2Size * soa3Size);
-    for (unsigned int j = 0; j < soa2Size; ++j) {
-      for (unsigned int k = 0; k < soa3Size; ++k) {
-        const SoAFloatPrecision distXJK = xptr3[k] - xptr2[j];
-        const SoAFloatPrecision distYJK = yptr3[k] - yptr2[j];
-        const SoAFloatPrecision distZJK = zptr3[k] - zptr2[j];
-        const SoAFloatPrecision distSquaredJK = distXJK * distXJK + distYJK * distYJK + distZJK * distZJK;
-        jkDists[k + j * soa3Size] = std::array<SoAFloatPrecision, 4>{distXJK, distYJK, distZJK, distSquaredJK};
-      }
-    }
-    if constexpr (countFLOPs) {
-      numDistanceCalculationSum += soa2Size * soa3Size;
-    }
+    const auto computeDistance = [&](size_t j, size_t k) {
+      if constexpr (countFLOPs) ++numDistanceCalculationSum;
+      return displacement(xptr3[k] - xptr2[j], yptr3[k] - yptr2[j], zptr3[k] - zptr2[j]);
+    };
+    DistanceCache cache;
+    const bool useCache = soa2Size <= maxCachedDistances / soa3Size;
 
     for (unsigned int i = 0; i < soa1Size; ++i) {
       const auto ownedStateI = ownedStatePtr1[i];
@@ -1176,6 +1191,14 @@ class AxilrodTellerMutoFunctor
           continue;
         }
 
+        // Defer allocation until the first i-j pair passes the cutoff.
+        if (useCache and cache.empty()) {
+          cache.resize(soa2Size * soa3Size);
+          for (size_t row = 0; row < soa2Size; ++row) {
+            for (size_t col = 0; col < soa3Size; ++col) cache[row * soa3Size + col] = computeDistance(row, col);
+          }
+        }
+
         for (unsigned int k = 0; k < soa3Size; ++k) {
           const auto ownedStateK = ownedStatePtr3[k];
           if (ownedStateK == autopas::OwnershipState::dummy) {
@@ -1187,7 +1210,8 @@ class AxilrodTellerMutoFunctor
             nu = _PPLibrary->getMixingNu(typeptr1[i], typeptr2[j], typeptr3[k]);
           }
 
-          const auto &[distXJK, distYJK, distZJK, distSquaredJK] = jkDists[j * soa3Size + k];
+          const auto &[distXJK, distYJK, distZJK, distSquaredJK] =
+              useCache ? cache[j * soa3Size + k] : computeDistance(j, k);
 
           if (distSquaredJK > cutoffSquared) {
             continue;
@@ -1230,7 +1254,7 @@ class AxilrodTellerMutoFunctor
               }
 
               if constexpr (countFLOPs) {
-                ++numGlobalCalcsNoN3Sum;
+                globalFLOPs += 3 + 10 * (ownedStateI == autopas::OwnershipState::owned);
               }
             }
 
@@ -1282,7 +1306,9 @@ class AxilrodTellerMutoFunctor
                 virialSumZ += forceKZ * (distZJK - distZKI);
               }
               if constexpr (countFLOPs) {
-                ++numGlobalCalcsN3Sum;
+                globalFLOPs += 3 + 10 * ((ownedStateI == autopas::OwnershipState::owned) +
+                                         (ownedStateJ == autopas::OwnershipState::owned) +
+                                         (newton3 and (ownedStateK == autopas::OwnershipState::owned)));
               }
             }
           }
@@ -1297,8 +1323,7 @@ class AxilrodTellerMutoFunctor
       _aosThreadDataFLOPs[threadnum].numDistCalls += numDistanceCalculationSum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsNoN3 += numKernelCallsNoN3Sum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsN3 += numKernelCallsN3Sum;
-      _aosThreadDataFLOPs[threadnum].numGlobalCalcsNoN3 += numGlobalCalcsNoN3Sum;
-      _aosThreadDataFLOPs[threadnum].numGlobalCalcsN3 += numGlobalCalcsN3Sum;
+      _aosThreadDataFLOPs[threadnum].globalFLOPs += globalFLOPs;
     }
     if (calculateGlobals) {
       _aosThreadDataGlobals[threadnum].potentialEnergySum += potentialEnergySum;
@@ -1420,7 +1445,7 @@ class AxilrodTellerMutoFunctor
    * This class stores internal data for FLOP counters for each thread. Make sure that this data has proper size, i.e.
    * k*64 Bytes!
    * The FLOP count and HitRate are not counted/calculated directly, but through helper counters (numKernelCallsNoN3,
-   * numKernelCallsN3, numDistCalls, numGlobalCalcs) to reduce computational cost in the functors themselves and to
+   * numKernelCallsN3, numDistCalls, globalFLOPs) to reduce computational cost in the functors themselves and to
    * improve maintainability (e.g. if the cost of a kernel call changes).
    */
   class AoSThreadDataFLOPs {
@@ -1435,18 +1460,17 @@ class AxilrodTellerMutoFunctor
       numKernelCallsN3 = 0;
       numTripletsCount = 0;
       numDistCalls = 0;
-      numGlobalCalcsN3 = 0;
-      numGlobalCalcsNoN3 = 0;
+      globalFLOPs = 0;
     }
 
     /**
-     * Number of calls to Lennard-Jones Kernel with newton3 disabled.
+     * Number of calls to ATM kernel with newton3 disabled.
      * Used for calculating number of FLOPs and hit rate.
      */
     size_t numKernelCallsNoN3 = 0;
 
     /**
-     * Number of calls to Lennard-Jones Kernel with newton3 enabled.
+     * Number of calls to ATM kernel with newton3 enabled.
      * Used for calculating number of FLOPs and hit rate.
      */
     size_t numKernelCallsN3 = 0;
@@ -1464,21 +1488,14 @@ class AxilrodTellerMutoFunctor
      */
     size_t numDistCalls = 0;
 
-    /**
-     * Counter for the number of times the globals have been calculated with newton3 enabled.
-     */
-    size_t numGlobalCalcsN3 = 0;
-
-    /**
-     * Counter for the number of times the globals have been calculated without newton3 enabled.
-     */
-    size_t numGlobalCalcsNoN3 = 0;
+    /** Useful FLOPs for the potential and owned-particle contributions. */
+    size_t globalFLOPs = 0;
 
    private:
     /**
      * dummy parameter to get the right size (64 bytes)
      */
-    double __remainingTo64[(64 - 6 * sizeof(size_t)) / sizeof(size_t)];
+    double __remainingTo64[(64 - 5 * sizeof(size_t)) / sizeof(size_t)];
   };
 
   // make sure of the size of AoSThreadDataGlobals

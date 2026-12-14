@@ -92,6 +92,7 @@ class SoAView {
    */
   template <size_t attribute>
   [[nodiscard]] bool isAligned(std::size_t alignment) const {
+    if (alignment == 0) return false;
     const auto ptr = begin<attribute>();
     const auto addr = reinterpret_cast<std::uintptr_t>(ptr);
     return (addr % alignment) == 0;

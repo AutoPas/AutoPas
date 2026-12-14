@@ -8,6 +8,8 @@
 
 #include <hwy/highway.h>
 
+#include <algorithm>
+
 #include "HighwayDefs.h"
 #include "ParticlePropertiesLibrary.h"
 #include "autopas/baseFunctors/TriwiseFunctor.h"
@@ -144,7 +146,6 @@ class AxilrodTellerMutoFunctorHWY
     }
     if constexpr (countFLOPs) {
       _aosThreadDataFLOPs.resize(numMaxThreads);
-      AutoPasLog(DEBUG, "Using AxilrodTellerMutoFunctorHWY with countFLOPs is not tested for SoA datalayout.");
     }
 
     if constexpr (useMixing) {
@@ -274,11 +275,8 @@ class AxilrodTellerMutoFunctorHWY
         _aosThreadDataGlobals[threadnum].virialSum += virialK;
       }
       if constexpr (countFLOPs) {
-        if (newton3) {
-          ++_aosThreadDataFLOPs[threadnum].numGlobalCalcsN3;
-        } else {
-          ++_aosThreadDataFLOPs[threadnum].numGlobalCalcsNoN3;
-        }
+        const size_t owned = i.isOwned() + (newton3 and j.isOwned()) + (newton3 and k.isOwned());
+        _aosThreadDataFLOPs[threadnum].globalFLOPs += 3 + 10 * owned;
       }
     }
   }
@@ -372,6 +370,9 @@ class AxilrodTellerMutoFunctorHWY
    * Will set the global values to zero to prepare for the next iteration.
    */
   void initTraversal() final {
+    if constexpr (countFLOPs) {
+      for (auto &data : _aosThreadDataFLOPs) data.setZero();
+    }
     _potentialEnergySum = 0.;
     _virialSum = {0., 0., 0.};
     _postProcessed = false;
@@ -479,7 +480,7 @@ class AxilrodTellerMutoFunctorHWY
    * - potential: 3
    * - virial: 6 without n3, 18 with n3
    * - accumulation: 4 without n3, 12 with n3
-   * - Total: 13 without n3, 33 with n3
+   * - Total: 3 per accepted triplet plus 10 per owned particle updated
    * @note The exact number of FLOPs can slightly deviate due to SoAFunctorPair sometimes doing a N3 kernel call for
    * only 2 out of three particles.
    * @return number of FLOPs since initTraversal() is called.
@@ -495,22 +496,15 @@ class AxilrodTellerMutoFunctorHWY
       const size_t numKernelCallsNoN3Acc =
           std::accumulate(_aosThreadDataFLOPs.begin(), _aosThreadDataFLOPs.end(), 0ul,
                           [](size_t sum, const auto &data) { return sum + data.numKernelCallsNoN3; });
-      const size_t numGlobalCalcsN3Acc =
-          std::accumulate(_aosThreadDataFLOPs.begin(), _aosThreadDataFLOPs.end(), 0ul,
-                          [](size_t sum, const auto &data) { return sum + data.numGlobalCalcsN3; });
-      const size_t numGlobalCalcsNoN3Acc =
-          std::accumulate(_aosThreadDataFLOPs.begin(), _aosThreadDataFLOPs.end(), 0ul,
-                          [](size_t sum, const auto &data) { return sum + data.numGlobalCalcsNoN3; });
+      const size_t globalFLOPs = std::accumulate(_aosThreadDataFLOPs.begin(), _aosThreadDataFLOPs.end(), 0ul,
+                                                 [](size_t sum, const auto &data) { return sum + data.globalFLOPs; });
 
       constexpr size_t numFLOPsPerDistanceCall = 8;
       constexpr size_t numFLOPsPerN3KernelCall = 100;
       constexpr size_t numFLOPsPerNoN3KernelCall = 59;
-      constexpr size_t numFLOPsPerN3GlobalCalc = 33;
-      constexpr size_t numFLOPsPerNoN3GlobalCalc = 13;
 
       return numDistCallsAcc * numFLOPsPerDistanceCall + numKernelCallsN3Acc * numFLOPsPerN3KernelCall +
-             numKernelCallsNoN3Acc * numFLOPsPerNoN3KernelCall + numGlobalCalcsN3Acc * numFLOPsPerN3GlobalCalc +
-             numGlobalCalcsNoN3Acc * numFLOPsPerNoN3GlobalCalc;
+             numKernelCallsNoN3Acc * numFLOPsPerNoN3KernelCall + globalFLOPs;
     } else {
       // This is needed because this function still gets called with FLOP logging disabled, just nothing is done with it
       return std::numeric_limits<size_t>::max();
@@ -533,6 +527,7 @@ class AxilrodTellerMutoFunctorHWY
           std::accumulate(_aosThreadDataFLOPs.begin(), _aosThreadDataFLOPs.end(), 0ul,
                           [](size_t sum, const auto &data) { return sum + data.numKernelCallsNoN3; });
 
+      if (numTripletsCount == 0) return 0.;
       return (static_cast<double>(numKernelCallsNoN3Acc) + static_cast<double>(numKernelCallsN3Acc)) /
              (static_cast<double>(numTripletsCount));
     } else {
@@ -562,19 +557,24 @@ class AxilrodTellerMutoFunctorHWY
     const SoAFloatPrecision cutoffSquared = _cutoffSquared;
 
     VectorDouble potentialEnergySum =
-        _zeroDoubleVec;  // Note: This is not the potential energy but some fixed multiple of it.
-    VectorDouble virialSumX = _zeroDoubleVec;
-    VectorDouble virialSumY = _zeroDoubleVec;
-    VectorDouble virialSumZ = _zeroDoubleVec;
+        highway::Zero(tag_double);  // Note: This is not the potential energy but some fixed multiple of it.
+    VectorDouble virialSumX = highway::Zero(tag_double);
+    VectorDouble virialSumY = highway::Zero(tag_double);
+    VectorDouble virialSumZ = highway::Zero(tag_double);
 
     const size_t soaSize = soa.size();
-    const size_t numTriplets =
-        countFLOPs ? soaSize * (soaSize - 1) * (soaSize - 2) / 6 : 0;  // Only needed if counting FLOPs
+    size_t numTriplets = 0;
+    if constexpr (countFLOPs) {
+      const size_t numNonDummyParticles =
+          soaSize - std::count(ownedStatePtr, ownedStatePtr + soaSize, autopas::OwnershipState::dummy);
+      numTriplets = numNonDummyParticles < 3
+                        ? 0
+                        : numNonDummyParticles * (numNonDummyParticles - 1) * (numNonDummyParticles - 2) / 6;
+    }
     size_t numDistanceCalculationSum = 0;
     size_t numKernelCallsN3Sum = 0;
     size_t numKernelCallsNoN3Sum = 0;
-    size_t numGlobalCalcsN3Sum = 0;
-    size_t numGlobalCalcsNoN3Sum = 0;
+    size_t globalFLOPs = 0;
     const SoAFloatPrecision const_nu = _nu;
 
     // Precompute distances between particles in the soa. We use a row-major packed lower‐triangle data structure to
@@ -595,9 +595,9 @@ class AxilrodTellerMutoFunctorHWY
       if (ownedStateI == autopas::OwnershipState::dummy) {
         continue;
       }
-      VectorDouble fXAccI = _zeroDoubleVec;
-      VectorDouble fYAccI = _zeroDoubleVec;
-      VectorDouble fZAccI = _zeroDoubleVec;
+      VectorDouble fXAccI = highway::Zero(tag_double);
+      VectorDouble fYAccI = highway::Zero(tag_double);
+      VectorDouble fZAccI = highway::Zero(tag_double);
 
       for (size_t j = i - 1; j > 0; --j) {
         const auto ownedStateJ = ownedStatePtr[j];
@@ -614,9 +614,9 @@ class AxilrodTellerMutoFunctorHWY
         }
 
         // prepare vector registers
-        VectorDouble fXAccJ = _zeroDoubleVec;
-        VectorDouble fYAccJ = _zeroDoubleVec;
-        VectorDouble fZAccJ = _zeroDoubleVec;
+        VectorDouble fXAccJ = highway::Zero(tag_double);
+        VectorDouble fYAccJ = highway::Zero(tag_double);
+        VectorDouble fZAccJ = highway::Zero(tag_double);
 
         const auto distXIJVec = highway::Set(tag_double, distXIJ);
         const auto distYIJVec = highway::Set(tag_double, distYIJ);
@@ -633,8 +633,7 @@ class AxilrodTellerMutoFunctorHWY
               i, j, k, const_nu, intraSoAPairDists, intraSoAPairDists, ownedStatePtr, typePtr, typePtr, typePtr,
               distXIJVec, distYIJVec, distZIJVec, distSquaredIJVec, invR5IJVec, fXAccI, fYAccI, fZAccI, fXAccJ, fYAccJ,
               fZAccJ, ownedStateI, ownedStateJ, fxPtr, fyPtr, fzPtr, virialSumX, virialSumY, virialSumZ,
-              potentialEnergySum, numKernelCallsN3Sum, numGlobalCalcsN3Sum, numKernelCallsNoN3Sum,
-              numGlobalCalcsNoN3Sum, numLanesToProcess);
+              potentialEnergySum, numKernelCallsN3Sum, numKernelCallsNoN3Sum, globalFLOPs, numLanesToProcess);
         }
 
         // Reduce force on particle J.
@@ -652,7 +651,7 @@ class AxilrodTellerMutoFunctorHWY
       _aosThreadDataFLOPs[threadnum].numTripletsCount += numTriplets;
       _aosThreadDataFLOPs[threadnum].numDistCalls += numDistanceCalculationSum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsN3 += numKernelCallsN3Sum;
-      _aosThreadDataFLOPs[threadnum].numGlobalCalcsN3 += numGlobalCalcsN3Sum;  // Always N3 in Single SoAFunctor
+      _aosThreadDataFLOPs[threadnum].globalFLOPs += globalFLOPs;
     }
     if (calculateGlobals) {
       _aosThreadDataGlobals[threadnum].potentialEnergySum += highway::ReduceSum(tag_double, potentialEnergySum);
@@ -688,20 +687,29 @@ class AxilrodTellerMutoFunctorHWY
     const SoAFloatPrecision cutoffSquared = _cutoffSquared;
 
     VectorDouble potentialEnergySum =
-        _zeroDoubleVec;  // Note: This is not the potential energy but some fixed multiple of it.
-    VectorDouble virialSumX = _zeroDoubleVec;
-    VectorDouble virialSumY = _zeroDoubleVec;
-    VectorDouble virialSumZ = _zeroDoubleVec;
+        highway::Zero(tag_double);  // Note: This is not the potential energy but some fixed multiple of it.
+    VectorDouble virialSumX = highway::Zero(tag_double);
+    VectorDouble virialSumY = highway::Zero(tag_double);
+    VectorDouble virialSumZ = highway::Zero(tag_double);
 
     size_t soa1Size = soa1.size();
     size_t soa2Size = soa2.size();
-    const size_t numTriplets = countFLOPs ? (soa1Size * soa2Size * (soa1Size + soa2Size - 2)) / 2 : 0;
+    size_t numTriplets = 0;
+    if constexpr (countFLOPs) {
+      const size_t numNonDummyParticles1 =
+          soa1Size - std::count(ownedStatePtr1, ownedStatePtr1 + soa1Size, autopas::OwnershipState::dummy);
+      const size_t numNonDummyParticles2 =
+          soa2Size - std::count(ownedStatePtr2, ownedStatePtr2 + soa2Size, autopas::OwnershipState::dummy);
+      numTriplets =
+          (numNonDummyParticles1 == 0 or numNonDummyParticles2 == 0)
+              ? 0
+              : numNonDummyParticles1 * numNonDummyParticles2 * (numNonDummyParticles1 + numNonDummyParticles2 - 2) / 2;
+    }
 
     size_t numDistanceCalculationSum = 0;
     size_t numKernelCallsN3Sum = 0;
     size_t numKernelCallsNoN3Sum = 0;
-    size_t numGlobalCalcsN3Sum = 0;
-    size_t numGlobalCalcsNoN3Sum = 0;
+    size_t globalFLOPs = 0;
     const SoAFloatPrecision const_nu = _nu;
 
     // Precompute distances between particles in the SoAs. soa2 <-> soa2 is a lower packed triangle matrix, soa1 <->
@@ -733,9 +741,9 @@ class AxilrodTellerMutoFunctorHWY
       const SoAFloatPrecision yi = yptr1[i];
       const SoAFloatPrecision zi = zptr1[i];
 
-      VectorDouble fXAccI = _zeroDoubleVec;
-      VectorDouble fYAccI = _zeroDoubleVec;
-      VectorDouble fZAccI = _zeroDoubleVec;
+      VectorDouble fXAccI = highway::Zero(tag_double);
+      VectorDouble fYAccI = highway::Zero(tag_double);
+      VectorDouble fZAccI = highway::Zero(tag_double);
 
       // CASE: Particle i is in soa1, j and k are both in soa2
       // We iterate in reverse order over j to enable aligned stores in the k-loop.
@@ -753,9 +761,9 @@ class AxilrodTellerMutoFunctorHWY
           continue;
         }
 
-        VectorDouble fXAccJ = _zeroDoubleVec;
-        VectorDouble fYAccJ = _zeroDoubleVec;
-        VectorDouble fZAccJ = _zeroDoubleVec;
+        VectorDouble fXAccJ = highway::Zero(tag_double);
+        VectorDouble fYAccJ = highway::Zero(tag_double);
+        VectorDouble fZAccJ = highway::Zero(tag_double);
 
         // prepare vector registers
         const auto distXIJVec = highway::Set(tag_double, distXIJ);
@@ -774,8 +782,8 @@ class AxilrodTellerMutoFunctorHWY
               i, j, k, const_nu, intraSoA2PairDists, interSoA1SoA2PairDists, ownedStatePtr2, typeptr1, typeptr2,
               typeptr2, distXIJVec, distYIJVec, distZIJVec, distSquaredIJVec, invR5IJVec, fXAccI, fYAccI, fZAccI,
               fXAccJ, fYAccJ, fZAccJ, ownedStateI, ownedStateJ, fxPtr2, fyPtr2, fzPtr2, virialSumX, virialSumY,
-              virialSumZ, potentialEnergySum, numKernelCallsN3Sum, numGlobalCalcsN3Sum, numKernelCallsNoN3Sum,
-              numGlobalCalcsNoN3Sum, numLanesToProcess);
+              virialSumZ, potentialEnergySum, numKernelCallsN3Sum, numKernelCallsNoN3Sum, globalFLOPs,
+              numLanesToProcess);
         }
         // Reduce force on particle j.
         fxPtr2[j] += highway::ReduceSum(tag_double, fXAccJ);
@@ -798,6 +806,7 @@ class AxilrodTellerMutoFunctorHWY
         const SoAFloatPrecision distYIJ = yj - yi;
         const SoAFloatPrecision distZIJ = zj - zi;
         const SoAFloatPrecision distSquaredIJ = distXIJ * distXIJ + distYIJ * distYIJ + distZIJ * distZIJ;
+        if constexpr (countFLOPs) ++numDistanceCalculationSum;
 
         if (distSquaredIJ > cutoffSquared) {
           continue;
@@ -807,9 +816,9 @@ class AxilrodTellerMutoFunctorHWY
         const SoAFloatPrecision r5 = distSquaredIJ * distSquaredIJ * distIJ;
         const SoAFloatPrecision invR5IJ = 1.0 / r5;
 
-        VectorDouble fXAccJ = _zeroDoubleVec;
-        VectorDouble fYAccJ = _zeroDoubleVec;
-        VectorDouble fZAccJ = _zeroDoubleVec;
+        VectorDouble fXAccJ = highway::Zero(tag_double);
+        VectorDouble fYAccJ = highway::Zero(tag_double);
+        VectorDouble fZAccJ = highway::Zero(tag_double);
 
         // prepare vector registers
         const auto distXIJVec = highway::Set(tag_double, distXIJ);
@@ -828,8 +837,8 @@ class AxilrodTellerMutoFunctorHWY
               i, j, k, const_nu, interSoA1SoA2PairDists, interSoA1SoA2PairDists, ownedStatePtr2, typeptr1, typeptr1,
               typeptr2, distXIJVec, distYIJVec, distZIJVec, distSquaredIJVec, invR5IJVec, fXAccI, fYAccI, fZAccI,
               fXAccJ, fYAccJ, fZAccJ, ownedStateI, ownedStateJ, fxPtr2, fyPtr2, fzPtr2, virialSumX, virialSumY,
-              virialSumZ, potentialEnergySum, numKernelCallsN3Sum, numGlobalCalcsN3Sum, numKernelCallsNoN3Sum,
-              numGlobalCalcsNoN3Sum, numLanesToProcess);
+              virialSumZ, potentialEnergySum, numKernelCallsN3Sum, numKernelCallsNoN3Sum, globalFLOPs,
+              numLanesToProcess);
         }
 
         // Reduce force on particle j.
@@ -847,8 +856,7 @@ class AxilrodTellerMutoFunctorHWY
       _aosThreadDataFLOPs[threadnum].numDistCalls += numDistanceCalculationSum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsNoN3 += numKernelCallsNoN3Sum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsN3 += numKernelCallsN3Sum;
-      _aosThreadDataFLOPs[threadnum].numGlobalCalcsNoN3 += numGlobalCalcsNoN3Sum;
-      _aosThreadDataFLOPs[threadnum].numGlobalCalcsN3 += numGlobalCalcsN3Sum;
+      _aosThreadDataFLOPs[threadnum].globalFLOPs += globalFLOPs;
     }
     if (calculateGlobals) {
       _aosThreadDataGlobals[threadnum].potentialEnergySum += highway::ReduceSum(tag_double, potentialEnergySum);
@@ -894,22 +902,30 @@ class AxilrodTellerMutoFunctorHWY
     const SoAFloatPrecision cutoffSquared = _cutoffSquared;
 
     VectorDouble potentialEnergySum =
-        _zeroDoubleVec;  // Note: This is not the potential energy but some fixed multiple of it.
-    VectorDouble virialSumX = _zeroDoubleVec;
-    VectorDouble virialSumY = _zeroDoubleVec;
-    VectorDouble virialSumZ = _zeroDoubleVec;
+        highway::Zero(tag_double);  // Note: This is not the potential energy but some fixed multiple of it.
+    VectorDouble virialSumX = highway::Zero(tag_double);
+    VectorDouble virialSumY = highway::Zero(tag_double);
+    VectorDouble virialSumZ = highway::Zero(tag_double);
 
     size_t numDistanceCalculationSum = 0;
     size_t numKernelCallsN3Sum = 0;
     size_t numKernelCallsNoN3Sum = 0;
-    size_t numGlobalCalcsN3Sum = 0;
-    size_t numGlobalCalcsNoN3Sum = 0;
+    size_t globalFLOPs = 0;
     const SoAFloatPrecision const_nu = _nu;
     const auto soa1Size = soa1.size();
     const auto soa2Size = soa2.size();
     const auto soa3Size = soa3.size();
 
-    const size_t numTriplets = countFLOPs ? soa1Size * soa2Size * soa3Size : 0;
+    size_t numTriplets = 0;
+    if constexpr (countFLOPs) {
+      const size_t numNonDummyParticles1 =
+          soa1Size - std::count(ownedStatePtr1, ownedStatePtr1 + soa1Size, autopas::OwnershipState::dummy);
+      const size_t numNonDummyParticles2 =
+          soa2Size - std::count(ownedStatePtr2, ownedStatePtr2 + soa2Size, autopas::OwnershipState::dummy);
+      const size_t numNonDummyParticles3 =
+          soa3Size - std::count(ownedStatePtr3, ownedStatePtr3 + soa3Size, autopas::OwnershipState::dummy);
+      numTriplets = numNonDummyParticles1 * numNonDummyParticles2 * numNonDummyParticles3;
+    }
 
     // Precompute distances between particles in the SoAs.
     auto &interSoA1SoA3PairDists = precomputeBuffers1[threadnum];
@@ -939,9 +955,9 @@ class AxilrodTellerMutoFunctorHWY
       const SoAFloatPrecision yi = yptr1[i];
       const SoAFloatPrecision zi = zptr1[i];
 
-      VectorDouble fXAccI = _zeroDoubleVec;
-      VectorDouble fYAccI = _zeroDoubleVec;
-      VectorDouble fZAccI = _zeroDoubleVec;
+      VectorDouble fXAccI = highway::Zero(tag_double);
+      VectorDouble fYAccI = highway::Zero(tag_double);
+      VectorDouble fZAccI = highway::Zero(tag_double);
 
       for (unsigned int j = 0; j < soa2Size; ++j) {
         const auto ownedStateJ = ownedStatePtr2[j];
@@ -957,6 +973,7 @@ class AxilrodTellerMutoFunctorHWY
         const SoAFloatPrecision distYIJ = yj - yi;
         const SoAFloatPrecision distZIJ = zj - zi;
         const SoAFloatPrecision distSquaredIJ = distXIJ * distXIJ + distYIJ * distYIJ + distZIJ * distZIJ;
+        if constexpr (countFLOPs) ++numDistanceCalculationSum;
 
         if (distSquaredIJ > cutoffSquared) {
           continue;
@@ -966,9 +983,9 @@ class AxilrodTellerMutoFunctorHWY
         const SoAFloatPrecision r5 = distSquaredIJ * distSquaredIJ * distIJ;
         const SoAFloatPrecision invR5IJ = 1.0 / r5;
 
-        VectorDouble fXAccJ = _zeroDoubleVec;
-        VectorDouble fYAccJ = _zeroDoubleVec;
-        VectorDouble fZAccJ = _zeroDoubleVec;
+        VectorDouble fXAccJ = highway::Zero(tag_double);
+        VectorDouble fYAccJ = highway::Zero(tag_double);
+        VectorDouble fZAccJ = highway::Zero(tag_double);
 
         // prepare vector registers
         const auto distXIJVec = highway::Set(tag_double, distXIJ);
@@ -987,8 +1004,8 @@ class AxilrodTellerMutoFunctorHWY
               i, j, k, const_nu, interSoA2SoA3PairDists, interSoA1SoA3PairDists, ownedStatePtr3, typeptr1, typeptr2,
               typeptr3, distXIJVec, distYIJVec, distZIJVec, distSquaredIJVec, invR5IJVec, fXAccI, fYAccI, fZAccI,
               fXAccJ, fYAccJ, fZAccJ, ownedStateI, ownedStateJ, fxPtr3, fyPtr3, fzPtr3, virialSumX, virialSumY,
-              virialSumZ, potentialEnergySum, numKernelCallsN3Sum, numGlobalCalcsN3Sum, numKernelCallsNoN3Sum,
-              numGlobalCalcsNoN3Sum, numLanesToProcess);
+              virialSumZ, potentialEnergySum, numKernelCallsN3Sum, numKernelCallsNoN3Sum, globalFLOPs,
+              numLanesToProcess);
         }
         // Reduce force on particle j.
         fxPtr2[j] += highway::ReduceSum(tag_double, fXAccJ);
@@ -1005,8 +1022,7 @@ class AxilrodTellerMutoFunctorHWY
       _aosThreadDataFLOPs[threadnum].numDistCalls += numDistanceCalculationSum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsNoN3 += numKernelCallsNoN3Sum;
       _aosThreadDataFLOPs[threadnum].numKernelCallsN3 += numKernelCallsN3Sum;
-      _aosThreadDataFLOPs[threadnum].numGlobalCalcsNoN3 += numGlobalCalcsNoN3Sum;
-      _aosThreadDataFLOPs[threadnum].numGlobalCalcsN3 += numGlobalCalcsN3Sum;
+      _aosThreadDataFLOPs[threadnum].globalFLOPs += globalFLOPs;
     }
     if (calculateGlobals) {
       _aosThreadDataGlobals[threadnum].potentialEnergySum += highway::ReduceSum(tag_double, potentialEnergySum);
@@ -1065,9 +1081,8 @@ class AxilrodTellerMutoFunctorHWY
    * @param virialSumZ z-Virial accumulator.
    * @param potentialEnergySum Potential energy accumulator.
    * @param numKernelCallsN3Sum Kernel call accumulator newton3.
-   * @param numGlobalCalcsN3Sum Globals calculation accumulator newton3.
    * @param numKernelCallsNoN3Sum Kernel call accumulator no newton3.
-   * @param numGlobalCalcsNoN3Sum Globals calculation accumulator no newton3.
+   * @param globalFLOPs Useful FLOPs for global quantities.
    * @param numLanesToProcess The number of lanes to be processed. This should only be less than the length of the
    * vector registers in the remainder case.
    */
@@ -1082,16 +1097,18 @@ class AxilrodTellerMutoFunctorHWY
       VectorDouble &fXAccJ, VectorDouble &fYAccJ, VectorDouble &fZAccJ, const autopas::OwnershipState ownedStateI,
       const autopas::OwnershipState ownedStateJ, double *const __restrict fxPtr, double *const __restrict fyPtr,
       double *const __restrict fzPtr, VectorDouble &virialSumX, VectorDouble &virialSumY, VectorDouble &virialSumZ,
-      VectorDouble &potentialEnergySum, size_t &numKernelCallsN3Sum, size_t &numGlobalCalcsN3Sum,
-      size_t &numKernelCallsNoN3Sum, size_t &numGlobalCalcsNoN3Sum, size_t numLanesToProcess = _vecLengthDouble) {
+      VectorDouble &potentialEnergySum, size_t &numKernelCallsN3Sum, size_t &numKernelCallsNoN3Sum, size_t &globalFLOPs,
+      size_t numLanesToProcess = _vecLengthDouble) {
     const auto remainderMask = mdLib::highway::FirstN(mdLib::tag_long, numLanesToProcess);
 
     // load distJKVecfrom precomputed data
-    const auto [distXJKVec, distYJKVec, distZJKVec, distSquaredJKVec, invR5JKVec] =
-        soaDists1.template loadRowVec<LowerPackedTrianglePB1>(j, k);
+    VectorDouble distXJKVec, distYJKVec, distZJKVec, distSquaredJKVec, invR5JKVec;
+    soaDists1.template loadRowVec<LowerPackedTrianglePB1>(j, k, distXJKVec, distYJKVec, distZJKVec, distSquaredJKVec,
+                                                          invR5JKVec);
     // load distKIVec from precomputed data
-    const auto [distXKIVecNeg, distYKIVecNeg, distZKIVecNeg, distSquaredKIVec, invR5KIVec] =
-        soaDists2.template loadRowVec<LowerPackedTrianglePB2>(i, k);
+    VectorDouble distXKIVecNeg, distYKIVecNeg, distZKIVecNeg, distSquaredKIVec, invR5KIVec;
+    soaDists2.template loadRowVec<LowerPackedTrianglePB2>(i, k, distXKIVecNeg, distYKIVecNeg, distZKIVecNeg,
+                                                          distSquaredKIVec, invR5KIVec);
 
     const auto distXKIVec = highway::Neg(distXKIVecNeg);
     const auto distYKIVec = highway::Neg(distYKIVecNeg);
@@ -1122,7 +1139,7 @@ class AxilrodTellerMutoFunctorHWY
     auto nu = highway::Set(tag_double, const_nu);
     if constexpr (useMixing) {
       const auto typeKIndices = highway::Load(tag_long, reinterpret_cast<const int64_t *>(&typePtrK[k]));
-      nu = _PPLibrary->get().getMixingNuHWY(typePtrI[i], typePtrJ[j], typeKIndices, numLanesToProcess);
+      nu = _PPLibrary->get().getMixingNuHWY(typePtrI[i], typePtrJ[j], typeKIndices, maskK);
     }
 
     // The call to SoAKernelHWY always requires forceJX, forceJY, forceJZ. In the case of newton3==false these buffers
@@ -1147,13 +1164,17 @@ class AxilrodTellerMutoFunctorHWY
       }
 
       if constexpr (countFLOPs) {
-        numKernelCallsNoN3Sum += numLanesToProcess;
+        if constexpr (newton3Kernel) {
+          numKernelCallsN3Sum += highway::CountTrue(tag_double, maskK);
+        } else {
+          numKernelCallsNoN3Sum += highway::CountTrue(tag_double, maskK);
+        }
       }
 
       if constexpr (calculateGlobals) {
         const auto remainderMaskDouble = highway::RebindMask(tag_double, remainderMask);
 
-        const auto potentialEnergy3 = factor * (allDistsSquared - _threeDoubleVec * allDotProducts);
+        const auto potentialEnergy3 = factor * (allDistsSquared - highway::Set(tag_double, 3.0) * allDotProducts);
 
         // sum potential energy only on owned particles
         const auto ownedMaskI =
@@ -1198,7 +1219,9 @@ class AxilrodTellerMutoFunctorHWY
         }
 
         if constexpr (countFLOPs) {
-          numGlobalCalcsNoN3Sum += numLanesToProcess;
+          const size_t owned = (ownedStateI == autopas::OwnershipState::owned) +
+                               (newton3Kernel and ownedStateJ == autopas::OwnershipState::owned);
+          globalFLOPs += highway::CountTrue(tag_double, maskK) * (3 + 10 * owned);
         }
       }
     } else {
@@ -1226,13 +1249,13 @@ class AxilrodTellerMutoFunctorHWY
       addForce(&fzPtr[k], forceKZ);
 
       if constexpr (countFLOPs) {
-        numKernelCallsN3Sum += numLanesToProcess;
+        numKernelCallsN3Sum += highway::CountTrue(tag_double, maskK);
       }
 
       if constexpr (calculateGlobals) {
         const auto remainderMaskDouble = highway::RebindMask(tag_double, remainderMask);
 
-        const auto potentialEnergy3 = factor * (allDistsSquared - _threeDoubleVec * allDotProducts);
+        const auto potentialEnergy3 = factor * (allDistsSquared - highway::Set(tag_double, 3.0) * allDotProducts);
 
         // sum potential energy only on owned particles
         const auto ownedMaskI =
@@ -1287,7 +1310,10 @@ class AxilrodTellerMutoFunctorHWY
         virialSumZ += maskedVirialIZ + maskedVirialJZ + maskedVirialKZ;
 
         if constexpr (countFLOPs) {
-          numGlobalCalcsN3Sum += numLanesToProcess;
+          const size_t ownedIJ =
+              (ownedStateI == autopas::OwnershipState::owned) + (ownedStateJ == autopas::OwnershipState::owned);
+          globalFLOPs += highway::CountTrue(tag_double, maskK) * (3 + 10 * ownedIJ) +
+                         10 * highway::CountTrue(tag_double, highway::And(maskK, ownedMaskK));
         }
       }
     }
@@ -1323,7 +1349,8 @@ class AxilrodTellerMutoFunctorHWY
     const VectorDouble allInvDistsTo5 = invR5IJ * invR5JK * invR5KI;
 
     // factor is three * nu * product(inv r^5)
-    factor = _threeDoubleVec * nu * allInvDistsTo5;
+    const auto five = highway::Set(tag_double, 5.0);
+    factor = highway::Set(tag_double, 3.0) * nu * allInvDistsTo5;
 
     // Dot products
     const VectorDouble IJDotKI = fmaHelper(distXIJ, distXKI, distYIJ, distYKI, distZIJ, distZKI);
@@ -1335,10 +1362,10 @@ class AxilrodTellerMutoFunctorHWY
     const VectorDouble factorIDirectionJK = factor * IJDotKI * (IJDotJK - JKDotKI);
 
     const VectorDouble factorIDirectionIJ = factor * (highway::MulSub(IJDotJK, JKDotKI, distSquaredJK * distSquaredKI) +
-                                                      _fiveDoubleVec * allDotProducts / distSquaredIJ);
+                                                      five * allDotProducts / distSquaredIJ);
     const VectorDouble factorIDirectionKI =
         factor * (highway::MulAdd(highway::Neg(IJDotJK), JKDotKI, distSquaredIJ * distSquaredJK) -
-                  _fiveDoubleVec * allDotProducts / distSquaredKI);
+                  five * allDotProducts / distSquaredKI);
 
     forceIX = fmaHelper(distXJK, factorIDirectionJK, distXIJ, factorIDirectionIJ, distXKI, factorIDirectionKI);
     forceIY = fmaHelper(distYJK, factorIDirectionJK, distYIJ, factorIDirectionIJ, distYKI, factorIDirectionKI);
@@ -1349,11 +1376,11 @@ class AxilrodTellerMutoFunctorHWY
       const VectorDouble factorJDirectionKI = factor * IJDotJK * (JKDotKI - IJDotKI);
       const VectorDouble factorJDirectionIJ =
           factor * (highway::MulAdd(highway::Neg(IJDotKI), JKDotKI, distSquaredJK * distSquaredKI) -
-                    _fiveDoubleVec * allDotProducts / distSquaredIJ);
+                    five * allDotProducts / distSquaredIJ);
 
       const VectorDouble factorJDirectionJK =
-          factor * (highway::MulSub(IJDotKI, JKDotKI, distSquaredIJ * distSquaredKI) +
-                    _fiveDoubleVec * allDotProducts / distSquaredJK);
+          factor *
+          (highway::MulSub(IJDotKI, JKDotKI, distSquaredIJ * distSquaredKI) + five * allDotProducts / distSquaredJK);
 
       forceJX = fmaHelper(distXKI, factorJDirectionKI, distXIJ, factorJDirectionIJ, distXJK, factorJDirectionJK);
       forceJY = fmaHelper(distYKI, factorJDirectionKI, distYIJ, factorJDirectionIJ, distYJK, factorJDirectionJK);
@@ -1405,33 +1432,6 @@ class AxilrodTellerMutoFunctorHWY
    public:
     using Alloc = autopas::AlignedAllocator<SoAFloatPrecision>;
     using Vec = std::vector<SoAFloatPrecision, Alloc>;
-
-    /**
-     * Struct for storing vector registers with precalculated x, y, z displacements, the squared distance, and the
-     * inverse r^5 between two particles.
-     */
-    struct DistRowVec {
-      /**
-       * x-displacement between two particles.
-       */
-      VectorDouble dx;
-      /**
-       * y-displacement between two particles.
-       */
-      VectorDouble dy;
-      /**
-       * z-displacement between two particles.
-       */
-      VectorDouble dz;
-      /**
-       * The squared distance between two particles.
-       */
-      VectorDouble r2;
-      /**
-       * The inverese distance to 5 between two particles (1.0/r^5).
-       */
-      VectorDouble invR5;
-    };
 
     /**
      * Initializes the PrecomputeBuffer with the specified size. If the internal memory size is smaller than the
@@ -1508,7 +1508,8 @@ class AxilrodTellerMutoFunctorHWY
 
     // Highway-Vector load
     template <bool LowerTriangle>
-    HWY_INLINE DistRowVec loadRowVec(const size_t i, const size_t jStart) const {
+    HWY_INLINE void loadRowVec(const size_t i, const size_t jStart, VectorDouble &dx, VectorDouble &dy,
+                               VectorDouble &dz, VectorDouble &r2, VectorDouble &invR5) const {
       const size_t idx = [&]() {
         if constexpr (LowerTriangle) {
           return triIndex<true>(i, jStart);
@@ -1517,21 +1518,19 @@ class AxilrodTellerMutoFunctorHWY
         }
       }();
 
-      DistRowVec result;
       if constexpr (LowerTriangle) {
-        result.dx = highway::LoadU(tag_double, &_dx[idx]);
-        result.dy = highway::LoadU(tag_double, &_dy[idx]);
-        result.dz = highway::LoadU(tag_double, &_dz[idx]);
-        result.r2 = highway::LoadU(tag_double, &_squared[idx]);
-        result.invR5 = highway::LoadU(tag_double, &_invR5[idx]);
+        dx = highway::LoadU(tag_double, &_dx[idx]);
+        dy = highway::LoadU(tag_double, &_dy[idx]);
+        dz = highway::LoadU(tag_double, &_dz[idx]);
+        r2 = highway::LoadU(tag_double, &_squared[idx]);
+        invR5 = highway::LoadU(tag_double, &_invR5[idx]);
       } else {
-        result.dx = highway::Load(tag_double, &_dx[idx]);
-        result.dy = highway::Load(tag_double, &_dy[idx]);
-        result.dz = highway::Load(tag_double, &_dz[idx]);
-        result.r2 = highway::Load(tag_double, &_squared[idx]);
-        result.invR5 = highway::Load(tag_double, &_invR5[idx]);
+        dx = highway::Load(tag_double, &_dx[idx]);
+        dy = highway::Load(tag_double, &_dy[idx]);
+        dz = highway::Load(tag_double, &_dz[idx]);
+        r2 = highway::Load(tag_double, &_squared[idx]);
+        invR5 = highway::Load(tag_double, &_invR5[idx]);
       }
-      return result;
     }
 
     template <bool LowerTriangle>
@@ -1657,7 +1656,7 @@ class AxilrodTellerMutoFunctorHWY
    * This class stores internal data for FLOP counters for each thread. Make sure that this data has proper size, i.e.
    * k*64 Bytes!
    * The FLOP count and HitRate are not counted/calculated directly, but through helper counters (numKernelCallsNoN3,
-   * numKernelCallsN3, numDistCalls, numGlobalCalcs) to reduce computational cost in the functors themselves and to
+   * numKernelCallsN3, numDistCalls, globalFLOPs) to reduce computational cost in the functors themselves and to
    * improve maintainability (e.g. if the cost of a kernel call changes).
    */
   class AoSThreadDataFLOPs {
@@ -1672,18 +1671,17 @@ class AxilrodTellerMutoFunctorHWY
       numKernelCallsN3 = 0;
       numTripletsCount = 0;
       numDistCalls = 0;
-      numGlobalCalcsN3 = 0;
-      numGlobalCalcsNoN3 = 0;
+      globalFLOPs = 0;
     }
 
     /**
-     * Number of calls to Lennard-Jones Kernel with newton3 disabled.
+     * Number of calls to ATM kernel with newton3 disabled.
      * Used for calculating number of FLOPs and hit rate.
      */
     size_t numKernelCallsNoN3 = 0;
 
     /**
-     * Number of calls to Lennard-Jones Kernel with newton3 enabled.
+     * Number of calls to ATM kernel with newton3 enabled.
      * Used for calculating number of FLOPs and hit rate.
      */
     size_t numKernelCallsN3 = 0;
@@ -1701,21 +1699,14 @@ class AxilrodTellerMutoFunctorHWY
      */
     size_t numDistCalls = 0;
 
-    /**
-     * Counter for the number of times the globals have been calculated with newton3 enabled.
-     */
-    size_t numGlobalCalcsN3 = 0;
-
-    /**
-     * Counter for the number of times the globals have been calculated without newton3 enabled.
-     */
-    size_t numGlobalCalcsNoN3 = 0;
+    /** Useful FLOPs for the potential and owned-particle contributions. */
+    size_t globalFLOPs = 0;
 
    private:
     /**
      * dummy parameter to get the right size (64 bytes)
      */
-    double __remainingTo64[(64 - 6 * sizeof(size_t)) / sizeof(size_t)];
+    double __remainingTo64[(64 - 5 * sizeof(size_t)) / sizeof(size_t)];
   };
 
   // make sure of the size of AoSThreadDataGlobals
@@ -1744,11 +1735,6 @@ class AxilrodTellerMutoFunctorHWY
 
   // defines whether or whether not the global values are already preprocessed
   bool _postProcessed;
-
-  // Helper vectors that are often used
-  const VectorDouble _threeDoubleVec = highway::Set(tag_double, 3.0);
-  const VectorDouble _fiveDoubleVec = highway::Set(tag_double, 5.0);
-  const VectorDouble _zeroDoubleVec = highway::Zero(tag_double);
 
   // Alignment for SoAFloatPrecision vector register
   const std::size_t alignmentSoAFloatHwyVector = _vecLengthDouble * sizeof(SoAFloatPrecision);
