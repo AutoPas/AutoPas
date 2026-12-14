@@ -790,10 +790,12 @@ class AxilrodTellerMutoFunctorHWY
               virialSumZ, potentialEnergySum, numKernelCallsN3Sum, numKernelCallsNoN3Sum, globalFLOPs,
               numLanesToProcess);
         }
-        // Reduce force on particle j.
-        fxPtr2[j] += highway::ReduceSum(tag_double, fXAccJ);
-        fyPtr2[j] += highway::ReduceSum(tag_double, fYAccJ);
-        fzPtr2[j] += highway::ReduceSum(tag_double, fZAccJ);
+        // With Newton3 disabled, another thread may be updating the neighbor cell.
+        if constexpr (newton3) {
+          fxPtr2[j] += highway::ReduceSum(tag_double, fXAccJ);
+          fyPtr2[j] += highway::ReduceSum(tag_double, fYAccJ);
+          fzPtr2[j] += highway::ReduceSum(tag_double, fZAccJ);
+        }
       }
 
       // CASE: Particle i and j are both in soa1, k is in soa2
@@ -1010,10 +1012,12 @@ class AxilrodTellerMutoFunctorHWY
               virialSumZ, potentialEnergySum, numKernelCallsN3Sum, numKernelCallsNoN3Sum, globalFLOPs,
               numLanesToProcess);
         }
-        // Reduce force on particle j.
-        fxPtr2[j] += highway::ReduceSum(tag_double, fXAccJ);
-        fyPtr2[j] += highway::ReduceSum(tag_double, fYAccJ);
-        fzPtr2[j] += highway::ReduceSum(tag_double, fZAccJ);
+        // With Newton3 disabled, another thread may be updating the neighbor cell.
+        if constexpr (newton3) {
+          fxPtr2[j] += highway::ReduceSum(tag_double, fXAccJ);
+          fyPtr2[j] += highway::ReduceSum(tag_double, fYAccJ);
+          fzPtr2[j] += highway::ReduceSum(tag_double, fZAccJ);
+        }
       }
       // Reduce force on particle i.
       fxPtr1[i] += highway::ReduceSum(tag_double, fXAccI);
@@ -1751,8 +1755,11 @@ class AxilrodTellerMutoFunctorHWY
   // defines whether or whether not the global values are already preprocessed
   bool _postProcessed;
 
-  // Alignment for SoAFloatPrecision vector register
-  const std::size_t alignmentSoAFloatHwyVector = _vecLengthDouble * sizeof(SoAFloatPrecision);
+  // HWY_ALIGN follows the target's load/store requirements, including lane alignment on SVE.
+  struct HWY_ALIGN AlignedLane {
+    SoAFloatPrecision value;
+  };
+  static constexpr std::size_t alignmentSoAFloatHwyVector = alignof(AlignedLane);
 
   // Precomute buffers for distances and invR5 between particles. They are class members to avoid excessive memory
   // allocation and deallocation.
