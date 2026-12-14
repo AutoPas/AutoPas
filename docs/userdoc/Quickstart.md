@@ -47,7 +47,7 @@ add_executable(my_autopas_app main.cpp)
 target_link_libraries(my_autopas_app PRIVATE autopas)
 ```
 
-> **Note on `-march` flags:** When AutoPas is embedded via `add_subdirectory` or `FetchContent`, `AUTOPAS_TARGET_ARCH` defaults to empty so your project controls architecture flags. Pass `-DAUTOPAS_TARGET_ARCH=native` (or e.g. `x86-64-v3`) to let AutoPas set `-march` automatically. See [Building AutoPas](Building.md#target-architecture-and-vectorization).
+> **Note on `-march` flags:** When AutoPas is embedded via `add_subdirectory` or `FetchContent`, `AUTOPAS_TARGET_ARCH` defaults to empty so your project controls architecture flags. Pass `-DAUTOPAS_TARGET_ARCH=native` (or e.g. `x86-64-v3`) to let AutoPas set `-march` automatically. See [Building AutoPas](Building.md#target-architecture-and-vectorization) and the [CMake Options Reference](CMakeOptions.md).
 
 ---
 
