@@ -1,6 +1,6 @@
 # This yaml file creates a simple simulation box to be run with 3-body functors.
 container                            :  [LinkedCells] # DirectSum
-functor-3b                           : axilrod-teller-muto highway  # remove "highway" to use auto-vectorized functor
+functor-3b                           :  axilrod-teller-muto # For Highway, use --functor-3b axilrod-teller-muto-highway
 traversal-3b                         :  [lc_c01, lc_c08, lc_c04, lc_sliced, lc_sliced_c02] # ds_sequential
 newton3-3b                           :  [enabled, disabled]
 data-layout-3b                       :  [AoS, SoA]
