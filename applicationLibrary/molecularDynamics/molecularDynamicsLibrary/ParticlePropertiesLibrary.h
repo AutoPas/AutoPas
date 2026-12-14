@@ -295,10 +295,10 @@ class ParticlePropertiesLibrary {
    * @param i Id of site one.
    * @param j Id of site two.
    * @param k Vector of site three indices.
-   * @param lanes Number of valid lanes in remainder case (ignored if remainder == false).
+   * @param mask Lanes containing active triplets.
    * @return VectorDouble containing nu_ijk values for all lanes.
    */
-  mdLib::VectorDouble getMixingNuHWY(intType i, intType j, mdLib::VectorLong k, size_t lanes = 0) const {
+  mdLib::VectorDouble getMixingNuHWY(intType i, intType j, mdLib::VectorLong k, mdLib::MaskDouble mask) const {
     using D = mdLib::highway::ScalableTag<double>;
     using VI = mdLib::highway::RebindToSigned<D>;
 
@@ -309,7 +309,6 @@ class ParticlePropertiesLibrary {
 
     const auto indices = mdLib::highway::BitCast(VI{}, indicesST);
 
-    const auto mask = mdLib::highway::FirstN(mdLib::tag_double, lanes);
     return mdLib::highway::MaskedGatherIndex(mask, mdLib::tag_double, &_computedATMMixingData[0].nu, indices);
   }
 

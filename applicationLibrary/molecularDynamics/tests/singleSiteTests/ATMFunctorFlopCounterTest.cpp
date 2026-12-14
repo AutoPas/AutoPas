@@ -220,11 +220,12 @@ void ATMFunctorFlopCounterTest::testFLOPCounterSoA(bool newton3, FunctorFunction
         atmFunctor.SoAFunctorTriple(cell2._particleSoABuffer, cell0._particleSoABuffer, cell1._particleSoABuffer,
                                     newton3);
         expectedNumTriplets = 6;
-        maxNumDistanceCalculations = 36;
+        maxNumDistanceCalculations = 14;
         expectedNoN3KernelCalls = 3;
         expectedNoN3GlobalsCalcs = calculateGlobals ? 3 : 0;
       } else {
         expectedNumTriplets = 2;
+        maxNumDistanceCalculations = 4;
         expectedN3KernelCalls = 1;
         expectedN3GlobalsCalcs = calculateGlobals ? 1 : 0;
       }
@@ -245,7 +246,8 @@ void ATMFunctorFlopCounterTest::testFLOPCounterSoA(bool newton3, FunctorFunction
   constexpr int numFLOPsPerNoN3KernelCall = 59;
   constexpr int numFLOPsPerN3KernelCall = 100;
   constexpr int numFLOPsPerNoN3GlobalsCall = 13;
-  constexpr int numFLOPsPerN3GlobalsCall = 33;
+  // The N3 kernel in a non-N3 pair call updates only the two particles in the first cell.
+  const int numFLOPsPerN3GlobalsCall = functorFunctionType == soaPair and not newton3 ? 23 : 33;
   // Maximum number of FLOPs computed with the maximum number of distance calculations
   const auto expectedFlopsMax =
       maxNumDistanceCalculations * numFLOPsPerDistanceCalc + expectedN3KernelCalls * numFLOPsPerN3KernelCall +
@@ -257,9 +259,14 @@ void ATMFunctorFlopCounterTest::testFLOPCounterSoA(bool newton3, FunctorFunction
       expectedNoN3KernelCalls * numFLOPsPerNoN3KernelCall + expectedN3GlobalsCalcs * numFLOPsPerN3GlobalsCall +
       expectedNoN3GlobalsCalcs * numFLOPsPerNoN3GlobalsCall;
 
-  // We cannot predict the exact number of FLOPs as distance checks can be 1, 2 or 3 per triplet
-  ASSERT_LE(countedFlops, expectedFlopsMax) << "Tested for " << to_string(functorFunctionType);
-  ASSERT_GE(countedFlops, expectedFlopsMin) << "Tested for " << to_string(functorFunctionType);
+  if (functorFunctionType == soaTriple) {
+    // The first ordering computes 1 cached j-k, 2 i-j and 1 i-k distances.
+    // In each of the other two orderings the cache contains 2 j-k distances.
+    EXPECT_EQ(countedFlops, expectedFlopsMax);
+  } else {
+    EXPECT_LE(countedFlops, expectedFlopsMax) << to_string(functorFunctionType);
+    EXPECT_GE(countedFlops, expectedFlopsMin) << to_string(functorFunctionType);
+  }
 
   const auto expectedHitRate =
       (static_cast<double>(expectedN3KernelCalls) + static_cast<double>(expectedNoN3KernelCalls)) /
@@ -287,7 +294,7 @@ void ATMFunctorFlopCounterTest::testFLOPCounterSoAOMP(bool newton3) {
   Molecule p11({1., 1., 1.}, {0., 0., 0.}, 0, 0);
   Molecule p12({1.1, 1.2, 1.3}, {0., 0., 0.}, 1, 0);
 
-  const double cutoff = 1.;
+  const double cutoff = 1.5;
 
   mdLib::AxilrodTellerMutoFunctor<Molecule, false, autopas::FunctorN3Modes::Both, calculateGlobals, true> atmFunctor(
       cutoff);
@@ -305,16 +312,16 @@ void ATMFunctorFlopCounterTest::testFLOPCounterSoAOMP(bool newton3) {
   cell3.addParticle(p6);
 
   autopas::FullParticleCell<Molecule> cell4;
-  cell3.addParticle(p7);
-  cell3.addParticle(p8);
-  cell3.addParticle(p9);
+  cell4.addParticle(p7);
+  cell4.addParticle(p8);
+  cell4.addParticle(p9);
 
   autopas::FullParticleCell<Molecule> cell5;
-  cell4.addParticle(p10);
-  cell4.addParticle(p11);
+  cell5.addParticle(p10);
+  cell5.addParticle(p11);
 
   autopas::FullParticleCell<Molecule> cell6;
-  cell5.addParticle(p12);
+  cell6.addParticle(p12);
 
   atmFunctor.SoALoader(cell1, cell1._particleSoABuffer, 0, /*skipSoAResize*/ false);
   atmFunctor.SoALoader(cell2, cell2._particleSoABuffer, 0, /*skipSoAResize*/ false);
@@ -344,6 +351,7 @@ void ATMFunctorFlopCounterTest::testFLOPCounterSoAOMP(bool newton3) {
     atmFunctor.SoAFunctorPair(cell5._particleSoABuffer, cell6._particleSoABuffer, newton3);
   }
 
+  atmFunctor.initTraversal();
   // SoA functors on three cells
   AUTOPAS_OPENMP(parallel sections) {
     AUTOPAS_OPENMP(section)
@@ -351,6 +359,8 @@ void ATMFunctorFlopCounterTest::testFLOPCounterSoAOMP(bool newton3) {
     AUTOPAS_OPENMP(section)
     atmFunctor.SoAFunctorTriple(cell4._particleSoABuffer, cell5._particleSoABuffer, cell6._particleSoABuffer, newton3);
   }
+  // Both disjoint cell triples have four accepted triplets out of six.
+  EXPECT_DOUBLE_EQ(atmFunctor.getHitRate(), 8. / 12.);
 }
 
 /**

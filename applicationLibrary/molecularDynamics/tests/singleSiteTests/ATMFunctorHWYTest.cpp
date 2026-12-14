@@ -527,6 +527,38 @@ TEST(ATMFunctorHWYViewTest, newton3PreservesForcesBeyondAlignedView) {
   }
 }
 
+TEST(ATMFunctorHWYCounterTest, countsActiveTripletsAndOwnedContributions) {
+  ParticlePropertiesLibrary<double, size_t> ppl(2.);
+  ppl.addSiteType(0, 1.);
+  ppl.addATMParametersToSite(0, 1.);
+  ppl.calculateMixingCoefficients();
+  mdLib::AxilrodTellerMutoFunctorHWY<Molecule, true, autopas::FunctorN3Modes::Both, true, true> functor(2., ppl);
+
+  FMCell first, second, third;
+  first.addParticle(Molecule({0., 0., 0.}, {}, 0, 0));
+  second.addParticle(Molecule({1., 0., 0.}, {}, 1, 0));
+  third.addParticle(Molecule({0., 1., 0.}, {}, 2, 0));
+  third.addParticle(Molecule({0., 0., 1.}, {}, 3, 0));
+  third.addParticle(Molecule({8., 0., 0.}, {}, 4, 0));
+  functor.SoALoader(first, first._particleSoABuffer, 0, false);
+  functor.SoALoader(second, second._particleSoABuffer, 0, false);
+  functor.SoALoader(third, third._particleSoABuffer, 0, false);
+  auto *ownership = third._particleSoABuffer.begin<Molecule::AttributeNames::ownershipState>();
+  ownership[0] = autopas::OwnershipState::halo;
+  ownership[1] = autopas::OwnershipState::dummy;
+
+  for (bool newton3 : {true, false}) {
+    functor.initTraversal();
+    EXPECT_EQ(functor.getNumFLOPs(), 0u);
+    EXPECT_DOUBLE_EQ(functor.getHitRate(), 0.);
+    functor.SoAFunctorTriple(first._particleSoABuffer, second._particleSoABuffer, third._particleSoABuffer, newton3);
+    functor.endTraversal(newton3);
+    EXPECT_DOUBLE_EQ(functor.getHitRate(), 0.5);
+    // Seven distances, one accepted triplet, and contributions from owned i (and j with Newton3).
+    EXPECT_EQ(functor.getNumFLOPs(), 7 * 8 + (newton3 ? 100 + 23 : 59 + 13));
+  }
+}
+
 TEST_P(ATMFunctorHWYTest, testATMFunctorVSATMFunctorHWYAoS) {
   const auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
   if (mixing) {

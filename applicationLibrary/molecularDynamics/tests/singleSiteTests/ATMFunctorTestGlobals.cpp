@@ -419,6 +419,7 @@ REGISTER_TYPED_TEST_SUITE_P(ATMFunctorTestGlobals, testAoSATMFunctorGlobals, tes
 
 using MyTypes = ::testing::Types<ATMFunNoMixGlob, ATMFunHWYNoMixGlob>;
 
+namespace {
 struct ATMFunctorTypeNames {
   template <typename T>
   static std::string GetName(int) {
@@ -429,5 +430,7 @@ struct ATMFunctorTypeNames {
     }
   }
 };
+
+}  // namespace
 
 INSTANTIATE_TYPED_TEST_SUITE_P(GeneratedTyped, ATMFunctorTestGlobals, MyTypes, ATMFunctorTypeNames);
