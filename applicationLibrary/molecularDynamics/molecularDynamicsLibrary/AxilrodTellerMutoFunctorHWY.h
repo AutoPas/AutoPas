@@ -298,9 +298,9 @@ class AxilrodTellerMutoFunctorHWY
     validateView(soa2);
 
     if (newton3) {
-      SoAFunctorPairImpl<true>(soa1, soa2);
+      SoAFunctorPairImpl</*newton3*/ true>(soa1, soa2);
     } else {
-      SoAFunctorPairImpl<false>(soa1, soa2);
+      SoAFunctorPairImpl</*newton3*/ false>(soa1, soa2);
     }
   }
 
@@ -313,9 +313,9 @@ class AxilrodTellerMutoFunctorHWY
     validateView(soa3);
 
     if (newton3) {
-      SoAFunctorTripleImpl<true>(soa1, soa2, soa3);
+      SoAFunctorTripleImpl</*newton3*/ true>(soa1, soa2, soa3);
     } else {
-      SoAFunctorTripleImpl<false>(soa1, soa2, soa3);
+      SoAFunctorTripleImpl</*newton3*/ false>(soa1, soa2, soa3);
     }
   }
 
