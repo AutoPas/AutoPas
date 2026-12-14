@@ -318,9 +318,7 @@ class ParticlePropertiesLibrary {
    * @param k Id of site three.
    * @return
    */
-  auto getATMMixingData(intType i, intType j, intType k) const {
-    return PackedATMixingData{getMixingNu(i, j, k)};
-  }
+  auto getATMMixingData(intType i, intType j, intType k) const { return PackedATMixingData{getMixingNu(i, j, k)}; }
 
  private:
   intType _numRegisteredSiteTypes{0};
