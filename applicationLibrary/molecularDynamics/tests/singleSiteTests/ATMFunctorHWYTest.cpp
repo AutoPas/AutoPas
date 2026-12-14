@@ -7,6 +7,9 @@
 #include "ATMFunctorHWYTest.h"
 
 #include <algorithm>
+#include <bit>
+#include <cstdint>
+#include <limits>
 
 #include "autopas/cells/FullParticleCell.h"
 #include "autopas/particles/ParticleDefinitions.h"
@@ -490,6 +493,31 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYAoS(bool newton3, bool doDe
 
   EXPECT_NEAR(atmFunctorHWY.getPotentialEnergy(), atmFunctorNoHWY.getPotentialEnergy(), _maxError) << "global uPot";
   EXPECT_NEAR(atmFunctorHWY.getVirial(), atmFunctorNoHWY.getVirial(), _maxError) << "global virial";
+}
+
+TEST(ATMFunctorHWYViewTest, nonNewton3PreservesNeighborForces) {
+  mdLib::AxilrodTellerMutoFunctorHWY<Molecule> functor(5.);
+  functor.setParticleProperties(1.);
+  FMCell first, second, third;
+  first.addParticle(Molecule({0., 0., 0.}, {}, 0, 0));
+  second.addParticle(Molecule({1., 0., 0.}, {}, 1, 0));
+  second.addParticle(Molecule({0., 1., 0.}, {}, 2, 0));
+  third.addParticle(Molecule({0., 0., 1.}, {}, 3, 0));
+  functor.SoALoader(first, first._particleSoABuffer, 0, false);
+  functor.SoALoader(second, second._particleSoABuffer, 0, false);
+  functor.SoALoader(third, third._particleSoABuffer, 0, false);
+
+  // Adding even a zero force can change the bit pattern of a signaling NaN.
+  auto *fx = second._particleSoABuffer.begin<Molecule::AttributeNames::forceX>();
+  const auto sentinel = std::numeric_limits<double>::signaling_NaN();
+  functor.initTraversal();
+  fx[1] = sentinel;
+  functor.SoAFunctorPair(first._particleSoABuffer, second._particleSoABuffer, false);
+  EXPECT_EQ(std::bit_cast<uint64_t>(fx[1]), std::bit_cast<uint64_t>(sentinel));
+  fx[1] = sentinel;
+  functor.SoAFunctorTriple(first._particleSoABuffer, second._particleSoABuffer, third._particleSoABuffer, false);
+  EXPECT_EQ(std::bit_cast<uint64_t>(fx[1]), std::bit_cast<uint64_t>(sentinel));
+  functor.endTraversal(false);
 }
 
 TEST(ATMFunctorHWYViewTest, rejectsInteriorPartialBlocks) {

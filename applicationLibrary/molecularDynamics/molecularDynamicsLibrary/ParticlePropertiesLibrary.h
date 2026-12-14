@@ -277,7 +277,7 @@ class ParticlePropertiesLibrary {
   static double calcShift6(double epsilon24, double sigmaSquared, double cutoffSquared);
 
   /**
-   * Returns the precomputed mixed epsilon * 24.
+   * Returns the precomputed ATM mixing coefficient.
    * @param  i Id of site one.
    * @param  j Id of site two.
    * @param  k Id of site three.
@@ -285,12 +285,11 @@ class ParticlePropertiesLibrary {
    */
   floatType getMixingNu(intType i, intType j, intType k) const {
     return _computedATMMixingData[i * _numRegisteredSiteTypes * _numRegisteredSiteTypes + j * _numRegisteredSiteTypes +
-                                  k]
-        .nu;
+                                  k];
   }
 
   /**
-   * Returns precomputed mixed epsilon (nu) for given site types using vectorized Highway operations.
+   * Returns precomputed ATM mixing coefficients for the active Highway lanes.
    *
    * @param i Id of site one.
    * @param j Id of site two.
@@ -309,7 +308,7 @@ class ParticlePropertiesLibrary {
 
     const auto indices = mdLib::highway::BitCast(VI{}, indicesST);
 
-    return mdLib::highway::MaskedGatherIndex(mask, mdLib::tag_double, &_computedATMMixingData[0].nu, indices);
+    return mdLib::highway::MaskedGatherIndex(mask, mdLib::tag_double, _computedATMMixingData.data(), indices);
   }
 
   /**
@@ -320,8 +319,7 @@ class ParticlePropertiesLibrary {
    * @return
    */
   auto getATMMixingData(intType i, intType j, intType k) const {
-    return _computedATMMixingData[i * _numRegisteredSiteTypes * _numRegisteredSiteTypes + j * _numRegisteredSiteTypes +
-                                  k];
+    return PackedATMixingData{getMixingNu(i, j, k)};
   }
 
  private:
@@ -358,7 +356,7 @@ class ParticlePropertiesLibrary {
   };
 
   std::vector<PackedLJMixingData, autopas::AlignedAllocator<PackedLJMixingData>> _computedLJMixingData;
-  std::vector<PackedATMixingData, autopas::AlignedAllocator<PackedATMixingData>> _computedATMMixingData;
+  std::vector<floatType, autopas::AlignedAllocator<floatType>> _computedATMMixingData;
 };
 
 template <typename floatType, typename intType>
@@ -507,7 +505,7 @@ void ParticlePropertiesLibrary<floatType, intType>::calculateMixingCoefficients(
                                      _numRegisteredSiteTypes * secondIndex + thirdIndex;
           // geometric mixing as used in e.g. https://doi.org/10.1063/1.3567308
           const floatType mixedNu = cbrt(_nus[firstIndex] * _nus[secondIndex] * _nus[thirdIndex]);
-          _computedATMMixingData[globalIndex3B].nu = mixedNu;
+          _computedATMMixingData[globalIndex3B] = mixedNu;
         }
       }
     }
