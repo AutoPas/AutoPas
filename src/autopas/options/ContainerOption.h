@@ -68,6 +68,11 @@ class ContainerOption : public Option<ContainerOption> {
      * distributed since it is space adaptive
      */
     octree,
+    /**
+     * KokkosDirectSum : Kokkos version of Direct Sum. O(N^2) distance check of all particles and summation of those in cutoff.
+     * Minimal overhead but bad complexity.
+     */
+    kokkosDirectSum,
   };
 
   /**
@@ -110,6 +115,7 @@ class ContainerOption : public Option<ContainerOption> {
         {ContainerOption::varVerletListsAsBuild, "VarVerletListsAsBuild"},
         {ContainerOption::pairwiseVerletLists, "PairwiseVerletLists"},
         {ContainerOption::octree, "Octree"},
+        {ContainerOption::kokkosDirectSum, "KokkosDirectSum"},
     };
   };
 

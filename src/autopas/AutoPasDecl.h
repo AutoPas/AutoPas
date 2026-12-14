@@ -1236,6 +1236,13 @@ class AutoPas {
       {InteractionTypeOption::pairwise, DataLayoutOption::getMostOptions()},
       {InteractionTypeOption::triwise, DataLayoutOption::getMostOptions()}};
   /**
+   * List of data layouts AutoPas can choose from for storing particle data in the containers.
+   * For possible data layout choices see options::DataLayoutOption::Value.
+   */
+  std::unordered_map<InteractionTypeOption::Value, std::set<DataLayoutOption>> _allowedContainerLayouts{
+    {InteractionTypeOption::pairwise, DataLayoutOption::getMostOptions()},
+    {InteractionTypeOption::triwise, DataLayoutOption::getMostOptions()}};
+  /**
    * Whether AutoPas is allowed to exploit Newton's third law of motion for pairwise traversals.
    */
   std::unordered_map<InteractionTypeOption::Value, std::set<Newton3Option>> _allowedNewton3Options{

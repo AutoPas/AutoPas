@@ -35,6 +35,7 @@ class Configuration {
    * @param _traversal
    * @param _loadEstimator
    * @param _dataLayout
+   * @param _containerLayout
    * @param _newton3
    * @param _cellSizeFactor
    * @param _interactionType
@@ -44,12 +45,13 @@ class Configuration {
    */
   constexpr Configuration(ContainerOption _container, double _cellSizeFactor, TraversalOption _traversal,
                           LoadEstimatorOption _loadEstimator, DataLayoutOption _dataLayout, Newton3Option _newton3,
-                          InteractionTypeOption _interactionType, VectorizationPatternOption _vecPattern)
+                          InteractionTypeOption _interactionType, VectorizationPatternOption _vecPattern, DataLayoutOption _containerLayout = DataLayoutOption::aos)
       : container(_container),
         traversal(_traversal),
         vecPattern(_vecPattern),
         loadEstimator(_loadEstimator),
         dataLayout(_dataLayout),
+        containerLayout(_containerLayout),
         newton3(_newton3),
         cellSizeFactor(_cellSizeFactor),
         interactionType(_interactionType) {}
@@ -59,7 +61,7 @@ class Configuration {
    * @note needs constexpr (hence inline) constructor to be a literal.
    */
   constexpr Configuration()
-      : container(), traversal(), loadEstimator(), dataLayout(), newton3(), cellSizeFactor(-1.), interactionType() {}
+      : container(), traversal(), loadEstimator(), dataLayout(), containerLayout(), newton3(), cellSizeFactor(-1.), interactionType() {}
 
   /**
    * Returns string representation in JSON style of the configuration object.
@@ -78,7 +80,7 @@ class Configuration {
     auto result = (forParameterizedTestName ? "" : "{") + interactionType.to_string() + delimiter +
                   container.to_string(fixedLength) + delimiter + std::to_string(cellSizeFactor) + delimiter +
                   traversal.to_string(fixedLength) + delimiter + loadEstimator.to_string(fixedLength) + delimiter +
-                  dataLayout.to_string(fixedLength) + delimiter + newton3.to_string(fixedLength) + delimiter +
+                  dataLayout.to_string(fixedLength) + delimiter + containerLayout.to_string(fixedLength) + delimiter + newton3.to_string(fixedLength) + delimiter +
                   vecPattern.to_string(fixedLength) + (forParameterizedTestName ? "" : "}");
 
     // For parameterized test names, no punctuation is allowed except "_"
@@ -128,7 +130,7 @@ class Configuration {
    * @return Tuple of const references to all members.
    */
   [[nodiscard]] auto tie() const {
-    return std::tie(container, cellSizeFactor, traversal, loadEstimator, dataLayout, newton3, interactionType,
+    return std::tie(container, cellSizeFactor, traversal, loadEstimator, dataLayout, containerLayout, newton3, interactionType,
                     vecPattern);
   }
 
@@ -137,7 +139,7 @@ class Configuration {
    * @return Tuple of mutable references to all members.
    */
   [[nodiscard]] auto tie() {
-    return std::tie(container, cellSizeFactor, traversal, loadEstimator, dataLayout, newton3, interactionType,
+    return std::tie(container, cellSizeFactor, traversal, loadEstimator, dataLayout, containerLayout, newton3, interactionType,
                     vecPattern);
   }
 
@@ -158,9 +160,13 @@ class Configuration {
    */
   LoadEstimatorOption loadEstimator;
   /**
-   * Data Layout option.
+   * Data Layout option for the traversal.
    */
   DataLayoutOption dataLayout;
+  /**
+   * Data Layout option for the container.
+   */
+  DataLayoutOption containerLayout;
   /**
    * Newton 3 option.
    */

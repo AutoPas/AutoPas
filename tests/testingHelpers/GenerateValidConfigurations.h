@@ -44,7 +44,8 @@ inline std::set<autopas::Configuration> generateAllValidConfigurations(
     const std::set<autopas::TraversalOption> &allowedTraversalOptions = autopas::TraversalOption::getAllOptions(),
     const std::set<autopas::LoadEstimatorOption> &allowedLoadEstimatorOptions =
         autopas::LoadEstimatorOption::getAllOptions(),
-    const std::set<autopas::DataLayoutOption> &allowedDataLayoutOptions = autopas::DataLayoutOption::getAllOptions(),
+        const std::set<autopas::DataLayoutOption> &allowedDataLayoutOptions = autopas::DataLayoutOption::getAllOptions(),
+        const std::set<autopas::DataLayoutOption> &allowedContainerLayoutOptions = autopas::DataLayoutOption::getAllOptions(),
     const std::set<autopas::Newton3Option> &allowedNewton3Options = autopas::Newton3Option::getAllOptions(),
     const std::set<double> &allowedCellSizeFactors = {0.5, 1.0, 1.5},
     const std::set<autopas::VectorizationPatternOption> &allowedVectorPatterns =
@@ -56,7 +57,7 @@ inline std::set<autopas::Configuration> generateAllValidConfigurations(
     for (auto iType : autopas::InteractionTypeOption::getMostOptions()) {
       // Do not throw for individual interaction types, as only the union has to be non-empty.
       const auto configs = autopas::SearchSpaceGenerators::cartesianProduct(
-          allowedContainerOptions, allowedTraversalOptions, allowedLoadEstimatorOptions, allowedDataLayoutOptions,
+          allowedContainerOptions, allowedTraversalOptions, allowedLoadEstimatorOptions, allowedDataLayoutOptions, allowedContainerLayoutOptions,
           allowedNewton3Options, &csfs, allowedVectorPatterns, iType, /*throwIfNone*/ false);
       allConfigs.insert(configs.begin(), configs.end());
     }
@@ -66,7 +67,7 @@ inline std::set<autopas::Configuration> generateAllValidConfigurations(
     return allConfigs;
   } else {
     return autopas::SearchSpaceGenerators::cartesianProduct(
-        allowedContainerOptions, allowedTraversalOptions, allowedLoadEstimatorOptions, allowedDataLayoutOptions,
+        allowedContainerOptions, allowedTraversalOptions, allowedLoadEstimatorOptions, allowedDataLayoutOptions, allowedContainerLayoutOptions,
         allowedNewton3Options, &csfs, allowedVectorPatterns, interactionType, throwIfNone);
   }
 }
@@ -93,6 +94,7 @@ inline std::optional<autopas::Configuration> getArbitraryConfiguration(
     std::optional<autopas::TraversalOption> traversalOption = std::nullopt,
     std::optional<autopas::LoadEstimatorOption> loadEstimatorOption = std::nullopt,
     std::optional<autopas::DataLayoutOption> dataLayoutOption = std::nullopt,
+    std::optional<autopas::DataLayoutOption> containerLayoutOption = std::nullopt,
     std::optional<autopas::Newton3Option> newton3Option = std::nullopt,
     std::optional<double> cellSizeFactor = std::nullopt,
     std::optional<autopas::VectorizationPatternOption> vectorPattern = std::nullopt, bool throwIfNone = true) {
@@ -106,6 +108,8 @@ inline std::optional<autopas::Configuration> getArbitraryConfiguration(
                                       : autopas::LoadEstimatorOption::getAllOptions(),
       dataLayoutOption.has_value() ? std::set<autopas::DataLayoutOption>{*dataLayoutOption}
                                    : autopas::DataLayoutOption::getAllOptions(),
+      containerLayoutOption.has_value() ? std::set<autopas::DataLayoutOption>{*containerLayoutOption}
+                                                                : autopas::DataLayoutOption::getAllOptions(),
       newton3Option.has_value() ? std::set<autopas::Newton3Option>{*newton3Option}
                                 : autopas::Newton3Option::getAllOptions(),
       cellSizeFactor.has_value() ? std::set<double>{*cellSizeFactor} : std::set<double>{0.5, 1.0, 1.5},
@@ -193,7 +197,7 @@ struct ContainerConfiguration {
    */
   [[nodiscard]] std::optional<autopas::Configuration> generateFullConfig(
       std::optional<autopas::InteractionTypeOption> interactionType = std::nullopt, bool throwIfNone = true) const {
-    return getArbitraryConfiguration(interactionType, container, std::nullopt, std::nullopt, std::nullopt, std::nullopt,
+    return getArbitraryConfiguration(interactionType, container, std::nullopt, std::nullopt, std::nullopt, std::nullopt, std::nullopt,
                                      cellSizeFactor, std::nullopt, throwIfNone);
   }
 };

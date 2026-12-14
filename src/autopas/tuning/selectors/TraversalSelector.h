@@ -46,6 +46,12 @@
 #include "autopas/utils/ExceptionHandler.h"
 #include "autopas/utils/checkFunctorType.h"
 
+#ifdef AUTOPAS_ENABLE_KOKKOS
+#include "autopas/containers/kokkos/directSum/traversals/KokkosDsFlatTraversal.h"
+#include "autopas/containers/kokkos/directSum/traversals/KokkosDsTeamsTraversal.h"
+#include "autopas/containers/kokkos/directSum/traversals/KokkosDsChunksTraversal.h"
+#endif
+
 namespace autopas {
 
 /**
@@ -349,6 +355,18 @@ std::unique_ptr<TraversalInterface> TraversalSelector::generatePairwiseTraversal
           pairwiseFunctor, traversalInfo.interactionLength, traversalInfo.interactionLength, dataLayout, useNewton3);
       break;
     }
+#ifdef AUTOPAS_ENABLE_KOKKOS
+    // KokkosDirectSum
+    case TraversalOption::ds_kokkos_flat: {
+      // TODO: implement
+    }
+    case TraversalOption::ds_kokkos_teams: {
+      // TODO: implement
+    }
+    case TraversalOption::ds_kokkos_chunks: {
+      // TODO: implement
+    }
+#endif
     default: {
       utils::ExceptionHandler::exception("Traversal type {} is not a known pairwise traversal type!",
                                          traversalType.to_string());

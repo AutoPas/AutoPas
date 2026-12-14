@@ -19,6 +19,10 @@
 #include "autopas/utils/SoAType.h"
 #include "autopas/utils/markParticleAsDeleted.h"
 
+#ifdef AUTOPAS_ENABLE_KOKKOS
+#include "autopas/utils/kokkos/KokkosSoA.h"
+#endif
+
 namespace autopas {
 
 /**
@@ -336,6 +340,13 @@ class ParticleBase {
   using SoAArraysType = typename autopas::utils::SoAType<ParticleBase<float_T, id_T> *, id_T /*id*/, float_T /*x*/,
                                                          float_T /*y*/, float_T /*z*/, float_T /*fx*/, float_T /*fy*/,
                                                          float_T /*fz*/, OwnershipState /*ownershipState*/>::Type;
+
+#ifdef AUTOPAS_ENABLE_KOKKOS
+  using KokkosSoAArraysType = autopas::utils::kokkos::KokkosSoA<
+      AttributeNames, AttributeNames::id, id_T * /*id*/, float_T * /*posX*/, float_T * /*posY*/,
+      float_T * /*posZ*/, float_T * /*velX*/, float_T * /*velY*/, float_T * /*velZ*/, float_T * /*forceX*/,
+      float_T * /*forceY*/, float_T * /*forceZ*/, autopas::OwnershipState * /*ownershipState*/>;
+#endif
 
   /**
    * Non-const getter for the pointer of this object.

@@ -20,6 +20,10 @@
 #include "autopas/options/ContainerOption.h"
 #include "autopas/tuning/selectors/ContainerSelectorInfo.h"
 
+#ifdef AUTOPAS_ENABLE_KOKKOS
+#include "autopas/containers/kokkos/directSum/KokkosDirectSum.h"
+#endif
+
 namespace autopas {
 
 /**
@@ -52,6 +56,7 @@ std::unique_ptr<ParticleContainerInterface<Particle_T>> ContainerSelector<Partic
   const auto &loadEstimator = containerInfo.loadEstimator;
   const auto &aosSortingThresholdFallback = containerInfo.aosSortingThresholdFallback;
   const auto &soaSortingThresholdFallback = containerInfo.soaSortingThresholdFallback;
+  const auto &dataLayout = containerInfo.dataLayout;
 
   std::unique_ptr<ParticleContainerInterface<Particle_T>> container;
   switch (containerChoice) {
@@ -105,6 +110,12 @@ std::unique_ptr<ParticleContainerInterface<Particle_T>> ContainerSelector<Partic
                                                        aosSortingThresholdFallback, soaSortingThresholdFallback);
       break;
     }
+#ifdef AUTOPAS_ENABLE_KOKKOS
+    case ContainerOption::kokkosDirectSum: {
+      container = std::make_unique<KokkosDirectSum<Particle_T>>(dataLayout, boxMin, boxMax, cutoff, verletSkin);
+      break;
+    }
+#endif
     default: {
       utils::ExceptionHandler::exception("ContainerSelector: Container type {} is not a known type!",
                                          containerChoice.to_string());

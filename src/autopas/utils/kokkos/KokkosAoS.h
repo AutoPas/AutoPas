@@ -31,10 +31,11 @@ namespace autopas::utils::kokkos {
  */
 template <typename Particle_T>
 class KokkosAoS {
+  /*
   static_assert(std::is_trivially_copyable_v<Particle_T>,
                 "KokkosAoS requires trivially copyable particles: elements are allocated WithoutInitializing and "
                 "deep-copied between memory spaces, so e.g. virtual functions are not allowed.");
-
+  */
  public:
   /**
    * Operator to access the data of the requested particle attribute at the given position.

@@ -23,6 +23,7 @@ namespace autopas::SearchSpaceGenerators {
  * @param allowedTraversalOptions
  * @param allowedLoadEstimatorOptions
  * @param allowedDataLayoutOptions
+ * @param allowedContainerLayoutOptions
  * @param allowedNewton3Options
  * @param allowedCellSizeFactors
  * @param interactionType
@@ -34,6 +35,7 @@ std::set<Configuration> cartesianProduct(const std::set<ContainerOption> &allowe
                                          const std::set<TraversalOption> &allowedTraversalOptions,
                                          const std::set<LoadEstimatorOption> &allowedLoadEstimatorOptions,
                                          const std::set<DataLayoutOption> &allowedDataLayoutOptions,
+                                         const std::set<DataLayoutOption> &allowedContainerLayoutOptions,
                                          const std::set<Newton3Option> &allowedNewton3Options,
                                          const NumberSet<double> *allowedCellSizeFactors,
                                          const std::set<VectorizationPatternOption> &allowedVecPatternOptions,

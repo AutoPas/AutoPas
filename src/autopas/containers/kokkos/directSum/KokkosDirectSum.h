@@ -1,0 +1,301 @@
+/**
+* @file KokkosDirectSum.h
+ * @date 31 October 2025
+ * @author Luis Gall
+ */
+
+#pragma once
+
+#include <Kokkos_Core.hpp>
+
+#include "autopas/containers/ParticleContainerInterface.h"
+#include "autopas/utils/kokkos/KokkosList.h"
+
+namespace autopas {
+
+
+/**
+ * This class stores all owned particles in a single list (meaning no cells or spatial decomposition)
+ * The particle interactions are calculated directly, such that each particle interacts with every other particle
+ * As a consequence, we discourage the use of this container for larger numbers of particles
+ *
+ * So far, the surrounding volume is not decomposed and also stored in a single list of particles (this can be subject
+ * to change in future implementations)
+ *
+ * The most interesting feature of this class is that it allows to store particle data also in the SoA format and not
+ * only AoS. For further information, we refer to the KokkosList class
+ *
+ * @tparam Particle_T AoS Particle type that is used with this container
+ */
+template <class Particle_T>
+class KokkosDirectSum : public ParticleContainerInterface<Particle_T> {
+public:
+  KokkosDirectSum(DataLayoutOption dataLayout, const std::array<double, 3>& boxMin, const std::array<double, 3>& boxMax, double cutoff, double skin)
+    : ParticleContainerInterface<Particle_T>(skin),
+    _boxMin(boxMin),
+    _boxMax(boxMax),
+    _dataLayout(dataLayout),
+    _ownedParticles(dataLayout, 0),
+    _haloParticles(dataLayout, 0),
+    _cutoff(cutoff)
+  {}
+
+  [[nodiscard]] ContainerOption getContainerType() const override { return ContainerOption::kokkosDirectSum;; }
+
+  void reserve(size_t numParticles, size_t numParticlesHaloEstimate) override {
+    // TODO: implement
+  }
+
+  bool updateHaloParticle(const Particle_T& haloParticle) override {
+    // TODO: implement
+    return false;
+  }
+
+  void deleteHaloParticles () override {
+    // TODO: implement
+  }
+
+  void deleteAllParticles() override {
+    // TODO: implement
+  }
+
+  size_t getNumberOfParticles(IteratorBehavior behavior = IteratorBehavior::owned) const override {
+    // TODO: implement
+    return -1;
+  }
+
+  size_t size() const override {
+    // TODO: implement
+    return -1;
+  }
+
+  void rebuildNeighborLists(TraversalInterface*) override {
+    // No-op since there are no lists to be rebuilt
+  }
+
+  void computeInteractions(TraversalInterface* traversal) override {
+    // TODO: implement
+  }
+
+  void setAoSSortingThresholds(std::shared_ptr<const SortingThresholdInfoInterface> aosSortingThresholds) override {
+    // TODO: implement
+  }
+
+  void setSoASortingThresholds(std::shared_ptr<const SortingThresholdInfoInterface> soaSortingThresholds) override {
+    // TODO: implement
+  }
+
+  /**
+   * @copydoc autopas::ParticleContainerInterface::getBoxMax()
+   */
+  [[nodiscard]] const std::array<double, 3> &getBoxMax() const final { return _boxMax; }
+
+  /**
+   * @copydoc autopas::ParticleContainerInterface::getBoxMin()
+   */
+  [[nodiscard]] const std::array<double, 3> &getBoxMin() const final { return _boxMin; }
+
+  /**
+ * @copydoc autopas::ParticleContainerInterface::getCutoff()
+ */
+  [[nodiscard]] double getCutoff() const final { return _cutoff; }
+
+  /**
+   * @copydoc autopas::ParticleContainerInterface::setCutoff()
+   */
+  void setCutoff(double cutoff) final { _cutoff = cutoff; }
+
+  /**
+   * @copydoc autopas::ParticleContainerInterface::getInteractionLength()
+   */
+  [[nodiscard]] double getInteractionLength() const final { return _cutoff + ParticleContainerInterface<Particle_T>::_skin; }
+  /**
+   * Returns the verlet Skin length
+   * @return _skin
+   */
+  [[nodiscard]] double getVerletSkin() const final { return ParticleContainerInterface<Particle_T>::_skin; }
+
+  [[nodiscard]] std::vector<Particle_T> updateContainer(bool keepNeighborListsValid) override {
+    // TODO: implement
+    return {};
+  }
+
+  [[nodiscard]] TraversalSelectorInfo getTraversalSelectorInfo() const override {
+    // TODO: implement
+    return TraversalSelectorInfo{};
+  }
+
+  /**
+   * @copydoc autopas::ParticleContainerInterface::begin()
+   */
+  [[nodiscard]] ContainerIterator<Particle_T, true, false> begin(
+    IteratorBehavior behavior = IteratorBehavior::ownedOrHalo,
+    utils::optRef<typename ContainerIterator<Particle_T, true, false>::ParticleVecType> additionalVectors = std::nullopt) override {
+
+    // TODO: implement
+    return {};
+  }
+
+  /**
+   * @copydoc autopas::ParticleContainerInterface::begin()
+   */
+  [[nodiscard]] ContainerIterator<Particle_T, false, false> begin(
+      IteratorBehavior behavior = IteratorBehavior::ownedOrHalo,
+      utils::optRef<typename ContainerIterator<Particle_T, false, false>::ParticleVecType> additionalVectors =
+          std::nullopt) const override {
+    // TODO: implement
+    return {};
+  }
+
+  /**
+   * @copydoc LinkedCells::forEach()
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda, IteratorBehavior behavior) {
+    // TODO: implement
+  }
+
+  /**
+   * @copydoc LinkedCells::reduce()
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result, IteratorBehavior behavior) {
+    // TODO: implement
+  }
+
+  /**
+   * @copydoc autopas::ParticleContainerInterface::getRegionIterator()
+   */
+  [[nodiscard]] ContainerIterator<Particle_T, true, true> getRegionIterator(
+      const std::array<double, 3> &lowerCorner, const std::array<double, 3> &higherCorner, IteratorBehavior behavior,
+      utils::optRef<typename ContainerIterator<Particle_T, true, true>::ParticleVecType> additionalVectors =
+          std::nullopt) override {
+
+    // TODO: implement
+    return {};
+  }
+
+  /**
+   * @copydoc autopas::ParticleContainerInterface::getRegionIterator()
+   */
+  [[nodiscard]] ContainerIterator<Particle_T, false, true> getRegionIterator(
+      const std::array<double, 3> &lowerCorner, const std::array<double, 3> &higherCorner, IteratorBehavior behavior,
+      utils::optRef<typename ContainerIterator<Particle_T, false, true>::ParticleVecType> additionalVectors =
+          std::nullopt) const override {
+
+    // TODO: implement
+    return {};
+  }
+
+  /**
+   * @copydoc LinkedCells::forEachInRegion()
+   */
+  template <typename Lambda>
+  void forEachInRegion(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
+                       const std::array<double, 3> &higherCorner, IteratorBehavior behavior) {
+    // TODO: implement
+  }
+
+  /**
+   * @copydoc LinkedCells::reduceInRegion()
+   */
+  template <typename Lambda, typename A>
+  void reduceInRegion(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
+                      const std::array<double, 3> &higherCorner, IteratorBehavior behavior) {
+    // TODO: implement
+  }
+
+  std::tuple<const Particle_T *, size_t, size_t> getParticle(size_t cellIndex, size_t particleIndex,
+                                                           IteratorBehavior iteratorBehavior,
+                                                           const std::array<double, 3> &boxMin,
+                                                           const std::array<double, 3> &boxMax) const override {
+    // TODO: implement
+    return {};
+  }
+
+  std::tuple<const Particle_T *, size_t, size_t> getParticle(size_t cellIndex, size_t particleIndex,
+                                                             IteratorBehavior iteratorBehavior) const override {
+    // TODO: implement
+    return {};
+  }
+
+  /**
+ * @copydoc autopas::ParticleContainerInterface::deleteParticle()
+ */
+  void deleteParticle(Particle_T &particle) override {
+    // TODO: implement
+  }
+
+  void deleteParticle(size_t cellIndex, size_t particleIndex) override {
+    // TODO: implement
+  }
+
+protected:
+  void addParticleImpl(const Particle_T& particle) override {
+    // TODO: implement
+  }
+
+  void addHaloParticleImpl(const Particle_T& particle) override {
+    // TODO: implement
+  }
+
+private:
+
+  /**
+   * Container specific implementation for getParticle. See ParticleContainerInterface::getParticle().
+   *
+   * @tparam regionIter
+   * @param cellIndex
+   * @param particleIndex
+   * @param iteratorBehavior
+   * @param boxMin
+   * @param boxMax
+   * @return tuple<ParticlePointer, CellIndex, ParticleIndex>
+   */
+  template <bool regionIter>
+  std::tuple<const Particle_T *, size_t, size_t> getParticleImpl(size_t cellIndex, size_t particleIndex,
+                                                                 IteratorBehavior iteratorBehavior,
+                                                                 const std::array<double, 3> &boxMin,
+                                                                 const std::array<double, 3> &boxMax) const {
+    // TODO: implement
+    return {};
+  }
+
+  /**
+   * Given a pair of cell-/particleIndex and iterator restrictions either returns the next indices that match these
+   * restrictions or indices that are out of bounds (e.g. cellIndex >= cells.size())
+   * @tparam regionIter
+   * @param cellIndex
+   * @param particleIndex
+   * @param iteratorBehavior
+   * @param boxMin
+   * @param boxMax
+   * @return tuple<cellIndex, particleIndex>
+   */
+  template <bool regionIter>
+  std::tuple<size_t, size_t> advanceIteratorIndices(size_t cellIndex, size_t particleIndex,
+                                                    IteratorBehavior iteratorBehavior,
+                                                    const std::array<double, 3> &boxMin,
+                                                    const std::array<double, 3> &boxMax) const {
+    // TODO: implement
+    return {};
+  }
+
+  /**
+   * Checks if a given traversal is allowed for DirectSum and sets it up for the force interactions.
+   * @tparam Traversal Traversal type. E.g. pairwise, triwise
+   * @param traversal
+   */
+  template <typename Traversal>
+  void prepareTraversal(Traversal &traversal) {
+    // TODO: implement
+  }
+
+  DataLayoutOption _dataLayout {DataLayoutOption::soa};
+  utils::kokkos::KokkosList<Particle_T> _ownedParticles {};
+  utils::kokkos::KokkosList<Particle_T> _haloParticles {};
+  std::array<double, 3> _boxMin {};
+  std::array<double, 3> _boxMax {};
+  double _cutoff {};
+};
+}

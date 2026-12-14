@@ -12,7 +12,7 @@
 std::string autopas::Configuration::toString() const {
   return "{Interaction Type: " + interactionType.to_string() + " , Container: " + container.to_string() +
          " , CellSizeFactor: " + std::to_string(cellSizeFactor) + " , Traversal: " + traversal.to_string() +
-         " , Load Estimator: " + loadEstimator.to_string() + " , Data Layout: " + dataLayout.to_string() +
+         " , Load Estimator: " + loadEstimator.to_string() + " , Traversal Data Layout: " + dataLayout.to_string() + " , Container Data Layout: " + containerLayout.to_string() +
          " , Newton 3: " + newton3.to_string() + " , VectorizationPattern: " + vecPattern.to_string() + "}";
 }
 
@@ -22,7 +22,7 @@ std::string autopas::Configuration::getCSVLine() const { return getCSVRepresenta
 
 bool autopas::Configuration::hasValidValues() const {
   return container != ContainerOption() and cellSizeFactor != -1 and traversal != TraversalOption() and
-         loadEstimator != LoadEstimatorOption() and dataLayout != DataLayoutOption() and newton3 != Newton3Option() and
+         loadEstimator != LoadEstimatorOption() and dataLayout != DataLayoutOption() and containerLayout != DataLayoutOption() and newton3 != Newton3Option() and
          interactionType != InteractionTypeOption();
 }
 
@@ -90,12 +90,12 @@ bool autopas::Configuration::hasCompatibleValues() const {
     }
   }
 
-  const auto allContainersSupportingSuper1CSF = compatibleCSFs::allContainersSupportingSuper1CSF();
+  const auto& allContainersSupportingSuper1CSF = compatibleCSFs::allContainersSupportingSuper1CSF();
   if ((not allContainersSupportingSuper1CSF.contains(container)) and cellSizeFactor > 1.0) {
     return false;
   }
 
-  const auto allContainersSupportingSub1CSF = compatibleCSFs::allContainersSupportingSub1CSF();
+  const auto& allContainersSupportingSub1CSF = compatibleCSFs::allContainersSupportingSub1CSF();
   if ((not allContainersSupportingSub1CSF.contains(container)) and cellSizeFactor < 1.0) {
     return false;
   }
@@ -141,6 +141,8 @@ std::istream &autopas::operator>>(std::istream &in, autopas::Configuration &conf
   in >> configuration.loadEstimator;
   in.ignore(max, ':');
   in >> configuration.dataLayout;
+  in.ignore(max, ':');
+  in >> configuration.containerLayout;
   in.ignore(max, ':');
   in >> configuration.newton3;
   in.ignore(max, ':');
