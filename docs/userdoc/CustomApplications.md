@@ -7,7 +7,7 @@ To create a new custom application, custom particle and functor classes have to 
 ## Custom Particles
 Your particle class is an object-oriented representation of your particle model.
 For compatibility, it should inherit from [`ParticleBase`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/particles/ParticleBase.h).
-This provides basic features like ID, 3D position, 3D force, and an [`OwnershipState`](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/ParticleOwnershipModel.md), as well as, amongst others, functionalities to automatically convert the particle into an SoA representation.
+This provides basic features like ID, 3D position, 3D force, and an [OwnershipState](ParticleOwnershipModel.md), as well as, amongst others, functionalities to automatically convert the particle into an SoA representation.
 
 For this to work, the new particle type has to define a few things to help the code generation:
 - `enum AttributeNames`:
@@ -33,11 +33,15 @@ These classes suggest how to calculate and store the interactions, as well as so
 
 The critical elements to implement are:
 - `AoSFunctor()`:
-  This function defines how particles interact if both are stored in the Array-of-Structs format, which is exactly what was previously defined as particle class.
+  This function defines how particles interact when stored in the Array-of-Structs format, which is the particle class itself (`AoSFunctor(i, j, newton3)` for `PairwiseFunctor`, `AoSFunctor(i, j, k, newton3)` for `TriwiseFunctor`).
   This always has to be implemented.
-- All versions of `SoAFunctor()`:
-  This function defines the same interaction as `AoSFunctor`, but optimized for different data structure layouts.
-  It is possible to not implement this and avoid its usage by never allowing `DataLayout::soa`.
+- All versions of `SoAFunctor*()`:
+  These functions define the same interaction as `AoSFunctor`, optimized for Structure-of-Arrays (SoA) data layouts:
+  - `PairwiseFunctor`: `SoAFunctorSingle(soa, newton3)`, `SoAFunctorPair(soa1, soa2, newton3)`, and `SoAFunctorVerlet(soa, indexFirst, neighborList, newton3)`.
+  - `TriwiseFunctor`: `SoAFunctorSingle(soa, newton3)`, `SoAFunctorPair(soa1, soa2, newton3)`, `SoAFunctorTriple(soa1, soa2, soa3, newton3)`, and `SoAFunctorVerlet(soa, indexFirst, neighborList, newton3)`.
+  It is possible to omit the SoA methods and avoid their usage by restricting allowed data layouts to `DataLayoutOption::aos`.
+- `isVecPatternAllowed()` and `setVecPattern()` (optional, for explicit SIMD functors):
+  Functors supporting multiple SIMD register layouts (such as Google Highway functors) can override these methods to advertise and apply [`VectorizationPatternOption`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/options/VectorizationPatternOption.h) choices during auto-tuning. By default, only `p1xVec` (for SoA) and `NA` (for AoS) are allowed.
 - `allowsNewton3()` and `allowsNonNewton3()`:
   Indicator functions to tell AutoPas if the functor supports optimizations using Newton's third law of motion.
   Should the functor calculate global forces, e.g. potential energy or virial, this must be implemented in a way that supports a mixture of all supported Newton3 modes within one iteration.
@@ -60,8 +64,8 @@ As an example for a triwise functor see [`AxilrodTellerMutoFunctor`](https://git
 AutoPas is able to work with simulation setups that use multiple functors of the same or different interaction types to describe different forces.
 
 #### Multiple functors of different interaction types
-AutoPas supports pairwise and triwise functors which can also be combined to calculate e.g. different force components.
-AutoPas tunes pairwise and triwise functors separately, which means that their configurations are independent.
+AutoPas supports pairwise and triwise functors which can be combined within the same timestep to calculate different force components (e.g., two-body Lennard-Jones plus three-body Axilrod-Teller-Muto).
+Each interaction type has its own `AutoTuner`, orchestrated by the `TuningManager`, which selects the joint optimal pair of configurations while accounting for container or cell-size-factor switching rebuild costs (see [AutoTuning](AutoTuning.md#multiple-interaction-types)).
 An example input file to set up such a simulation can be found in [`3BodyTest.yaml`](https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/input/3BodyTest.yaml).
 
 #### Multiple functors of the same interaction type
@@ -80,5 +84,7 @@ There exist some caveats that have to be considered when using multiple functors
   It is recommended, to only mark the most expensive functor as relevant.
 
 ## Related Files and Folders
-- ContainerIterator.h
-- IteratorBehavior.h
+- `src/autopas/particles/ParticleBase.h`
+- `src/autopas/baseFunctors/PairwiseFunctor.h`
+- `src/autopas/baseFunctors/TriwiseFunctor.h`
+- `applicationLibrary/`
