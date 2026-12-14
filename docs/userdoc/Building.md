@@ -29,6 +29,7 @@ cd build
 cmake ..    # Better: use the interactive version ccmake
 cmake --build .
 ```
+For a full table of available CMake flags and defaults, see the [CMake Options Reference](CMakeOptions.md).
 
 ### Faster Compilation
 It is highly recommended to only build the target you need instead of all default targets. E.g.
@@ -141,5 +142,6 @@ Chrome has a built-in tool for viewing these files as flame graphs.
 It can be accessed through the URL `chrome://tracing`.
 
 ## Related Files and Folders
-- cmake/
-- CMakeLists.txt
+- `cmake/`
+- `CMakeLists.txt`
+- [CMake Options Reference](CMakeOptions.md)

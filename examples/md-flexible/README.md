@@ -78,11 +78,11 @@ The Falling Drop example simulation can be started with:
  ./md-flexible --yaml-filename fallingDrop.yaml
 ```
 
-A combined two-body Lennard-Jones + three-body Axilrod-Teller-Muto simulation (Single-Site mode) can be run via:
+A combined two-body Lennard-Jones + three-body Axilrod-Teller-Muto simulation (Single-Site mode, compiled with `-DMD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC=ON`) can be run via:
 ```bash
  ./md-flexible --yaml-filename 3BodyTest.yaml
 ```
-Triwise options are configured with `functor-3b`, `traversal-3b`, `newton3-3b`, and `data-layout-3b` (and energy tuning with `tuning-metric: energy` and `energy-sensor: rapl|likwid` when compiled with `-DAUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON`).
+Triwise options are configured with `functor-3b`, `traversal-3b`, `newton3-3b`, and `data-layout-3b` (and energy tuning with `tuning-metric: energy` and `energy-sensor: rapl|likwid` when compiled with `-DAUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON`). See the [CMake Options Reference](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/CMakeOptions.md) for all `MD_FLEXIBLE_*` build flags.
 
 To execute md-flexible using MPI run the following command in the build directory:
 ```bash

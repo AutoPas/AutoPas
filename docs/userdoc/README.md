@@ -6,6 +6,7 @@ Welcome to the AutoPas user documentation. AutoPas is a C++20 node-level library
 
 - **[Quickstart](Quickstart.md):** Integrate AutoPas via CMake (`FetchContent` or `add_subdirectory`) and run a minimal self-contained C++20 simulation (including a 2-body + 3-body extension).
 - **[Building AutoPas](Building.md):** Compiler requirements, bundled dependencies, optional CMake flags (Rules-Based & Fuzzy Tuning, Energy Measurements via PMT, target architecture / vectorization).
+- **[CMake Options Reference](CMakeOptions.md):** Concise table of all user- and developer-facing CMake flags, defaults, and `md-flexible` functor options.
 - **[md-flexible Example](https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/README.md):** Ready-to-run molecular dynamics proxy application for single-site / multi-site Lennard-Jones and 3-body Axilrod-Teller-Muto simulations.
 
 ## User Guides
