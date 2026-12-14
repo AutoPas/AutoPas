@@ -29,8 +29,7 @@ Creates a CSV file logging the domain characteristics gathered by `LiveInfo` (su
 This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_LIVEINFO`.
 
 ## OctreeLogger
-Creates a VTK file to visualize the Octree particle container.
-This logger is enabled via the preprocessor macro `AUTOPAS_LOG_OCTREE`.
+Provides `OctreeLogger::logTree(...)` to write an octree's leaf boxes to a `.vtk` file directly, and optional JSON traversal logging during octree traversal when compiled with `-DAUTOPAS_LOG_OCTREE=1`.
 
 ## PredictionLogger
 Creates a CSV containing the predictions made by the PredictiveTuning strategy.

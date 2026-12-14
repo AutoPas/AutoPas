@@ -4,7 +4,7 @@ This guide walks through integrating AutoPas into a C++20 CMake project and runn
 
 ## 1. CMake Integration
 
-AutoPas requires a **C++20 compiler** (e.g., GCC 13+ or Clang 17+), **CMake 3.18+**, and **OpenMP**. All core dependencies are bundled in AutoPas (see [Building AutoPas](Building.md) for details).
+AutoPas requires a **C++20 compiler** (e.g., GCC 13+ or Clang 17+) and **CMake 3.18+**. **OpenMP** is enabled by default for shared-memory parallelism and can be disabled with `-DAUTOPAS_OPENMP=OFF`. All core dependencies are bundled in AutoPas (see [Building AutoPas](Building.md) for details).
 
 ### Option A: `FetchContent`
 
@@ -155,6 +155,8 @@ AutoPas also supports **triwise (3-body)** functors derived from [`TriwiseFuncto
 // Enable both pairwise and triwise interaction types before calling init()
 autoPas.setAllowedInteractionTypeOptions(
     {autopas::InteractionTypeOption::pairwise, autopas::InteractionTypeOption::triwise});
+// If your triwise functor only implements AoSFunctor(), restrict its data layout as well:
+autoPas.setAllowedDataLayouts({autopas::DataLayoutOption::aos}, autopas::InteractionTypeOption::triwise);
 autoPas.init();
 
 // Inside each timestep:
@@ -162,7 +164,7 @@ autoPas.computeInteractions(&pairwiseFunctor);
 autoPas.computeInteractions(&triwiseFunctor);
 ```
 
-AutoPas's `TuningManager` automatically tunes both interaction types and accounts for container-switching rebuild costs when choosing the joint optimum. For a complete production-grade example using Lennard-Jones (2-body) + Axilrod-Teller-Muto (3-body), see [`examples/md-flexible/input/3BodyTest.yaml`](https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/input/3BodyTest.yaml).
+AutoPas's `TuningManager` tunes both interaction types and selects a combined configuration pair that accounts for container-switching rebuild costs (comparing each tuner's optimum against shared container/cell-size-factor candidates). For a complete production-grade example using Lennard-Jones (2-body) + Axilrod-Teller-Muto (3-body), see [`examples/md-flexible/input/3BodyTest.yaml`](https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/input/3BodyTest.yaml).
 
 ---
 

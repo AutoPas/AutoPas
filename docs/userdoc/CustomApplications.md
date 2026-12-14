@@ -39,7 +39,7 @@ The critical elements to implement are:
   These functions define the same interaction as `AoSFunctor`, optimized for Structure-of-Arrays (SoA) data layouts:
   - `PairwiseFunctor`: `SoAFunctorSingle(soa, newton3)`, `SoAFunctorPair(soa1, soa2, newton3)`, and `SoAFunctorVerlet(soa, indexFirst, neighborList, newton3)`.
   - `TriwiseFunctor`: `SoAFunctorSingle(soa, newton3)`, `SoAFunctorPair(soa1, soa2, newton3)`, `SoAFunctorTriple(soa1, soa2, soa3, newton3)`, and `SoAFunctorVerlet(soa, indexFirst, neighborList, newton3)`.
-  It is possible to omit the SoA methods and avoid their usage by restricting allowed data layouts to `DataLayoutOption::aos`.
+  It is possible to omit the SoA methods and avoid their usage by restricting allowed data layouts to `DataLayoutOption::aos` for the corresponding interaction type — e.g., `setAllowedDataLayouts({DataLayoutOption::aos}, InteractionTypeOption::triwise)` (or `InteractionTypeOption::all`; omitting the second argument defaults to `pairwise`).
 - `isVecPatternAllowed()` and `setVecPattern()` (optional, for explicit SIMD functors):
   Functors supporting multiple SIMD register layouts (such as Google Highway functors) can override these methods to advertise and apply [`VectorizationPatternOption`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/options/VectorizationPatternOption.h) choices during auto-tuning. By default, only `p1xVec` (for SoA) and `NA` (for AoS) are allowed.
 - `allowsNewton3()` and `allowsNonNewton3()`:
@@ -65,7 +65,7 @@ AutoPas is able to work with simulation setups that use multiple functors of the
 
 #### Multiple functors of different interaction types
 AutoPas supports pairwise and triwise functors which can be combined within the same timestep to calculate different force components (e.g., two-body Lennard-Jones plus three-body Axilrod-Teller-Muto).
-Each interaction type has its own `AutoTuner`, orchestrated by the `TuningManager`, which selects the joint optimal pair of configurations while accounting for container or cell-size-factor switching rebuild costs (see [AutoTuning](AutoTuning.md#multiple-interaction-types)).
+Each interaction type has its own `AutoTuner`, orchestrated by the `TuningManager`, which uses a heuristic to select a combined pair of configurations (comparing each tuner's individual optimum against configurations that share a container and cell size factor to account for switching rebuild costs; see [AutoTuning](AutoTuning.md#multiple-interaction-types)).
 An example input file to set up such a simulation can be found in [`3BodyTest.yaml`](https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/input/3BodyTest.yaml).
 
 #### Multiple functors of the same interaction type
