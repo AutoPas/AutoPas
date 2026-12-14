@@ -92,7 +92,7 @@ TriwiseForceFunctor triwiseFunctor{cutoff};
 autopas->computeInteractions(&pairwiseFunctor);
 autopas->computeInteractions(&triwiseFunctor);
 ```
-The internal `TuningManager` tunes both interaction types and accounts for container-switching rebuild costs when selecting the joint optimum (see [AutoTuning](AutoTuning.md#multiple-interaction-types)).
+The internal `TuningManager` tunes both interaction types and selects a combined configuration pair that accounts for container-switching rebuild costs (comparing each tuner's optimum with shared container/cell-size-factor candidates; see [AutoTuning](AutoTuning.md#multiple-interaction-types)).
 
 ### 3. Measurements
 This part encompasses everything else, like sampling particle data, computing macroscopic properties, statistical analysis, ...

@@ -23,8 +23,8 @@ See [Building AutoPas](Building.md) for detailed explanations of compiler select
 | `AUTOPAS_BUILD_EXAMPLES` | `AUTOPAS_STANDALONE_BUILD` | Build example applications (`md-flexible`, `sph`, `sph-mpi`, etc.). |
 | `AUTOPAS_BUILD_TOOLS` | `OFF` | Build stand-alone tools in `tools/` (`ruleChecker`, `tuningLogToSQL`). |
 | `AUTOPAS_BUILD_TARGET_DOC` | `AUTOPAS_STANDALONE_BUILD` | Add Doxygen documentation targets (`doc_doxygen`, `doc_doxygen_md-flexible`). |
-| `AUTOPAS_BUILD_MD_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` | Build `applicationLibrary/molecularDynamics` (LJ / ATM functors and particles). |
-| `AUTOPAS_BUILD_SPH_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` | Build `applicationLibrary/sph`. |
+| `AUTOPAS_BUILD_MD_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` or `AUTOPAS_BUILD_TESTS` or `AUTOPAS_BUILD_EXAMPLES` | Build `applicationLibrary/molecularDynamics` (LJ / ATM functors and particles). |
+| `AUTOPAS_BUILD_SPH_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` or `AUTOPAS_BUILD_EXAMPLES` | Build `applicationLibrary/sph`. |
 | `AUTOPAS_BUILD_NEIGHBOR_IDENTIFICATION_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` | Build `applicationLibrary/neighborIdentification`. |
 | `AUTOPAS_FORMATTING_TARGETS` | `AUTOPAS_STANDALONE_BUILD` | Add `clang-format` / `cmake-format` helper targets. |
 
@@ -41,7 +41,7 @@ See [Building AutoPas](Building.md) for detailed explanations of compiler select
 | `AUTOPAS_ENABLE_FAST_MATH` | `OFF` | Pass `-ffast-math` (GCC/Clang) or relax Intel FP model for extra auto-vectorization. **Warning:** may cause numerical issues or particle loss; use with care. |
 | `AUTOPAS_ENABLE_DYNAMIC_CONTAINERS` | `ON` | Enable dynamic neighbor-list rebuilding based on particle displacement (`verletSkin / 2`). See [Container Interface Model](ContainerInterfaceModel.md#dynamic-rebuilding). |
 | `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING` | `OFF` | Enable `rule-based-tuning` and `fuzzy-tuning` strategies (compiles/links `antlr4cpp`). See [Building AutoPas](Building.md#rules-based-tuning-fuzzy-tuning). |
-| `AUTOPAS_ENABLE_ENERGY_MEASUREMENTS` | `OFF` | Enable energy measurement and tuning via PMT (Linux). See [Building AutoPas](Building.md#energy-measurements-and-tuning). |
+| `AUTOPAS_ENABLE_ENERGY_MEASUREMENTS` | `ON` | Enable energy measurement and tuning via PMT (Linux). See [Building AutoPas](Building.md#energy-measurements-and-tuning). |
 | `PMT_BUILD_RAPL` | `ON` *(when energy enabled)* | Build Intel RAPL energy sensor backend (forced `ON` when `AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON`). |
 | `PMT_BUILD_LIKWID` | `OFF` | Build LIKWID energy sensor backend (requires a system LIKWID installation). |
 
@@ -99,12 +99,12 @@ These options apply when `AUTOPAS_BUILD_EXAMPLES=ON` (see also [`examples/md-fle
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `CCACHE` | `OFF` | Use `ccache` as `CMAKE_CXX_COMPILER_LAUNCHER` if installed. |
-| `AUTOPAS_COMPILE_TIME_PROFILING` | `OFF` | Add `-ftime-trace` (Clang) or `-ftime-report` (GCC) for compile-time flame graphs. |
+| `AUTOPAS_COMPILE_TIME_PROFILING` | `OFF` | Add `-ftime-trace` on Clang (writes per-TU JSON flame graphs for `chrome://tracing`) or `-ftime-report` on GCC (prints compiler timing reports to stderr). |
 | `AUTOPAS_ENABLE_ADDRESS_SANITIZER` | `OFF` | Enable Clang AddressSanitizer (`ASan`). |
 | `AUTOPAS_ENABLE_MEMORY_SANITIZER` | `OFF` | Enable Clang MemorySanitizer (`MSan`). |
 | `AUTOPAS_ENABLE_THREAD_SANITIZER` | `OFF` | Enable Clang ThreadSanitizer (`TSan`). |
 | `AUTOPAS_ENABLE_CLANG_TIDY` | `OFF` | Run `clang-tidy` automatically during compilation. |
-| `AUTOPAS_ENABLE_COVERAGE` | `OFF` | Enable LCOV code coverage target (`make coverage`; requires GCC + `Debug` + LCOV >= 2.0). |
+| `AUTOPAS_ENABLE_COVERAGE` | `OFF` | Enable LCOV code coverage target (`make coverage`; requires GCC, `CMAKE_BUILD_TYPE=Debug`, `AUTOPAS_BUILD_TESTS=ON`, and LCOV >= 2.0). |
 | `FORCE_COLORED_OUTPUT` | `OFF` | Force ANSI-colored compiler diagnostics (GCC/Clang). |
 
 ---

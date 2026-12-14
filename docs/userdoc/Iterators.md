@@ -9,7 +9,8 @@ AutoPas provides three interfaces to do this:
 2. `forEach`-style functions (Experimental, no parallelization yet!).
    Similar to iterators, but prohibit interfering with flow control.
 3. Functor application functions like `AutoPas::computeInteractions()`.
-   Applies the given functor to all particle pairs or triplets that are within the cutoff distance.
+   Visits all particle pairs (for pairwise functors) or triplets (for triwise functors) within the cutoff distance.
+   Note that functors may also receive candidate pairs or triplets beyond the cutoff (e.g., within `cutoff + skin` or from remainder buffers) and must perform their own cutoff check.
    
 This documentation page shall primarily focus on the first and slightly touch upon the second point.
 For the third, refer to [Simulation Loop](SimulationLoop.md) for more details.
