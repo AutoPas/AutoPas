@@ -290,6 +290,7 @@ void setFromConfig(const autopas::Configuration &conf, autopas::AutoPas<Molecule
   autoPas.setAllowedTraversals({conf.traversal});
   autoPas.setAllowedLoadEstimators({conf.loadEstimator});
   autoPas.setAllowedDataLayouts({conf.dataLayout});
+  autoPas.setAllowedContainerLayouts({conf.containerLayout});
   autoPas.setAllowedNewton3Options({conf.newton3});
   autoPas.setAllowedCellSizeFactors(autopas::NumberSetFinite<double>(std::set<double>({conf.cellSizeFactor})));
   autoPas.setAllowedVecPatterns({conf.vecPattern});

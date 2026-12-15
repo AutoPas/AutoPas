@@ -106,6 +106,7 @@ TEST_P(AutoPasAllContainersTest, deleteParticleOnlyMarksTest) {
   autoPas.setAllowedTraversals({config.traversal});
   autoPas.setAllowedLoadEstimators({config.loadEstimator});
   autoPas.setAllowedDataLayouts({config.dataLayout});
+  autoPas.setAllowedContainerLayouts({config.containerLayout});
   autoPas.setAllowedNewton3Options({config.newton3});
   autoPas.setAllowedCellSizeFactors(autopas::NumberSetFinite<double>(std::set<double>({config.cellSizeFactor})));
   autoPas.setAllowedVecPatterns({config.vecPattern});
@@ -209,6 +210,7 @@ TEST_P(AutoPasAllContainersTest, addBufferParticlesWhileOwnedParticleLeftBoxTest
   autoPas.setAllowedTraversals({config.traversal});
   autoPas.setAllowedLoadEstimators({config.loadEstimator});
   autoPas.setAllowedDataLayouts({config.dataLayout});
+  autoPas.setAllowedContainerLayouts({config.containerLayout});
   autoPas.setAllowedNewton3Options({config.newton3});
   autoPas.setAllowedCellSizeFactors(autopas::NumberSetFinite<double>(std::set<double>({config.cellSizeFactor})));
   autoPas.setAllowedVecPatterns({config.vecPattern});
