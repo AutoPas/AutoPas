@@ -10,6 +10,7 @@
 #include <memory>
 #include <ostream>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 // The LogicHandler includes dependencies to wide parts of AutoPas, making it expensive to compile and thus is moved
@@ -48,6 +49,9 @@ template <class Particle_T>
 AutoPas<Particle_T> &AutoPas<Particle_T>::operator=(AutoPas &&other) noexcept {
   _tuningManager = std::move(other._tuningManager);
   _logicHandler = std::move(other._logicHandler);
+  // Take ownership of the MPI communicator from other
+  std::swap(_MPICommunicator, other._MPICommunicator);
+  std::swap(_externalMPICommunicator, other._externalMPICommunicator);
   return *this;
 }
 

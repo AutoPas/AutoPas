@@ -7,13 +7,17 @@
 #include "TuningManagerAlignmentTest.h"
 
 #include <set>
+#include <utility>
 #include <vector>
 
+#include "autopas/AutoPas.h"
+#include "autopas/particles/ParticleDefinitions.h"
 #include "autopas/tuning/AutoTuner.h"
 #include "autopas/tuning/TuningManager.h"
 #include "autopas/tuning/utils/AutoTunerInfo.h"
 #include "autopas/utils/WrapMPI.h"
 #include "testingHelpers/ArbitraryConfigurations.h"
+#include "testingHelpers/EmptyPairwiseFunctor.h"
 
 namespace {
 
@@ -157,4 +161,40 @@ TEST_F(TuningManagerAlignmentTest, testTuningPhasesEndTogether) {
   // unless the ends are aligned.
   EXPECT_FALSE(stillTuningIdenticalOnAllRanks(runTuningManager(searchSpace, false, true).stillTuning));
   EXPECT_TRUE(stillTuningIdenticalOnAllRanks(runTuningManager(searchSpace, true, true).stillTuning));
+}
+
+/**
+ * Regression test: After a move assignment, finalize() on the moved-from AutoPas object must not free the communicator
+ * that the moved tuning manager uses to align tuning phases.
+ */
+TEST_F(TuningManagerAlignmentTest, testMoveAssignmentKeepsCommunicator) {
+  int numRanks{};
+  autopas::AutoPas_MPI_Comm_size(AUTOPAS_MPI_COMM_WORLD, &numRanks);
+  if (numRanks < 2) {
+    GTEST_SKIP() << "Aligning tuning phases needs at least two MPI ranks.";
+  }
+
+  autopas::AutoPas<autopas::ParticleBaseFP64> destination;
+  {
+    autopas::AutoPas<autopas::ParticleBaseFP64> source;
+    source.setBoxMax({10., 10., 10.});
+    source.setAllowedContainers({autopas::ContainerOption::linkedCells});
+    source.setAllowedTraversals({autopas::TraversalOption::lc_c08});
+    source.setAllowedDataLayouts({autopas::DataLayoutOption::aos});
+    source.setMPIAlignTuningPhases(true);
+    source.init();
+    const auto sourceCommunicator = source.getMPICommunicator();
+
+    destination = std::move(source);
+    EXPECT_EQ(destination.getMPICommunicator(), sourceCommunicator);
+    source.finalize();
+  }
+
+  // Every iteration of the tuning phase reduces over the communicator of the tuning manager.
+  EmptyPairwiseFunctor<autopas::ParticleBaseFP64> functor;
+  for (int iteration = 0; iteration < 10; ++iteration) {
+    EXPECT_TRUE(destination.updateContainer().empty());
+    destination.computeInteractions(&functor);
+  }
+  destination.finalize();
 }

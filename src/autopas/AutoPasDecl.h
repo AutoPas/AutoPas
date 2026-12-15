@@ -149,7 +149,7 @@ class AutoPas {
    * If no MPI is used just call this at the end of the program.
    */
   void finalize() {
-    if (not _externalMPICommunicator) {
+    if (not _externalMPICommunicator and _MPICommunicator != AUTOPAS_MPI_COMM_NULL) {
       AutoPas_MPI_Comm_free(&_MPICommunicator);
     }
   }
