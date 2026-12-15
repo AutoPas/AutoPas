@@ -85,6 +85,27 @@ def calibrate(run_dirs: list, bins: int, steps: list, num_starts: int):
               f"{inside:12.0%}   {per_start}")
 
 
+def write(run_dirs: list, scenario: str, bins: int, step: int, num_starts: int, out: str):
+    """Save each sequence of one scenario as its own file, in the folder structure that VolSiM reads:
+    <out>/<bins>x<bins>x<bins>/<scenario>/sim_<run>/density_<iteration of s_0>.npz
+    Each file holds arr_0 (the 11 states, shape [11, bins, bins, bins, 1], as VolSiM expects) and
+    iterations (the iteration of each state, only for us)."""
+    scenario_dir = os.path.join(out, f"{bins}x{bins}x{bins}", scenario)
+    for run_dir in run_dirs:
+        iterations, grids = load_grids(run_dir, bins)
+        starts = start_indices(len(grids), step, num_starts)
+        if len(starts) == 0:
+            print(f"{run_dir}: skipped, too few grids for step {step}")
+            continue
+        sim_dir = os.path.join(scenario_dir, "sim_" + os.path.basename(os.path.normpath(run_dir)))
+        os.makedirs(sim_dir)  # fails if the folder exists, so sequences of different steps are never mixed
+        for s in starts:
+            states = slice(s, s + (NUM_STATES - 1) * step + 1, step)
+            np.savez_compressed(os.path.join(sim_dir, f"density_{iterations[s]:06d}.npz"),
+                                arr_0=grids[states][..., np.newaxis], iterations=iterations[states])
+        print(f"{sim_dir}: {len(starts)} sequences, {grids[0].sum() / bins ** 3:.1f} particles per bin")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -94,9 +115,20 @@ def main():
     cal.add_argument("--steps", type=int, nargs="+", default=[1, 2, 5, 10, 20, 50, 100],
                      help="Candidate steps between the states, in logged grids")
     cal.add_argument("--starts", type=int, default=10, help="Equidistant start times per run and step")
+
+    wri = sub.add_parser("write", help="Write the sequences in VolSiM's data format")
+    wri.add_argument("run_dirs", nargs="+", help="Run folders of one scenario, each with a density_grid.npz")
+    wri.add_argument("--scenario", required=True, help="Name of the scenario, e.g. el")
+    wri.add_argument("--step", type=int, required=True, help="Step between the states, in logged grids (from calibrate)")
+    wri.add_argument("--bins", type=int, default=8, help="Bins per dimension (64, 32, 16 or 8)")
+    wri.add_argument("--starts", type=int, default=10, help="Equidistant start times per run")
+    wri.add_argument("--out", required=True, help="Data folder outside the repository, e.g. ~/thesis_data/sequences")
+
     args = parser.parse_args()
     if args.command == "calibrate":
         calibrate(args.run_dirs, args.bins, args.steps, args.starts)
+    elif args.command == "write":
+        write(args.run_dirs, args.scenario, args.bins, args.step, args.starts, args.out)
 
 
 if __name__ == "__main__":
