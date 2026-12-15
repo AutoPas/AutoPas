@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <bit>
-#include <cmath>
 #include <cstdint>
 #include <limits>
 
@@ -521,44 +520,41 @@ TEST(ATMFunctorHWYViewTest, nonNewton3PreservesNeighborForces) {
   functor.endTraversal(false);
 }
 
-TEST(ATMFunctorHWYViewTest, newton3PreservesForcesBeyondAlignedView) {
-  const size_t lanes = mdLib::_vecLengthDouble;
-  if (lanes == 1) GTEST_SKIP() << "A partial vector requires multiple lanes.";
-
+TEST(ATMFunctorHWYViewTest, acceptsSmallCellsAtActiveVectorWidth) {
   mdLib::AxilrodTellerMutoFunctorHWY<Molecule> functor(5.);
   functor.setParticleProperties(1.);
   FMCell first, second, third;
   first.addParticle(Molecule({0., 0., 0.}, {}, 0, 0));
-  second.addParticle(Molecule({1., 0., 0.}, {}, 1, 0));
-  const size_t viewSize = lanes + 1;
-  for (size_t k = 0; k < 2 * lanes; ++k) {
-    third.addParticle(Molecule({0., 1., static_cast<double>(k) / viewSize}, {}, k + 2, 0));
+  first.addParticle(Molecule({1., 0., 0.}, {}, 1, 0));
+  first.addParticle(Molecule({0., 1., 0.}, {}, 2, 0));
+  second.addParticle(Molecule({0., 0., 1.}, {}, 3, 0));
+  third.addParticle(Molecule({1., 1., 1.}, {}, 4, 0));
+  for (auto *cell : {&first, &second, &third}) {
+    functor.SoALoader(*cell, cell->_particleSoABuffer, 0, false);
   }
-  functor.SoALoader(first, first._particleSoABuffer, 0, false);
-  functor.SoALoader(second, second._particleSoABuffer, 0, false);
-  functor.SoALoader(third, third._particleSoABuffer, 0, false);
-
-  // Even adding zero can quiet a signaling NaN. Compare bits to detect writes past the view.
-  auto *fx = third._particleSoABuffer.begin<Molecule::AttributeNames::forceX>();
-  const double sentinel = std::numeric_limits<double>::signaling_NaN();
-  std::fill(fx + viewSize, fx + 2 * lanes, sentinel);
-  auto view = third._particleSoABuffer.constructView(0, viewSize);
+  auto &a = first._particleSoABuffer;
+  auto &b = second._particleSoABuffer;
+  auto &c = third._particleSoABuffer;
   functor.initTraversal();
-  functor.SoAFunctorTriple(first._particleSoABuffer, second._particleSoABuffer, view, true);
+  EXPECT_NO_THROW(functor.SoAFunctorSingle(a, true));
+  EXPECT_NO_THROW(functor.SoAFunctorPair(a, b, true));
+  EXPECT_NO_THROW(functor.SoAFunctorTriple(a, b, c, true));
   functor.endTraversal(true);
+}
 
-  // Only one triplet contributes to the last particle in the view.
-  mdLib::AxilrodTellerMutoFunctor<Molecule> reference(5.);
-  reference.setParticleProperties(1.);
-  reference.initTraversal();
-  reference.AoSFunctor(first[0], second[0], third[viewSize - 1], true);
-  reference.endTraversal(true);
-  const auto expected = third[viewSize - 1].getF()[0];
-  ASSERT_TRUE(std::isfinite(expected));
-  EXPECT_NEAR(fx[viewSize - 1], expected, 1e-12);
-  for (size_t k = viewSize; k < 2 * lanes; ++k) {
-    EXPECT_EQ(std::bit_cast<uint64_t>(fx[k]), std::bit_cast<uint64_t>(sentinel));
-  }
+TEST(ATMFunctorHWYViewTest, rejectsInteriorPartialBlocks) {
+  const size_t lanes = mdLib::_vecLengthDouble;
+  if (lanes == 1) GTEST_SKIP() << "A partial vector requires multiple lanes.";
+
+  mdLib::AxilrodTellerMutoFunctorHWY<Molecule> functor(5.);
+  FMCell cell;
+  cell._particleSoABuffer.resizeArrays(2 * lanes);
+  auto partial = cell._particleSoABuffer.constructView(0, lanes + 1);
+  auto whole = cell._particleSoABuffer.constructView();
+  using Exception = autopas::utils::ExceptionHandler::AutoPasException;
+  EXPECT_THROW(functor.SoAFunctorSingle(partial, true), Exception);
+  EXPECT_THROW(functor.SoAFunctorPair(whole, partial, true), Exception);
+  EXPECT_THROW(functor.SoAFunctorTriple(whole, whole, partial, true), Exception);
 }
 
 TEST(ATMFunctorHWYCounterTest, countsActiveTripletsAndOwnedContributions) {
