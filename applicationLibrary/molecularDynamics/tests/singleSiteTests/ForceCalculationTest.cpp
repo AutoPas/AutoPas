@@ -8,15 +8,17 @@
 
 #include "autopas/AutoPasDecl.h"
 #include "autopas/utils/generators/GridGenerator.h"
-#include "commonTypedefs.h"
 #include "molecularDynamicsLibrary/LJFunctor.h"
+#include "molecularDynamicsLibrary/MoleculeLJ.h"
 
-extern template class autopas::AutoPas<Molecule>;
-extern template bool autopas::AutoPas<Molecule>::computeInteractions(LJFunctorType<> *);
+extern template class autopas::AutoPas<mdLib::MoleculeLJ>;
+extern template bool autopas::AutoPas<mdLib::MoleculeLJ>::computeInteractions(
+    mdLib::LJFunctor<mdLib::MoleculeLJ, /* shifting */ false, /*mixing*/ false, autopas::FunctorN3Modes::Both,
+                     /*globals*/ false, /*countFLOPs*/ false, /*relevantForTuning*/ true> *);
 
 void ForceCalculationTest::testLJ(double particleSpacing, double cutoff, autopas::DataLayoutOption dataLayoutOption,
                                   std::array<std::array<double, 3>, 4> expectedForces, double tolerance) {
-  autopas::AutoPas<Molecule> autoPas;
+  autopas::AutoPas<mdLib::MoleculeLJ> autoPas;
   std::array<double, 3> boxMin = {0., 0., 0.};
   std::array<double, 3> boxMax = {3., 3., 3.};
 
@@ -29,12 +31,14 @@ void ForceCalculationTest::testLJ(double particleSpacing, double cutoff, autopas
   autoPas.setAllowedDataLayouts({dataLayoutOption});
 
   autoPas.init();
-  Molecule defaultParticle;
+  mdLib::MoleculeLJ defaultParticle;
 
   autopas::generators::GridGenerator::fillWithParticles(autoPas, {2, 2, 1}, defaultParticle,
                                                         {particleSpacing, particleSpacing, particleSpacing});
 
-  LJFunctorType<> functor(cutoff);
+  mdLib::LJFunctor<mdLib::MoleculeLJ, /* shifting */ false, /*mixing*/ false, autopas::FunctorN3Modes::Both,
+                   /*globals*/ false, /*countFLOPs*/ false, /*relevantForTuning*/ true>
+      functor(cutoff);
   functor.setParticleProperties(24, 1);
 
   autoPas.computeInteractions(&functor);
@@ -47,6 +51,11 @@ void ForceCalculationTest::testLJ(double particleSpacing, double cutoff, autopas
   }
 }
 
+/**
+ * Four particles on a square with spacing sigma = 1, where the LJ potential is zero but the force is repulsive (24).
+ * The cutoff of 1.1 excludes the diagonal pairs, so each particle is pushed away from its two edge neighbors.
+ * AoS data layout.
+ */
 TEST_F(ForceCalculationTest, testLJwithU0AoS) {
   double spacing = 1;
   double cutoff = 1.1;
@@ -57,6 +66,9 @@ TEST_F(ForceCalculationTest, testLJwithU0AoS) {
   testLJ(spacing, cutoff, autopas::DataLayoutOption::aos, expectedForces, tolerance);
 }
 
+/**
+ * Same as testLJwithU0AoS, but with the SoA data layout.
+ */
 TEST_F(ForceCalculationTest, testLJwithU0SoA) {
   double spacing = 1;
   double cutoff = 1.1;
@@ -67,6 +79,11 @@ TEST_F(ForceCalculationTest, testLJwithU0SoA) {
   testLJ(spacing, cutoff, autopas::DataLayoutOption::soa, expectedForces, tolerance);
 }
 
+/**
+ * Four particles on a square with spacing 2^(1/6) * sigma, the minimum of the LJ potential, where the force vanishes.
+ * The cutoff of 1.3 excludes the diagonal pairs, so all forces must be zero.
+ * AoS data layout.
+ */
 TEST_F(ForceCalculationTest, testLJwithF0AoS) {
   double spacing = std::pow(2, 1.0 / 6);
   double cutoff = 1.3;
@@ -77,6 +94,9 @@ TEST_F(ForceCalculationTest, testLJwithF0AoS) {
   testLJ(spacing, cutoff, autopas::DataLayoutOption::aos, expectedForces, tolerance);
 }
 
+/**
+ * Same as testLJwithF0AoS, but with the SoA data layout.
+ */
 TEST_F(ForceCalculationTest, testLJwithF0SoA) {
   double spacing = std::pow(2, 1.0 / 6);
   double cutoff = 1.3;
