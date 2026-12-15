@@ -520,6 +520,28 @@ TEST(ATMFunctorHWYViewTest, nonNewton3PreservesNeighborForces) {
   functor.endTraversal(false);
 }
 
+TEST(ATMFunctorHWYViewTest, acceptsSmallCellsAtActiveVectorWidth) {
+  mdLib::AxilrodTellerMutoFunctorHWY<Molecule> functor(5.);
+  functor.setParticleProperties(1.);
+  FMCell first, second, third;
+  first.addParticle(Molecule({0., 0., 0.}, {}, 0, 0));
+  first.addParticle(Molecule({1., 0., 0.}, {}, 1, 0));
+  first.addParticle(Molecule({0., 1., 0.}, {}, 2, 0));
+  second.addParticle(Molecule({0., 0., 1.}, {}, 3, 0));
+  third.addParticle(Molecule({1., 1., 1.}, {}, 4, 0));
+  for (auto *cell : {&first, &second, &third}) {
+    functor.SoALoader(*cell, cell->_particleSoABuffer, 0, false);
+  }
+  auto &a = first._particleSoABuffer;
+  auto &b = second._particleSoABuffer;
+  auto &c = third._particleSoABuffer;
+  functor.initTraversal();
+  EXPECT_NO_THROW(functor.SoAFunctorSingle(a, true));
+  EXPECT_NO_THROW(functor.SoAFunctorPair(a, b, true));
+  EXPECT_NO_THROW(functor.SoAFunctorTriple(a, b, c, true));
+  functor.endTraversal(true);
+}
+
 TEST(ATMFunctorHWYViewTest, rejectsInteriorPartialBlocks) {
   const size_t lanes = mdLib::_vecLengthDouble;
   if (lanes == 1) GTEST_SKIP() << "A partial vector requires multiple lanes.";

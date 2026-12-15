@@ -362,7 +362,8 @@ TEST_F(SoATest, paddingIsStorageOnly) {
   soa.resizeArrays(9);
   auto full = soa.constructView();
   ASSERT_TRUE((full.hasPaddedTail<A::ownershipState, A::forceX>(8)));
-  EXPECT_FALSE(full.hasPaddedTail<A::forceX>(32));
+  const auto lanes = hwy::HWY_NAMESPACE::Lanes(hwy::HWY_NAMESPACE::ScalableTag<int64_t>{});
+  EXPECT_FALSE(full.hasPaddedTail<A::forceX>(std::max<size_t>(16, lanes) + 1));
   EXPECT_FALSE(soa.constructView(0, 7).hasPaddedTail<A::forceX>(8));
   EXPECT_TRUE(soa.constructView(8, 9).hasPaddedTail<A::forceX>(8));
   for (size_t i = 9; i < 16; ++i) {
@@ -380,6 +381,17 @@ TEST_F(SoATest, paddingIsStorageOnly) {
   EXPECT_EQ(soa.size(), 9);
   soa.clear();
   EXPECT_EQ(soa.size(), 0);
+}
+
+TEST_F(SoATest, paddingCoversActiveSimdWidth) {
+  using A = autopas::ParticleBaseFP64::AttributeNames;
+  autopas::SoA<autopas::ParticleBaseFP64::SoAArraysType> soa;
+  const auto lanes = hwy::HWY_NAMESPACE::Lanes(hwy::HWY_NAMESPACE::ScalableTag<int64_t>{});
+  for (size_t size = 1; size <= 2 * lanes + 1; ++size) {
+    soa.resizeArrays(size);
+    EXPECT_EQ(soa.size(), size);
+    EXPECT_TRUE((soa.constructView().hasPaddedTail<A::ownershipState, A::forceX>(lanes))) << size;
+  }
 }
 
 TEST_F(SoATest, appendAndPushUseLogicalAttributeSizes) {

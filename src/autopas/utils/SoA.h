@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <initializer_list>
 #include <map>
 #include <stdexcept>
@@ -19,12 +20,13 @@
 #include "autopas/utils/SoAStorage.h"
 #include "autopas/utils/SoAType.h"
 #include "autopas/utils/SoAView.h"
+#include "hwy/highway.h"
 
 namespace autopas {
 
 /**
  * Structure of arrays with independent logical attribute lengths. Each attribute owns
- * value-initialized SIMD padding, rounded in elements to a cache-line-sized block.
+ * value-initialized padding for both cache-line blocks and full 64-bit SIMD vectors.
  * Raw pointers may access padding only after checking SoAView::hasPaddedTail().
  * @tparam SoAArraysType The SoAArrayType to be used for storage.
  */
@@ -275,12 +277,17 @@ class SoA {
   void resizeAttribute(size_t length) {
     auto &data = soaStorage.template get<attribute>();
     using T = typename std::tuple_element_t<attribute, SoAArraysType>::value_type;
-    // Keep up to a cache line of constructed elements per final SIMD block.
-    constexpr size_t block = std::max<size_t>(1, DEFAULT_CACHE_LINE_SIZE / sizeof(T));
-    const size_t extra = (block - length % block) % block;
-    if (length > data.max_size() - extra) throw std::length_error("SoA attribute too large");
     const auto oldLength = _lengths[attribute];
     if (length == oldLength) return;
+    constexpr size_t block = std::max<size_t>(1, DEFAULT_CACHE_LINE_SIZE / sizeof(T));
+    size_t extra = (block - length % block) % block;
+#if HWY_HAVE_SCALABLE
+    // All attributes accessed together need the same number of particle lanes. Round independently
+    // because a scalable vector need not be a multiple or divisor of a cache line.
+    const size_t lanes = hwy::HWY_NAMESPACE::Lanes(hwy::HWY_NAMESPACE::ScalableTag<int64_t>{});
+    extra = std::max(extra, (lanes - length % lanes) % lanes);
+#endif
+    if (length > data.max_size() - extra) throw std::length_error("SoA attribute too large");
     const auto oldStorageSize = data.size();
     data.resize(length + extra);
     // Discard removed particles and clear any former writable padding that becomes logical.
