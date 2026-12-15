@@ -1003,7 +1003,7 @@ class AutoPas {
                              const InteractionTypeOption interactionType = InteractionTypeOption::pairwise) {
     auto applicableVecPatterns = allowedVecPatterns;
     if (applicableVecPatterns.erase(VectorizationPatternOption::NA) > 0) {
-      AutoPasLog(WARN,
+      AutoPasLog(DEBUG,
                  "The not-applicable (N/A) vectorization pattern is always included implicitly and does not need to "
                  "be set. It is removed from the allowed vectorization patterns.");
     }
