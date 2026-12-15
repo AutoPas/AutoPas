@@ -1,0 +1,39 @@
+# C++ API via Hawkmoth (Demo)
+
+> **Demo Note for Developer Meeting:** This page renders **real AutoPas C++20 headers** (`ContainerOption.h`, `ClusterTower.h`, `AutoPasDecl.h`) using **Sphinx + Hawkmoth `0.22.0` (`libclang 18.1.1`)** + `hawkmoth.ext.javadoc` — no Doxygen required.
+
+## Observed Behavior on Real `src/autopas/`
+
+1. **Uses real `libclang` (no Doxygen XML needed):** Parses `ContainerOption.h`, `ClusterTower.h`, and `AutoPasDecl.h` directly from C++20 source — *including* `ClusterTower`, which caused `Invalid C++ declaration` warnings in Breathe!
+2. **Still crashes on heavily templated headers (`LCC01Traversal.h`, `TriwiseFunctor.h`):**
+   ```text
+   File ".../hawkmoth/doccursor.py", line 226, in get_tokens
+       start = SourceLocation.from_position(tu, start.file, start.line, start.column)
+   ctypes.ArgumentError: argument 2: AttributeError: 'NoneType' object has no attribute '_as_parameter_'
+   ```
+3. **Doxygen comment incompatibilities & misattributed docstrings:**
+   - Hawkmoth expects RST comments (or basic Javadoc via `hawkmoth.ext.javadoc`). Doxygen tags like `@tparam`, `@copydoc`, `@file`, `@note`, and `@image` are not fully supported.
+   - On templated classes (`AutoPas`, `ClusterTower`), Hawkmoth 0.22.0 occasionally attaches a member's docstring to the enclosing class (e.g., `AutoPas` receives *"Getter for the AutoPas MPI communicator"*).
+4. **Requires compiler include flags in docs CI:** `hawkmoth_clang` needs `-std=c++20` plus `-I src`, `-I build/src`, and third-party include paths (`spdlog`, etc.).
+
+---
+
+## Live Hawkmoth Output on Real AutoPas Headers
+
+### `autopas/options/ContainerOption.h`
+
+```{eval-rst}
+.. cpp:autodoc:: autopas/options/ContainerOption.h
+```
+
+### `autopas/containers/verletClusterLists/ClusterTower.h`
+
+```{eval-rst}
+.. cpp:autodoc:: autopas/containers/verletClusterLists/ClusterTower.h
+```
+
+### `autopas/AutoPasDecl.h`
+
+```{eval-rst}
+.. cpp:autodoc:: autopas/AutoPasDecl.h
+```

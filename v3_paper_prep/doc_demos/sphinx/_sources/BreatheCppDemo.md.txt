@@ -1,0 +1,67 @@
+# C++ API via Breathe (Demo)
+
+> **Demo Note for Developer Meeting:** This page renders **real AutoPas C++20 headers** (`src/autopas/`) through **Doxygen XML → Breathe 5.1.0 → Sphinx 9.1.1**.
+> It demonstrates both what Breathe *can* render and the concrete failure modes we hit immediately on AutoPas's templated C++20 codebase.
+
+---
+
+## Observed Issues on Real `src/autopas/`
+
+### 1. Hard Crash on Full-Codebase `{doxygenindex}`
+
+Running `{doxygenindex}` on Doxygen XML generated from `src/autopas/` (1.66 s in Doxygen) **crashed Sphinx + Breathe 5.1.0** with an unhandled `AssertionError` after 4.3 s:
+
+```text
+File ".../breathe/renderer/sphinxrenderer.py", line 946, in handle_declaration
+    assert isinstance(n, addnodes.desc_sig_keyword)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+```
+
+Because automatic full-index generation crashes (and even when it succeeds, dumps everything onto a single massive page), documenting a large C++ codebase with Breathe requires either manually listing every class in Markdown/RST or introducing yet another wrapper layer (e.g., `exhale`).
+
+### 2. C++ Template & `decltype` Parse Failures
+
+Even on individual classes, Sphinx's C++ domain parser fails on standard C++17/20 constructs used across AutoPas (such as `decltype(...)` inside `std::conditional_t` or `typename decltype(...)::iterator`), emitting multi-screen warnings and dropping syntax highlighting / cross-referencing:
+
+```text
+WARNING: Invalid C++ declaration: Expected end of definition. [error at 31]
+  decltype(_clusters) ::iterator _firstOwnedCluster = {_clusters.end()}
+  -------------------------------^
+
+WARNING: Invalid C++ declaration: Expected "...>", ">" or "," in template argument list. [error at 85]
+  CellFunctorType = std::conditional_t< decltype(utils::isPairwiseFunctor< Functor >())::value,
+                    internal::CellFunctor< ParticleCell, Functor, false >,
+                    internal::CellFunctor3B< ParticleCell, Functor, false > >
+  -------------------------------------------------------------------------------------^
+```
+
+### 3. Duplicate Declarations & Missing Doxygen Features
+
+- Documenting multiple headers that share a namespace (`{doxygenfile} Math.h` + `{doxygenfile} ArrayMath.h`) triggers `Duplicate C++ declaration ... '.. cpp:type:: autopas'` warnings, breaking `-W` (warnings-as-errors) in CI.
+- Unlike standalone Doxygen HTML, Breathe does **not** provide interactive inheritance/collaboration diagrams, call graphs, or a browsable annotated source tree.
+- **Conclusion:** Even with Sphinx, linking out to standalone Doxygen HTML is cleaner than Breathe — and for future Python bindings, **Zensical + `mkdocstrings-python`** already handles Python API docs natively (see the Zensical demo's *Python API (Demo)* page).
+
+---
+
+## Live Breathe Output on Real AutoPas Classes
+
+### `autopas::LCC01Traversal` (triggers `std::conditional_t<decltype(...)>` parse error)
+
+```{doxygenclass} autopas::LCC01Traversal
+:members:
+:private-members:
+```
+
+### `autopas::internal::ClusterTower` (triggers `decltype(_clusters)::iterator` parse error)
+
+```{doxygenclass} autopas::internal::ClusterTower
+:members:
+:private-members:
+```
+
+### `autopas::AutoPas` (simpler public interface — renders, though verbose & without graphs)
+
+```{doxygenclass} autopas::AutoPas
+:members:
+```

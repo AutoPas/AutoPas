@@ -1,0 +1,561 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="./">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Simulation Loop" href="SimulationLoop.html"><link rel="prev" title="CMake Options Reference" href="CMakeOptions.html">
+        <link rel="prefetch" href="_static/logo.svg" as="image">
+
+    <link rel="shortcut icon" href="_static/favicon.png"><!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
+        <title>MD-Flexible - AutoPas Documentation (Sphinx + Hawkmoth Preview)</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="index.html"><div class="brand">AutoPas Documentation (Sphinx + Hawkmoth Preview)</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="_static/logo.svg" alt="Logo"/>
+  </div>
+  
+  <span class="sidebar-brand-text">AutoPas Documentation (Sphinx + Hawkmoth Preview)</span>
+  
+</a><form class="sidebar-search-container" method="get" action="search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Building.html">Building AutoPas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CMakeOptions.html">CMake Options Reference</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">MD-Flexible</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="SimulationLoop.html">Simulation Loop</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CustomApplications.html">Custom Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="AutoTuning.html">AutoTuning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Iterators.html">Iterating Through Particles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Logging.html">Logging</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals &amp; Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="ContainerInterfaceModel.html">Container Interface Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ParticleOwnershipModel.html">Particle Ownership Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Testing.html">Testing</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="PythonAPI.html">Python API (Demo)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="HawkmothCppDemo.html">C++ API via Hawkmoth (Demo)</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://autopas.github.io/doxygen_documentation/git-master/">C++ API Reference (Doxygen)</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://autopas.github.io/doxygen_documentation_md-flexible/git-master/">md-flexible API Reference (Doxygen)</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/md-flexible.md?plain=true" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div><div class="edit-this-page">
+  <a class="muted-link" href="https://github.com/AutoPas/AutoPas/edit/master/docs/userdoc/md-flexible.md" rel="edit" title="Edit this page">
+    <svg><use href="#svg-pencil"></use></svg>
+    <span class="visually-hidden">Edit this page</span>
+  </a>
+</div><div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="md-flexible">
+<h1>MD-Flexible<a class="headerlink" href="#md-flexible" title="Link to this heading">¶</a></h1>
+<p>This demo shows how to easily create and simulate molecular dynamic
+scenarios using AutoPas and flexibly configure all of it’s options.</p>
+<section id="documentation">
+<h2>Documentation<a class="headerlink" href="#documentation" title="Link to this heading">¶</a></h2>
+<p>The documentation can be found at our website:
+<a class="reference external" href="https://autopas.github.io/doxygen_documentation_md-flexible/git-master/index.html">https://autopas.github.io/doxygen_documentation_md-flexible/git-master/index.html</a></p>
+<p>Alternatively you can build the documentation on your own:</p>
+<ul class="simple">
+<li><p>requirements: <a class="reference external" href="http://www.doxygen.nl/">Doxygen</a></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">doc_doxygen_md-flexible</span></code></p></li>
+</ul>
+</section>
+<section id="md-flexible-modes">
+<h2>MD-flexible modes<a class="headerlink" href="#md-flexible-modes" title="Link to this heading">¶</a></h2>
+<p>MD-flexible supports two types of particle simulation: single-site and multi-site Molecular
+Dynamics simulations. Single-Site MD supports single-site Lennard-Jones (2-body) simulations — including
+portable Google Highway SIMD kernels (<code class="docutils literal notranslate"><span class="pre">lj-hwy</span></code>) as well as AVX/SVE/auto-vectorized kernels — and optional
+three-body Axilrod-Teller-Muto (<code class="docutils literal notranslate"><span class="pre">axilrod-teller-muto</span></code>) interactions. Multi-Site MD supports molecules formed
+from fixed rigid bodies of LJ sites. The different modes can be toggled at compile time (see below) and
+require slightly different input files (see <code class="docutils literal notranslate"><span class="pre">AllOptions.yaml</span></code> and <code class="docutils literal notranslate"><span class="pre">3BodyTest.yaml</span></code>).</p>
+</section>
+<section id="compiling">
+<h2>Compiling<a class="headerlink" href="#compiling" title="Link to this heading">¶</a></h2>
+<p>To build MD-Flexible execute the following from the AutoPas root folder:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>build<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span><span class="nv">$_</span>
+cmake<span class="w"> </span>..
+make<span class="w"> </span>md-flexible
+</pre></div>
+</div>
+<section id="compiling-with-different-md-flexible-modes">
+<h3>Compiling with different md-flexible modes<a class="headerlink" href="#compiling-with-different-md-flexible-modes" title="Link to this heading">¶</a></h3>
+<p>To compile md-flexible in single-site MD mode, set <code class="docutils literal notranslate"><span class="pre">MD_FLEXIBLE_MODE</span></code> to <code class="docutils literal notranslate"><span class="pre">SINGLESITE</span></code> via <code class="docutils literal notranslate"><span class="pre">cmake</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cmake<span class="w"> </span>-DMD_FLEXIBLE_MODE<span class="o">=</span>SINGLESITE<span class="w"> </span>..
+</pre></div>
+</div>
+<p>Alternatively, md-flexible can be compiled in multi-site MD mode, by setting <code class="docutils literal notranslate"><span class="pre">MD_FLEXIBLE_MODE</span></code> to
+<code class="docutils literal notranslate"><span class="pre">MULTISITE</span></code> via <code class="docutils literal notranslate"><span class="pre">cmake</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cmake<span class="w"> </span>-DMD_FLEXIBLE_MODE<span class="o">=</span>MULTISITE<span class="w"> </span>..
+</pre></div>
+</div>
+<p>By default, md-flexible is compiled in single-site MD mode.</p>
+</section>
+<section id="compiling-with-mpi">
+<h3>Compiling with MPI<a class="headerlink" href="#compiling-with-mpi" title="Link to this heading">¶</a></h3>
+<p>To use the MPI parallelization of md-flexible activate <code class="docutils literal notranslate"><span class="pre">MD_FLEXIBLE_USE_MPI</span></code> via <code class="docutils literal notranslate"><span class="pre">cmake</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cmake<span class="w"> </span>-DMD_FLEXIBLE_USE_MPI<span class="o">=</span>ON<span class="w"> </span>..
+</pre></div>
+</div>
+<p>Using this option does not guarantee that MPI will be used. There are some additional requirements:</p>
+<ul class="simple">
+<li><p>MPI is installed</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mpirun</span></code> is called with more than 1 process</p></li>
+</ul>
+</section>
+</section>
+<section id="testing">
+<h2>Testing<a class="headerlink" href="#testing" title="Link to this heading">¶</a></h2>
+<p>Simple tests can be run via:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>mdFlexTests
+ctest<span class="w"> </span>-R<span class="w"> </span>mdFlexTests
+</pre></div>
+</div>
+<p>To run Tests with MPI enabled:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mpiexec<span class="w"> </span>-np<span class="w"> </span><span class="m">4</span><span class="w"> </span>./examples/md-flexible/tests/mdFlexTests
+</pre></div>
+</div>
+</section>
+<section id="usage">
+<h2>Usage<a class="headerlink" href="#usage" title="Link to this heading">¶</a></h2>
+<p>When starting md-flexible without any arguments a default simulation with
+most AutoPas options active is run and it’s configuration printed. From
+there you can change any AutoPas options or change the simulation.</p>
+<p>For all available arguments and options see:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="w"> </span>examples/md-flexible/md-flexible<span class="w"> </span>--help
+</pre></div>
+</div>
+<p>The Falling Drop example simulation can be started with:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>examples/md-flexible
+<span class="w"> </span>./md-flexible<span class="w"> </span>--yaml-filename<span class="w"> </span>fallingDrop.yaml
+</pre></div>
+</div>
+<p>A combined two-body Lennard-Jones + three-body Axilrod-Teller-Muto simulation (Single-Site mode, compiled with <code class="docutils literal notranslate"><span class="pre">-DMD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC=ON</span></code>) can be run via:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="w"> </span>./md-flexible<span class="w"> </span>--yaml-filename<span class="w"> </span>3BodyTest.yaml
+</pre></div>
+</div>
+<p>Triwise options are configured with <code class="docutils literal notranslate"><span class="pre">functor-3b</span></code>, <code class="docutils literal notranslate"><span class="pre">traversal-3b</span></code>, <code class="docutils literal notranslate"><span class="pre">newton3-3b</span></code>, and <code class="docutils literal notranslate"><span class="pre">data-layout-3b</span></code>. Energy tuning (<code class="docutils literal notranslate"><span class="pre">tuning-metric:</span> <span class="pre">energy</span></code>) is enabled by default via PMT (<code class="docutils literal notranslate"><span class="pre">AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON</span></code>) using <code class="docutils literal notranslate"><span class="pre">energy-sensor:</span> <span class="pre">rapl</span></code> by default; selecting <code class="docutils literal notranslate"><span class="pre">energy-sensor:</span> <span class="pre">likwid</span></code> additionally requires an installed LIKWID library and <code class="docutils literal notranslate"><span class="pre">-DPMT_BUILD_LIKWID=ON</span></code>. See the <a class="reference external" href="https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/CMakeOptions.md">CMake Options Reference</a> for all <code class="docutils literal notranslate"><span class="pre">MD_FLEXIBLE_*</span></code> build flags.</p>
+<p>To execute md-flexible using MPI run the following command in the build directory:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mpirun<span class="w"> </span>-np<span class="w"> </span><span class="m">4</span><span class="w"> </span>./examples/md-flexible/md-flexible<span class="w"> </span>--yaml-filename<span class="w"> </span>./examples/md-flexible/fallingDrop.yaml
+</pre></div>
+</div>
+<p>The number 4 can be exchanged by any number assuming the hardware supports the
+selected number of processes.</p>
+<section id="input">
+<h3>Input<a class="headerlink" href="#input" title="Link to this heading">¶</a></h3>
+<p>MD-Flexible accepts input via command line arguments and YAML files.
+When given both, any command line options will overwrite their YAML
+counterparts.</p>
+<p>The keywords for the YAML file are the same as for the command line
+input. However, since there are options that can only be defined
+through the YAML file there is also the file <a class="reference external" href="https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/input/AllOptions.yaml"><code class="docutils literal notranslate"><span class="pre">input/AllOptions.yaml</span></code></a>
+to be used as a reference.</p>
+<p>Additionally, that options that require a list of choices also
+accept the keyword <code class="docutils literal notranslate"><span class="pre">all</span></code> to enable all, even discouraged choices.</p>
+<section id="object-generators">
+<h4>Object generators<a class="headerlink" href="#object-generators" title="Link to this heading">¶</a></h4>
+<p>To quickly set up scenarios md-flexible provides a couple of object
+generators that create 3D shapes filled with particles. From the command line
+only one generator can be used at a time, however when using a YAML file one
+can use as an arbitrary number of generators. In YAML files it is also
+possible to generate multiple objects from the same generator as one
+specifies the objects directly. For a list of all possible objects and their
+descriptions see <a class="reference external" href="https://autopas.github.io/doxygen_documentation_md-flexible/git-master/dir_8e5023335c6d80afeb9fe41ac1daf95f.html"><code class="docutils literal notranslate"><span class="pre">src/Objects</span></code></a>.
+For examples how to define and configure each object see <a class="reference external" href="https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/input/AllOptions.yaml"><code class="docutils literal notranslate"><span class="pre">input/AllOptions.yaml</span></code></a>.</p>
+<p>For a basic homogeneous distribution of particles in a box, it is recommended to use the <code class="docutils literal notranslate"><span class="pre">CubeClosestPacked</span></code> object.
+When <code class="docutils literal notranslate"><span class="pre">centered</span></code> is set to <code class="docutils literal notranslate"><span class="pre">true</span></code> the particles will be generated slightly offset from the box boundaries and as such
+should work with any boundary conditions.
+See <a class="reference external" href="https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/input/AllOptions.yaml"><code class="docutils literal notranslate"><span class="pre">input/AllOptions.yaml</span></code></a> for more details.</p>
+</section>
+</section>
+<section id="output">
+<h3>Output<a class="headerlink" href="#output" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>After every execution, a configuration YAML file is generated. It is possible
+to use this file as input for a new simulation.</p></li>
+<li><p>You can generate vtk output by providing a vtk-filename
+(see help for details). The output contains two different vtk files. One for
+visualizing the particles another for the visualization of the subdomains of
+the domain decomposition.
+The cells contain additional information about the configuration of the AutoPas
+container responsible for simulating the cell.
+To visualize the particle records load the <code class="docutils literal notranslate"><span class="pre">Particles*.pvtu</span></code> files in ParaView. To visualize
+the cells of the decomposition load the <code class="docutils literal notranslate"><span class="pre">Ranks*.pvtu</span></code> files in ParaView.</p></li>
+</ul>
+</section>
+<section id="checkpoints">
+<h3>Checkpoints<a class="headerlink" href="#checkpoints" title="Link to this heading">¶</a></h3>
+<p>MD-Flexible can be initialized through a previously written VTK file.
+For this pass the path to the <code class="docutils literal notranslate"><span class="pre">pvtu</span></code> file and make sure that the <code class="docutils literal notranslate"><span class="pre">vtu</span></code> files
+which it references are in the correct location.</p>
+<p>Please use only VTK files written by MD-Flexible since the parsing is
+rather strict. The VTK file only contains Information about all
+particles positions, velocities, forces and typeIDs. All other options,
+especially the simulation box size and particle properties (still) need
+to be set through a YAML file.</p>
+</section>
+<section id="load-balancing">
+<h3>Load Balancing<a class="headerlink" href="#load-balancing" title="Link to this heading">¶</a></h3>
+<p>MD-Flexible allows users to select between two load balancers: The Inverted Pressure method and ALL’s Tensor method.
+The load balancer can be selected using the ‘load-balancer’ configuration option.</p>
+<p>The Inverted Pressure method is built in. ALL is an external library that is not shipped with AutoPas, so
+it has to be enabled explicitly via <code class="docutils literal notranslate"><span class="pre">-DMD_FLEXIBLE_ENABLE_ALLLBL=ON</span></code>. Unless a version of it is already
+installed on your system, CMake then downloads it from
+<a class="reference external" href="https://gitlab.jsc.fz-juelich.de/SLMS/loadbalancing">upstream</a> at configure time, which requires network
+access on the configuring machine.</p>
+</section>
+<section id="command-line-completions">
+<h3>Command line Completions<a class="headerlink" href="#command-line-completions" title="Link to this heading">¶</a></h3>
+<p>md-flexible can generate a shell completions file with its latest options.
+Feel free to add completions for your favorite shell.</p>
+<section id="zsh">
+<h4>zsh<a class="headerlink" href="#zsh" title="Link to this heading">¶</a></h4>
+<ol class="arabic simple">
+<li><p>Run:</p></li>
+</ol>
+<div class="highlight-zsh notranslate"><div class="highlight"><pre><span></span>./md-flexible<span class="w"> </span>--zsh-completions
+</pre></div>
+</div>
+<p>This will generate a file <code class="docutils literal notranslate"><span class="pre">_md-flexible</span></code> containing the completions definitions.
+Store it where you feel appropriate.</p>
+<ol class="arabic simple" start="2">
+<li><p>In your <code class="docutils literal notranslate"><span class="pre">.zshrc</span></code> prepend the path to the directory where <code class="docutils literal notranslate"><span class="pre">_md-flexible</span></code> is saved to <code class="docutils literal notranslate"><span class="pre">fpath</span></code>:</p></li>
+</ol>
+<div class="highlight-zsh notranslate"><div class="highlight"><pre><span></span><span class="nv">fpath</span><span class="o">=(</span><span class="s2">"HereGoesThePath"</span><span class="w"> </span><span class="nv">$fpath</span><span class="o">)</span>
+</pre></div>
+</div>
+<ol class="arabic simple" start="3">
+<li><p>Initialize the auto complete system by adding this line to <code class="docutils literal notranslate"><span class="pre">.zshrc</span></code> after the <code class="docutils literal notranslate"><span class="pre">fpath</span></code> line.:</p></li>
+</ol>
+<div class="highlight-zsh notranslate"><div class="highlight"><pre><span></span>autoload<span class="w"> </span>-U<span class="w"> </span>compinit<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>compinit
+</pre></div>
+</div>
+<ol class="arabic simple" start="4">
+<li><p>Reload your <code class="docutils literal notranslate"><span class="pre">zsh</span></code></p></li>
+</ol>
+</section>
+</section>
+<section id="misc">
+<h3>Misc<a class="headerlink" href="#misc" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">tuning-phases</span></code> overwrites restrictions set by <code class="docutils literal notranslate"><span class="pre">iterations</span></code></p></li>
+</ul>
+</section>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="SimulationLoop.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">Simulation Loop</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="CMakeOptions.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">CMake Options Reference</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; AutoPas Developers
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">MD-Flexible</a><ul>
+<li><a class="reference internal" href="#documentation">Documentation</a></li>
+<li><a class="reference internal" href="#md-flexible-modes">MD-flexible modes</a></li>
+<li><a class="reference internal" href="#compiling">Compiling</a><ul>
+<li><a class="reference internal" href="#compiling-with-different-md-flexible-modes">Compiling with different md-flexible modes</a></li>
+<li><a class="reference internal" href="#compiling-with-mpi">Compiling with MPI</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#testing">Testing</a></li>
+<li><a class="reference internal" href="#usage">Usage</a><ul>
+<li><a class="reference internal" href="#input">Input</a><ul>
+<li><a class="reference internal" href="#object-generators">Object generators</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#output">Output</a></li>
+<li><a class="reference internal" href="#checkpoints">Checkpoints</a></li>
+<li><a class="reference internal" href="#load-balancing">Load Balancing</a></li>
+<li><a class="reference internal" href="#command-line-completions">Command line Completions</a><ul>
+<li><a class="reference internal" href="#zsh">zsh</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#misc">Misc</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="_static/documentation_options.js?v=990d1af9"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="_static/copybutton.js?v=f281be69"></script>
+    </body>
+</html>

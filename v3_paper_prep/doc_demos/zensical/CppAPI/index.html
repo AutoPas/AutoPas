@@ -1,0 +1,3075 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Node-level auto-tuned C++20 library for short-range 2-body and 3-body particle simulations">
+      
+      
+      
+      
+      
+      
+        <link rel="prev" href="../PythonAPI/">
+      
+      
+        <link rel="next" href="https://autopas.github.io/doxygen_documentation/git-master/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.png">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>C++ API (Demo) - AutoPas Documentation (Preview)</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="./.." title="AutoPas Documentation (Preview)" class="md-header__button md-logo" aria-label="AutoPas Documentation (Preview)" data-md-component="logo">
+      
+  <img src="../assets/logo.svg" alt="AutoPas Documentation (Preview)">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            AutoPas Documentation (Preview)
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              C++ API (Demo)
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/AutoPas/AutoPas" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    AutoPas/AutoPas
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="./.." title="AutoPas Documentation (Preview)" class="md-nav__button md-logo" aria-label="AutoPas Documentation (Preview)" data-md-component="logo">
+      
+  <img src="../assets/logo.svg" alt="AutoPas Documentation (Preview)">
+
+    </a>
+    AutoPas Documentation (Preview)
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/AutoPas/AutoPas" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    AutoPas/AutoPas
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting Started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Quickstart
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Building/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Building AutoPas
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CMakeOptions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  CMake Options Reference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../md-flexible/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  md-flexible Example
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  User Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  User Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SimulationLoop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Simulation Loop
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CustomApplications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Custom Applications
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../AutoTuning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  AutoTuning
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Iterators/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Iterating Through Particles
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Internals & Development
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Internals & Development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ContainerInterfaceModel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Container Interface Model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ParticleOwnershipModel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Particle Ownership Model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../PythonAPI/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Python API (Demo)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  C++ API (Demo)
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  C++ API (Demo)
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#autopaslcc01traversal" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>autopas::LCC01Traversal</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="autopas::LCC01Traversal">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#private-types-c20-stdconditional_t-decltype" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Private Types (C++20 <code>std::conditional_t</code> / <code>decltype</code>)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Private Types (C++20 std::conditional_t &#x2f; decltype)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#celloffsetstype" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>CellOffsetsType</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cellfunctortype" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>CellFunctorType</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#private-attributes-decltype-iterators" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Private Attributes (<code>decltype</code> iterators)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Private Attributes (decltype iterators)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_celloffsets" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_cellOffsets</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_cellfunctor" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_cellFunctor</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_functor" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_functor</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_combinationslices" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_combinationSlices</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_currentslices" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_currentSlices</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_cacheoffset" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_cacheOffset</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#public-member-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Public Member Functions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Public Member Functions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#lcc01traversal" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>LCC01Traversal</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#computeoffsets" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>computeOffsets</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#traverseparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>traverseParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#isapplicabletodomain" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>isApplicableToDomain</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gettraversaltype" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>getTraversalType</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#setaossortingthresholds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>setAoSSortingThresholds</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#setsoasortingthresholds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>setSoASortingThresholds</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#autopasinternalclustertower" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>autopas::internal::ClusterTower</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="autopas::internal::ClusterTower">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#private-attributes-decltype-iterators_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Private Attributes (<code>decltype</code> iterators)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Private Attributes (decltype iterators)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_clustersize" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_clusterSize</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_clusters" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_clusters</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_firstownedcluster" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_firstOwnedCluster</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_firsttailhalocluster" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_firstTailHaloCluster</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_numdummyparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_numDummyParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_particledeletionobserver" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_particleDeletionObserver</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#public-member-functions_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Public Member Functions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Public Member Functions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#clustertower" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>ClusterTower</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#clustertower_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>ClusterTower</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#getparticlecelltypeasenum" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>getParticleCellTypeAsEnum</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#clear" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>clear</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#generateclusters" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>generateClusters</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#setdummyvalues" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>setDummyValues</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#setdummyparticlestolastactualparticle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>setDummyParticlesToLastActualParticle</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#loadsoa" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>loadSoA</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#extractsoa" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>extractSoA</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#collectallactualparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>collectAllActualParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#collectoutofboundsparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>collectOutOfBoundsParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#getnumtaildummyparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>getNumTailDummyParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#size" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>size</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#getnumactualparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>getNumActualParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#getnumclusters" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>getNumClusters</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#autopasautopas" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>autopas::AutoPas</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="autopas::AutoPas">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#public-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Public Types
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Public Types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#particletype" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>ParticleType</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#iteratort" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>IteratorT</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#constiteratort" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>ConstIteratorT</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#regioniteratort" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>RegionIteratorT</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#regionconstiteratort" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>RegionConstIteratorT</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#public-member-functions_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Public Member Functions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Public Member Functions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#autopas" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>AutoPas</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#autopas_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>AutoPas</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#autopas_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>~AutoPas</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#operator" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>operator=</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#init" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>init</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#resizebox" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>resizeBox</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#forceretune" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>forceRetune</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#finalize" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>finalize</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#updatecontainer" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>updateContainer</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reserve" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>reserve</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reserve_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>reserve</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#addparticle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>addParticle</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#addparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>addParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#addparticlesif" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>addParticlesIf</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#addhaloparticle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>addHaloParticle</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://autopas.github.io/doxygen_documentation/git-master/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  C++ API Reference (Doxygen)
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#autopaslcc01traversal" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>autopas::LCC01Traversal</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="autopas::LCC01Traversal">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#private-types-c20-stdconditional_t-decltype" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Private Types (C++20 <code>std::conditional_t</code> / <code>decltype</code>)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Private Types (C++20 std::conditional_t &#x2f; decltype)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#celloffsetstype" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>CellOffsetsType</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cellfunctortype" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>CellFunctorType</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#private-attributes-decltype-iterators" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Private Attributes (<code>decltype</code> iterators)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Private Attributes (decltype iterators)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_celloffsets" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_cellOffsets</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_cellfunctor" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_cellFunctor</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_functor" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_functor</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_combinationslices" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_combinationSlices</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_currentslices" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_currentSlices</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_cacheoffset" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_cacheOffset</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#public-member-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Public Member Functions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Public Member Functions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#lcc01traversal" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>LCC01Traversal</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#computeoffsets" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>computeOffsets</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#traverseparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>traverseParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#isapplicabletodomain" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>isApplicableToDomain</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gettraversaltype" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>getTraversalType</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#setaossortingthresholds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>setAoSSortingThresholds</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#setsoasortingthresholds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>setSoASortingThresholds</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#autopasinternalclustertower" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>autopas::internal::ClusterTower</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="autopas::internal::ClusterTower">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#private-attributes-decltype-iterators_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Private Attributes (<code>decltype</code> iterators)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Private Attributes (decltype iterators)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_clustersize" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_clusterSize</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_clusters" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_clusters</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_firstownedcluster" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_firstOwnedCluster</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_firsttailhalocluster" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_firstTailHaloCluster</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_numdummyparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_numDummyParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_particledeletionobserver" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>_particleDeletionObserver</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#public-member-functions_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Public Member Functions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Public Member Functions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#clustertower" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>ClusterTower</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#clustertower_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>ClusterTower</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#getparticlecelltypeasenum" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>getParticleCellTypeAsEnum</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#clear" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>clear</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#generateclusters" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>generateClusters</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#setdummyvalues" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>setDummyValues</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#setdummyparticlestolastactualparticle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>setDummyParticlesToLastActualParticle</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#loadsoa" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>loadSoA</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#extractsoa" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>extractSoA</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#collectallactualparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>collectAllActualParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#collectoutofboundsparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>collectOutOfBoundsParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#getnumtaildummyparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>getNumTailDummyParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#size" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>size</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#getnumactualparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>getNumActualParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#getnumclusters" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>getNumClusters</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#autopasautopas" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>autopas::AutoPas</code>
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="autopas::AutoPas">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#public-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Public Types
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Public Types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#particletype" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>ParticleType</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#iteratort" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>IteratorT</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#constiteratort" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>ConstIteratorT</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#regioniteratort" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>RegionIteratorT</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#regionconstiteratort" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>RegionConstIteratorT</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#public-member-functions_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Public Member Functions
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Public Member Functions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#autopas" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>AutoPas</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#autopas_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>AutoPas</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#autopas_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>~AutoPas</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#operator" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>operator=</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#init" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>init</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#resizebox" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>resizeBox</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#forceretune" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>forceRetune</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#finalize" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>finalize</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#updatecontainer" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>updateContainer</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reserve" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>reserve</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reserve_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>reserve</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#addparticle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>addParticle</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#addparticles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>addParticles</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#addparticlesif" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>addParticlesIf</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#addhaloparticle" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>addHaloParticle</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="c-api-demo-doxygen-xml-markdown">C++ API (Demo — Doxygen XML → Markdown)<a class="headerlink" href="#c-api-demo-doxygen-xml-markdown" title="Permanent link">&para;</a></h1>
+<blockquote>
+<p><strong>Demo Note for Developer Meeting:</strong> This page was generated automatically from <strong>real AutoPas Doxygen XML</strong> (<code>src/autopas/</code>) and rendered directly inside <strong>Zensical</strong> — sharing the same theme, sidebar, dark mode, and search bar as the user docs and Python API.</p>
+<p>Notice that <strong><code>LCC01Traversal::CellFunctorType</code></strong> (<code>std::conditional_t&lt;decltype(...)&gt;</code>) and <strong><code>ClusterTower::_firstOwnedCluster</code></strong> (<code>decltype(_clusters)::iterator</code>) — both of which triggered <code>Invalid C++ declaration</code> errors in Sphinx + Breathe — render cleanly here with <strong>0 warnings and 0 crashes</strong>, along with full Doxygen descriptions, <code>@param</code>, <code>@tparam</code>, <code>@return</code>, and <code>@note</code> blocks.</p>
+</blockquote>
+<hr />
+<h2 id="autopaslcc01traversal"><code>autopas::LCC01Traversal</code><a class="headerlink" href="#autopaslcc01traversal" title="Permanent link">&para;</a></h2>
+<p><em>Defined in <code>LCC01Traversal.h</code></em></p>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">template</span><span class="w"> </span><span class="o">&lt;</span><span class="k">class</span><span class="w"> </span><span class="nc">ParticleCell</span><span class="p">,</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">Functor</span><span class="p">,</span><span class="w"> </span><span class="kt">bool</span><span class="w"> </span><span class="n">combineSoA</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">false</span><span class="o">&gt;</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="k">class</span><span class="w"> </span><span class="nc">autopas</span><span class="o">::</span><span class="n">LCC01Traversal</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="k">public</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">C01BasedTraversal</span><span class="o">&lt;</span><span class="w"> </span><span class="n">ParticleCell</span><span class="p">,</span><span class="w"> </span><span class="n">Functor</span><span class="p">,(</span><span class="nb">false</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="o">:</span><span class="mi">3</span><span class="p">)</span><span class="o">&gt;</span><span class="p">,</span><span class="w"> </span><span class="k">public</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">LCTraversalInterface</span>
+</span></code></pre></div>
+<p>This class provides the c01 traversal and the c01 traversal with combined <code>SoA</code> buffers.</p>
+<p>The traversal uses the c01 base step performed on every single cell. C01 base step in 2D. (dark blue cell = base cell) newton3 cannot be applied! If combineSoA equals true, <code>SoA</code> buffers are combined slice-wise, as described below. Note: combineSoA is only implemented for pairwise Functors at the moment!</p>
+<p>Each slice is constructed as FIFO buffer and slices are stored in circular buffer (_combinationSlices).</p>
+<p><strong>Combination Principle</strong></p>
+<p>The sphere of interacting cells is divided into slices along the y-axis, as seen in Figure 1. Each slice represents a combined <code>SoA</code> buffer. We assume that the creation of combined <code>SoA</code> buffers starts at the first evaluated cell of an axis. Since there is no previously evaluated cell on the beginning of the axis, the whole buffer is initially filled by copying the data from the cells. The combined <code>SoA</code> buffers are stored in a circular/ring buffer (_combinationSlices), shown in Figure 2. To keep track of the position of the first slice inside the circular buffer, an additional variable for the start index (_currentSlices) is necessary which is initialized to zero. Inside the combined <code>SoA</code> buffer, the particles are ordered according their insertion. Note, that the base cell (dark blue) always represents the first cell in the slice buffer.</p>
+<p>Now, all interactions can be calculated by iterating over all slices and compute the interactions with the current base cell. Since information in the buffers is not persistent, it is important to use the <code>SoA</code> buffer of the base cell and not the copy inside of the combined buffer. If the current base cell interacts with the slice which contains a copy of the base cell, it is necessary to exclude the copy from the calculations. Otherwise, particles would interact with themselves. It is not possible to remove the copy from the buffer slice, since the current base cell is an interacting cell of the next base cell. Therefore, the <code>SoA</code> data structure defines a custom view on the underlying data structure. Since the copy of the current base cell is the first cell in the buffer slice, it is possible to set the start of the view to the first particle after the base cell.</p>
+<p>In the next step, the sphere of interactions moves one cell further. Figure 1 shows that most of the new and old interaction cells are the same. To reduce the number of copies, we'll keep the combined <code>SoA</code> buffers from the previous step and only apply an update to them. Here, the symmetry of interactions can be exploited. Each combined <code>SoA</code> buffer is a LIFO (Last In, First Out) buffer, meaning that they are demolished in the reverse order of their construction. This effect can be seen as well in the circular buffer (Figure 2). The former leftmost slice goes completely out of scope and can be deleted from the circular buffer. The position of this slice inside the circular buffer is represented by the start index inside the buffer. At the same time, a new <code>SoA</code> buffer is created to represent the rightmost slice, which has just entered the interaction sphere. This slice is written on the same index inside the <code>SoA</code> buffer as the former leftmost slice. Since the first slice has moved inside the circular buffer, the start index is incremented. Due to the circular characteristics, an additional modulo operation is applied to the start index to jump back to the first slice in the ring buffer if the end is reached. At this point, the buffer is fully updated and all interactions can be evaluated. This procedure is repeated until the end of the axis is reached.</p>
+<p>Since the offsets of the interacting cells relative to the base cell do not change during the traversal, they can be computed beforehand. All offsets are stored in a 2D-array (_cellOffsets) where the first dimension represents the individual slices of the interaction sphere and the second dimension represents the cell offsets inside the slice. The cell offsets are sorted to resemble the order of growth/destruction of the combined <code>SoA</code> buffers. This is important since the initialized buffer must show the same behavior as a buffer which was updated multiple times.</p>
+<p>Figure 1: Movement of the interaction sphere in 2D. (dark blue cell = base cell) Figure 2: Evolution of the circular buffer.</p>
+<p><strong>Template Parameters:</strong></p>
+<ul>
+<li><code>ParticleCell</code>: the type of cells</li>
+<li><code>Functor</code>: The functor that defines the interaction of two particles.</li>
+<li><code>combineSoA</code></li>
+</ul>
+<h3 id="private-types-c20-stdconditional_t-decltype">Private Types (C++20 <code>std::conditional_t</code> / <code>decltype</code>)<a class="headerlink" href="#private-types-c20-stdconditional_t-decltype" title="Permanent link">&para;</a></h3>
+<h4 id="celloffsetstype"><code>CellOffsetsType</code><a class="headerlink" href="#celloffsetstype" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">using</span><span class="w"> </span><span class="n">CellOffsetsType</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">conditional_t</span><span class="o">&lt;</span><span class="w"> </span><span class="k">decltype</span><span class="p">(</span><span class="n">utils</span><span class="o">::</span><span class="n">isPairwiseFunctor</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Functor</span><span class="w"> </span><span class="o">&gt;</span><span class="p">())</span><span class="o">::</span><span class="n">value</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">pair</span><span class="o">&lt;</span><span class="w"> </span><span class="kt">long</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">array</span><span class="o">&lt;</span><span class="w"> </span><span class="kt">double</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&gt;</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">tuple</span><span class="o">&lt;</span><span class="w"> </span><span class="kt">long</span><span class="p">,</span><span class="w"> </span><span class="kt">long</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">array</span><span class="o">&lt;</span><span class="w"> </span><span class="kt">double</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&gt;</span><span class="p">;</span>
+</span></code></pre></div>
+<h4 id="cellfunctortype"><code>CellFunctorType</code><a class="headerlink" href="#cellfunctortype" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">using</span><span class="w"> </span><span class="n">CellFunctorType</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">conditional_t</span><span class="o">&lt;</span><span class="w"> </span><span class="k">decltype</span><span class="p">(</span><span class="n">utils</span><span class="o">::</span><span class="n">isPairwiseFunctor</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Functor</span><span class="w"> </span><span class="o">&gt;</span><span class="p">())</span><span class="o">::</span><span class="n">value</span><span class="p">,</span><span class="w"> </span><span class="n">internal</span><span class="o">::</span><span class="n">CellFunctor</span><span class="o">&lt;</span><span class="w"> </span><span class="n">ParticleCell</span><span class="p">,</span><span class="w"> </span><span class="n">Functor</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="w"> </span><span class="o">&gt;</span><span class="p">,</span><span class="w"> </span><span class="n">internal</span><span class="o">::</span><span class="n">CellFunctor3B</span><span class="o">&lt;</span><span class="w"> </span><span class="n">ParticleCell</span><span class="p">,</span><span class="w"> </span><span class="n">Functor</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&gt;</span><span class="p">;</span>
+</span></code></pre></div>
+<h3 id="private-attributes-decltype-iterators">Private Attributes (<code>decltype</code> iterators)<a class="headerlink" href="#private-attributes-decltype-iterators" title="Permanent link">&para;</a></h3>
+<h4 id="_celloffsets"><code>_cellOffsets</code><a class="headerlink" href="#_celloffsets" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">CellOffsetsType</span><span class="w"> </span><span class="n">_cellOffsets</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Pairs or triplets for processBaseCell().</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>std::map not applicable since ordering arising from insertion is important for later processing!</p>
+</div>
+<h4 id="_cellfunctor"><code>_cellFunctor</code><a class="headerlink" href="#_cellfunctor" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">CellFunctorType</span><span class="w"> </span><span class="n">_cellFunctor</span><span class="p">;</span>
+</span></code></pre></div>
+<p>CellFunctor to be used for the traversal defining the interaction between two or more cells.</p>
+<h4 id="_functor"><code>_functor</code><a class="headerlink" href="#_functor" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">Functor</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">_functor</span><span class="p">;</span>
+</span></code></pre></div>
+<p><code>Functor</code> defining pairwise or triwise particle interactions.</p>
+<h4 id="_combinationslices"><code>_combinationSlices</code><a class="headerlink" href="#_combinationslices" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="w"> </span><span class="n">ParticleCell</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">_combinationSlices</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Cells containing combined <code>SoA</code> buffers.</p>
+<h4 id="_currentslices"><code>_currentSlices</code><a class="headerlink" href="#_currentslices" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="w"> </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">_currentSlices</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Current index in _combinationSlices.</p>
+<h4 id="_cacheoffset"><code>_cacheOffset</code><a class="headerlink" href="#_cacheoffset" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">const</span><span class="w"> </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">_cacheOffset</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Offset factor to avoid false sharing.</p>
+<h3 id="public-member-functions">Public Member Functions<a class="headerlink" href="#public-member-functions" title="Permanent link">&para;</a></h3>
+<h4 id="lcc01traversal"><code>LCC01Traversal</code><a class="headerlink" href="#lcc01traversal" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">autopas</span><span class="o">::</span><span class="n">LCC01Traversal</span><span class="o">&lt;</span><span class="w"> </span><span class="n">ParticleCell</span><span class="p">,</span><span class="w"> </span><span class="n">Functor</span><span class="p">,</span><span class="w"> </span><span class="n">combineSoA</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">LCC01Traversal</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">array</span><span class="o">&lt;</span><span class="w"> </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">long</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&amp;</span><span class="n">dims</span><span class="p">,</span><span class="w"> </span><span class="n">Functor</span><span class="w"> </span><span class="o">&amp;</span><span class="n">functor</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">double</span><span class="w"> </span><span class="n">interactionLength</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">array</span><span class="o">&lt;</span><span class="w"> </span><span class="kt">double</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&amp;</span><span class="n">cellLength</span><span class="p">,</span><span class="w"> </span><span class="n">DataLayoutOption</span><span class="w"> </span><span class="n">dataLayout</span><span class="p">,</span><span class="w"> </span><span class="kt">bool</span><span class="w"> </span><span class="n">useNewton3</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Constructor of the c01 traversal. TodoPass cutoff to _cellFunctor instead of interactionLength, unless this functor is used to build verlet-lists, in that case the interactionLength is needed!</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>dims</code>: The dimensions of the cellblock, i.e. the number of cells in x, y and z direction (incl. halo).</li>
+<li><code>functor</code>: The functor that defines the interaction of particles.</li>
+<li><code>interactionLength</code>: Interaction length (cutoff + skin).</li>
+<li><code>cellLength</code>: cell length in CellBlock3D</li>
+<li><code>dataLayout</code>: The data layout with which this traversal should be initialized.</li>
+<li><code>useNewton3</code>: Parameter to specify whether the traversal makes use of newton3 or not.</li>
+</ul>
+<h4 id="computeoffsets"><code>computeOffsets</code><a class="headerlink" href="#computeoffsets" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">LCC01Traversal</span><span class="o">&lt;</span><span class="w"> </span><span class="n">ParticleCell</span><span class="p">,</span><span class="w"> </span><span class="n">Functor</span><span class="p">,</span><span class="w"> </span><span class="n">combineSoA</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">computeOffsets</span><span class="p">();</span>
+</span></code></pre></div>
+<p>Computes all combinations of cells used in processBaseCell()</p>
+<h4 id="traverseparticles"><code>traverseParticles</code><a class="headerlink" href="#traverseparticles" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">LCC01Traversal</span><span class="o">&lt;</span><span class="w"> </span><span class="n">ParticleCell</span><span class="p">,</span><span class="w"> </span><span class="n">Functor</span><span class="p">,</span><span class="w"> </span><span class="n">combineSoA</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">traverseParticles</span><span class="p">()</span><span class="w"> </span><span class="k">override</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Traverse the particles by pairs, triplets etc. as determined by the <code>Functor</code> type.</p>
+<h4 id="isapplicabletodomain"><code>isApplicableToDomain</code><a class="headerlink" href="#isapplicabletodomain" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kt">bool</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">LCC01Traversal</span><span class="o">&lt;</span><span class="w"> </span><span class="n">ParticleCell</span><span class="p">,</span><span class="w"> </span><span class="n">Functor</span><span class="p">,</span><span class="w"> </span><span class="n">combineSoA</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">isApplicableToDomain</span><span class="p">()</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">override</span><span class="p">;</span>
+</span></code></pre></div>
+<p>LC C01 is always applicable to the domain.</p>
+<p><strong>Returns:</strong> true</p>
+<h4 id="gettraversaltype"><code>getTraversalType</code><a class="headerlink" href="#gettraversaltype" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">TraversalOption</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">LCC01Traversal</span><span class="o">&lt;</span><span class="w"> </span><span class="n">ParticleCell</span><span class="p">,</span><span class="w"> </span><span class="n">Functor</span><span class="p">,</span><span class="w"> </span><span class="n">combineSoA</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">getTraversalType</span><span class="p">()</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">override</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Return a enum representing the name of the traversal class.</p>
+<p><strong>Returns:</strong> Enum representing traversal.</p>
+<h4 id="setaossortingthresholds"><code>setAoSSortingThresholds</code><a class="headerlink" href="#setaossortingthresholds" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">LCC01Traversal</span><span class="o">&lt;</span><span class="w"> </span><span class="n">ParticleCell</span><span class="p">,</span><span class="w"> </span><span class="n">Functor</span><span class="p">,</span><span class="w"> </span><span class="n">combineSoA</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">setAoSSortingThresholds</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">SortingThresholdInfoInterface</span><span class="w"> </span><span class="o">&amp;</span><span class="n">aosSortingThreshold</span><span class="p">)</span><span class="w"> </span><span class="k">override</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Set the aos-sorting-threshold for traversals that use the CellFunctor. If the sum of the number of particles in two cells is greater or equal to that value, the CellFunctor creates a sorted view of the particles to avoid unnecessary distance checks. Traversals that hold a CellFunctor (or <code>LCC08CellHandler</code>) should forward to it. Others should explicitly override with an empty body.</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>aosSortingThreshold</code>: Both CellFunctor and CellFunctor3B support SortingThresholdInfoSingle. CellFunctor additionally supports SortingThresholdInfo2B.</li>
+</ul>
+<h4 id="setsoasortingthresholds"><code>setSoASortingThresholds</code><a class="headerlink" href="#setsoasortingthresholds" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">LCC01Traversal</span><span class="o">&lt;</span><span class="w"> </span><span class="n">ParticleCell</span><span class="p">,</span><span class="w"> </span><span class="n">Functor</span><span class="p">,</span><span class="w"> </span><span class="n">combineSoA</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">setSoASortingThresholds</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">SortingThresholdInfoInterface</span><span class="w"> </span><span class="o">&amp;</span><span class="n">soaSortingThreshold</span><span class="p">)</span><span class="w"> </span><span class="k">override</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Set the <code>SoA</code> sorting-threshold for traversals that use the CellFunctor. If the sum of the <code>SoA</code> buffer sizes of two cells exceeds this value, the <code>SoA</code> path uses SoAFunctorPairSorted. Traversals that hold a CellFunctor (or <code>LCC08CellHandler</code>) should forward to it. Others should explicitly override with an empty body.</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>soaSortingThreshold</code>: Both CellFunctor and CellFunctor3B support SortingThresholdInfoSingle. CellFunctor additionally supports SortingThresholdInfo2B.</li>
+</ul>
+<hr />
+<h2 id="autopasinternalclustertower"><code>autopas::internal::ClusterTower</code><a class="headerlink" href="#autopasinternalclustertower" title="Permanent link">&para;</a></h2>
+<p><em>Defined in <code>ClusterTower.h</code></em></p>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="k">template</span><span class="w"> </span><span class="o">&lt;</span><span class="k">class</span><span class="w"> </span><span class="nc">Particle_T</span><span class="o">&gt;</span>
+</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="k">class</span><span class="w"> </span><span class="nc">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="k">public</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">FullParticleCell</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;</span>
+</span></code></pre></div>
+<p>This class represents one tower for clusters in the <code>VerletClusterLists</code> container.</p>
+<p>A <code>ClusterTower</code> contains multiple clusters that are stacked on top (z-direction) of each other. It saves all particles in a <code>FullParticleCell</code>, provides methods to generate and work on the clusters contained, and handles the generation of dummy particles to make sure that each cluster is full.</p>
+<p>Only the last cluster of the <code>ClusterTower</code> is filled up with dummy particles, since all others are guaranteed to already be full.</p>
+<p>To use this container:Use addParticle() to add all particles you want. Then call generateClusters(). This copies the last particle as often as it is necessary to fill up the last cluster. (maximum clusterSize-1 times). Generate your neighbor lists somehow. Call setDummyValues() to replace the copies of the last particle made in generateClusters() with dummies.</p>
+<p>If you want to add more particles after calling <code>generateClusters()</code>, definitely make sure to call <code>clear()</code> before calling <code>addParticle()</code> again, since doing otherwise will mess up the dummy particles and actual particles will likely get lost.</p>
+<p><strong>Template Parameters:</strong></p>
+<ul>
+<li><code>Particle_T</code></li>
+<li><code>clusterSize</code></li>
+</ul>
+<h3 id="private-attributes-decltype-iterators_1">Private Attributes (<code>decltype</code> iterators)<a class="headerlink" href="#private-attributes-decltype-iterators_1" title="Permanent link">&para;</a></h3>
+<h4 id="_clustersize"><code>_clusterSize</code><a class="headerlink" href="#_clustersize" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="kt">size_t</span><span class="w"> </span><span class="n">_clusterSize</span><span class="p">;</span>
+</span></code></pre></div>
+<p>The number of particles in a full cluster.</p>
+<h4 id="_clusters"><code>_clusters</code><a class="headerlink" href="#_clusters" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Cluster</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">_clusters</span><span class="p">;</span>
+</span></code></pre></div>
+<p>The clusters that are contained in this tower.</p>
+<h4 id="_firstownedcluster"><code>_firstOwnedCluster</code><a class="headerlink" href="#_firstownedcluster" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="k">decltype</span><span class="p">(</span><span class="n">_clusters</span><span class="p">)</span><span class="w"> </span><span class="o">::</span><span class="n">iterator</span><span class="w"> </span><span class="n">_firstOwnedCluster</span><span class="w"> </span><span class="p">{</span><span class="n">_clusters</span><span class="p">.</span><span class="n">end</span><span class="p">()};</span>
+</span></code></pre></div>
+<p>Iterator pointing to the first cluster that contains at least one owned particle. This cluster might consist of owned, halo, and, if the number of particles in the tower is smaller than the cluster size, dummy particles.</p>
+<h4 id="_firsttailhalocluster"><code>_firstTailHaloCluster</code><a class="headerlink" href="#_firsttailhalocluster" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="k">decltype</span><span class="p">(</span><span class="n">_clusters</span><span class="p">)</span><span class="w"> </span><span class="o">::</span><span class="n">iterator</span><span class="w"> </span><span class="n">_firstTailHaloCluster</span><span class="w"> </span><span class="p">{</span><span class="n">_clusters</span><span class="p">.</span><span class="n">end</span><span class="p">()};</span>
+</span></code></pre></div>
+<p>Iterator pointing to the first cluster after the owned clusters that contains no owned particles anymore. This cluster might consist of halo and dummy particles.</p>
+<h4 id="_numdummyparticles"><code>_numDummyParticles</code><a class="headerlink" href="#_numdummyparticles" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="kt">size_t</span><span class="w"> </span><span class="n">_numDummyParticles</span><span class="w"> </span><span class="p">{};</span>
+</span></code></pre></div>
+<p>The number of dummy particles in this tower.</p>
+<h4 id="_particledeletionobserver"><code>_particleDeletionObserver</code><a class="headerlink" href="#_particledeletionobserver" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="n">internal</span><span class="o">::</span><span class="n">ParticleDeletedObserver</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">_particleDeletionObserver</span><span class="w"> </span><span class="p">{</span><span class="nb">nullptr</span><span class="p">};</span>
+</span></code></pre></div>
+<h3 id="public-member-functions_1">Public Member Functions<a class="headerlink" href="#public-member-functions_1" title="Permanent link">&para;</a></h3>
+<h4 id="clustertower"><code>ClusterTower</code><a class="headerlink" href="#clustertower" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">ClusterTower</span><span class="p">();</span>
+</span></code></pre></div>
+<p>Dummy constructor.</p>
+<h4 id="clustertower_1"><code>ClusterTower</code><a class="headerlink" href="#clustertower_1" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">ClusterTower</span><span class="p">(</span><span class="kt">size_t</span><span class="w"> </span><span class="n">clusterSize</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Constructor</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>clusterSize</code>: of all clusters in this tower.</li>
+</ul>
+<h4 id="getparticlecelltypeasenum"><code>getParticleCellTypeAsEnum</code><a class="headerlink" href="#getparticlecelltypeasenum" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="n">CellType</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">getParticleCellTypeAsEnum</span><span class="p">()</span><span class="w"> </span><span class="k">override</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Get the <code>ParticleCell</code> type as an ParticleCellTypeEnum</p>
+<p><strong>Returns:</strong> The Cell type as an Enum</p>
+<h4 id="clear"><code>clear</code><a class="headerlink" href="#clear" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">clear</span><span class="p">()</span><span class="w"> </span><span class="k">override</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Clears all particles from the tower and resets it to be ready for new particles.</p>
+<h4 id="generateclusters"><code>generateClusters</code><a class="headerlink" href="#generateclusters" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="kt">size_t</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">generateClusters</span><span class="p">();</span>
+</span></code></pre></div>
+<p>Generates the clusters for the particles in this cluster tower.</p>
+<p>Copies the last particle as often as necessary to fill up the last cluster. This makes sure that iteration over clusters already works after this, while the bounding box of the last cluster is also not messed up by dummy particles. This is necessary for rebuilding the neighbor lists.</p>
+<p><strong>Returns:</strong> Returns the number of clusters in the tower.</p>
+<h4 id="setdummyvalues"><code>setDummyValues</code><a class="headerlink" href="#setdummyvalues" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">setDummyValues</span><span class="p">(</span><span class="kt">double</span><span class="w"> </span><span class="n">dummyStartX</span><span class="p">,</span><span class="w"> </span><span class="kt">double</span><span class="w"> </span><span class="n">dummyDistZ</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Replaces the copies of the last particle made in <code>generateClusters()</code> with dummies. Dummy particles have ID std::numeric_limits<size_t>::max().</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>dummyStartX</code>: The x-coordinate for all dummies.</li>
+<li><code>dummyDistZ</code>: The distance in z-direction that all generated dummies will have from each other.</li>
+</ul>
+<h4 id="setdummyparticlestolastactualparticle"><code>setDummyParticlesToLastActualParticle</code><a class="headerlink" href="#setdummyparticlestolastactualparticle" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">setDummyParticlesToLastActualParticle</span><span class="p">();</span>
+</span></code></pre></div>
+<p>More or less inverse operation of <code>setDummyValues()</code>. It sets the positions of the dummy particles to the position of the last actual particle in the tower.</p>
+<h4 id="loadsoa"><code>loadSoA</code><a class="headerlink" href="#loadsoa" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="k">template</span><span class="w"> </span><span class="o">&lt;</span><span class="k">class</span><span class="w"> </span><span class="nc">Functor</span><span class="o">&gt;</span>
+</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">loadSoA</span><span class="p">(</span><span class="n">Functor</span><span class="w"> </span><span class="o">&amp;</span><span class="n">functor</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Loads the particles into the <code>SoA</code> stored in this tower and generates the <code>SoAView</code> for each cluster.</p>
+<p><strong>Template Parameters:</strong></p>
+<ul>
+<li><code>Functor</code>: The type of the functor to use.</li>
+</ul>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>functor</code>: The functor to use for loading the particles into the SoA.</li>
+</ul>
+<h4 id="extractsoa"><code>extractSoA</code><a class="headerlink" href="#extractsoa" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="k">template</span><span class="w"> </span><span class="o">&lt;</span><span class="k">class</span><span class="w"> </span><span class="nc">Functor</span><span class="o">&gt;</span>
+</span><span id="__span-31-2"><a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">extractSoA</span><span class="p">(</span><span class="n">Functor</span><span class="w"> </span><span class="o">&amp;</span><span class="n">functor</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Extracts the <code>SoA</code> into the particles/clusters.</p>
+<p><strong>Template Parameters:</strong></p>
+<ul>
+<li><code>Functor</code>: The type of the functor to use.</li>
+</ul>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>functor</code>: The functor to use for extracting the SoA into the particles/clusters.</li>
+</ul>
+<h4 id="collectallactualparticles"><code>collectAllActualParticles</code><a class="headerlink" href="#collectallactualparticles" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">collectAllActualParticles</span><span class="p">();</span>
+</span></code></pre></div>
+<p>Returns a rvalue reference to a std::vector containing all particles of this tower that are not dummies.</p>
+<p><code>clear()</code> has to called afterwards!</p>
+<h4 id="collectoutofboundsparticles"><code>collectOutOfBoundsParticles</code><a class="headerlink" href="#collectoutofboundsparticles" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">collectOutOfBoundsParticles</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">array</span><span class="o">&lt;</span><span class="w"> </span><span class="kt">double</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&amp;</span><span class="n">boxMin</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">array</span><span class="o">&lt;</span><span class="w"> </span><span class="kt">double</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&amp;</span><span class="n">boxMax</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Collect all particles that should not be in this tower based on their current position. The particles are deleted from the tower.</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>boxMin</code></li>
+<li><code>boxMax</code></li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>also deletes dummies.</p>
+</div>
+<p><strong>Returns:</strong> Vector of particles that should be stored somewhere else.</p>
+<h4 id="getnumtaildummyparticles"><code>getNumTailDummyParticles</code><a class="headerlink" href="#getnumtaildummyparticles" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="kt">size_t</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">getNumTailDummyParticles</span><span class="p">()</span><span class="w"> </span><span class="k">const</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Returns the number of dummy particles in the tower that were inserted in the tower to fill the last cluster.</p>
+<p><strong>Returns:</strong> .</p>
+<h4 id="size"><code>size</code><a class="headerlink" href="#size" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="kt">size_t</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">size</span><span class="p">()</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">override</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Get the number of all particles stored in this tower (owned, halo and dummy).</p>
+<p><strong>Returns:</strong> number of particles stored in this tower (owned, halo and dummy).</p>
+<h4 id="getnumactualparticles"><code>getNumActualParticles</code><a class="headerlink" href="#getnumactualparticles" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="kt">unsigned</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">getNumActualParticles</span><span class="p">()</span><span class="w"> </span><span class="k">const</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Get the number of all particles saved in the tower without tailing dummies that are used to fill up clusters (owned + halo + dummies excluding tailing dummies).</p>
+<h4 id="getnumclusters"><code>getNumClusters</code><a class="headerlink" href="#getnumclusters" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="kt">size_t</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">internal</span><span class="o">::</span><span class="n">ClusterTower</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">getNumClusters</span><span class="p">()</span><span class="w"> </span><span class="k">const</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Returns the number of clusters in the tower.</p>
+<p><strong>Returns:</strong> the number of clusters in the tower.</p>
+<p><em>… plus 16 additional public methods in <code>ClusterTower.h</code>.</em></p>
+<hr />
+<h2 id="autopasautopas"><code>autopas::AutoPas</code><a class="headerlink" href="#autopasautopas" title="Permanent link">&para;</a></h2>
+<p><em>Defined in <code>AutoPasDecl.h</code></em></p>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="k">template</span><span class="w"> </span><span class="o">&lt;</span><span class="k">class</span><span class="w"> </span><span class="nc">Particle_T</span><span class="o">&gt;</span>
+</span><span id="__span-38-2"><a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="k">class</span><span class="w"> </span><span class="nc">autopas</span><span class="o">::</span><span class="n">AutoPas</span>
+</span></code></pre></div>
+<p>The <code>AutoPas</code> class is intended to be the main point of Interaction for the user. It acts as an interface from where all features of the library can be triggered and configured.</p>
+<p><strong>Template Parameters:</strong></p>
+<ul>
+<li><code>Particle_T</code>: Class for particles</li>
+</ul>
+<h3 id="public-types">Public Types<a class="headerlink" href="#public-types" title="Permanent link">&para;</a></h3>
+<h4 id="particletype"><code>ParticleType</code><a class="headerlink" href="#particletype" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-39-1"><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="k">using</span><span class="w"> </span><span class="n">ParticleType</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Particle_T</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Particle type to be accessible after initialization.</p>
+<h4 id="iteratort"><code>IteratorT</code><a class="headerlink" href="#iteratort" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-40-1"><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a><span class="k">using</span><span class="w"> </span><span class="n">IteratorT</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">ContainerIterator</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="p">,</span><span class="w"> </span><span class="nb">true</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="w"> </span><span class="o">&gt;</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Define the iterator type for ease of use. Also for external use. Helps to, e.g., wrap the <code>AutoPas</code> iterators</p>
+<h4 id="constiteratort"><code>ConstIteratorT</code><a class="headerlink" href="#constiteratort" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-41-1"><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="k">using</span><span class="w"> </span><span class="n">ConstIteratorT</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">ContainerIterator</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="w"> </span><span class="o">&gt;</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Define the const iterator type for ease of use. Also for external use. Helps to, e.g., wrap the <code>AutoPas</code> iterators</p>
+<h4 id="regioniteratort"><code>RegionIteratorT</code><a class="headerlink" href="#regioniteratort" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-42-1"><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a><span class="k">using</span><span class="w"> </span><span class="n">RegionIteratorT</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">ContainerIterator</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="p">,</span><span class="w"> </span><span class="nb">true</span><span class="p">,</span><span class="w"> </span><span class="nb">true</span><span class="w"> </span><span class="o">&gt;</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Define the region iterator type for ease of use. Also for external use. Helps to, e.g., wrap the <code>AutoPas</code> iterators</p>
+<h4 id="regionconstiteratort"><code>RegionConstIteratorT</code><a class="headerlink" href="#regionconstiteratort" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-43-1"><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a><span class="k">using</span><span class="w"> </span><span class="n">RegionConstIteratorT</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">ContainerIterator</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">,</span><span class="w"> </span><span class="nb">true</span><span class="w"> </span><span class="o">&gt;</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Define the const region iterator type for ease of use. Also for external use. Helps to, e.g., wrap the <code>AutoPas</code> iterators</p>
+<h3 id="public-member-functions_2">Public Member Functions<a class="headerlink" href="#public-member-functions_2" title="Permanent link">&para;</a></h3>
+<h4 id="autopas"><code>AutoPas</code><a class="headerlink" href="#autopas" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-44-1"><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">AutoPas</span><span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">ostream</span><span class="w"> </span><span class="o">&amp;</span><span class="n">logOutputStream</span><span class="o">=</span><span class="n">std</span><span class="o">::</span><span class="n">cout</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Constructor for the <code>AutoPas</code> class.</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>logOutputStream</code>: Stream where log output should go to. Default is std::cout.</li>
+</ul>
+<h4 id="autopas_1"><code>AutoPas</code><a class="headerlink" href="#autopas_1" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-45-1"><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">AutoPas</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">string</span><span class="w"> </span><span class="o">&amp;</span><span class="n">logFileName</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Constructor for the <code>AutoPas</code> class. This constructor can be used when the logging should be directed to a file.</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>logFileName</code>: Name of the log file.</li>
+</ul>
+<h4 id="autopas_2"><code>~AutoPas</code><a class="headerlink" href="#autopas_2" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-46-1"><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::~</span><span class="n">AutoPas</span><span class="p">();</span>
+</span></code></pre></div>
+<h4 id="operator"><code>operator=</code><a class="headerlink" href="#operator" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-47-1"><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="k">operator</span><span class="o">=</span><span class="p">(</span><span class="n">AutoPas</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="n">other</span><span class="p">)</span><span class="w"> </span><span class="k">noexcept</span><span class="p">;</span>
+</span></code></pre></div>
+<p>Move assignment operator</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>other</code></li>
+</ul>
+<h4 id="init"><code>init</code><a class="headerlink" href="#init" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-48-1"><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">init</span><span class="p">();</span>
+</span></code></pre></div>
+<p>Initialize <code>AutoPas</code>. This will completely reset the container and remove all containing particles!</p>
+<p>This function needs to be called before any other function (except setters) on the <code>AutoPas</code> object.</p>
+<p>Changing any of the member options only takes effect when init is called.</p>
+<h4 id="resizebox"><code>resizeBox</code><a class="headerlink" href="#resizebox" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-49-1"><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">resizeBox</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">array</span><span class="o">&lt;</span><span class="w"> </span><span class="kt">double</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&amp;</span><span class="n">boxMin</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">array</span><span class="o">&lt;</span><span class="w"> </span><span class="kt">double</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">&amp;</span><span class="n">boxMax</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Resizes the bounding box of the <code>AutoPas</code> object.</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>boxMin</code></li>
+<li><code>boxMax</code></li>
+</ul>
+<p><strong>Returns:</strong> Vector of particles that are outside the box after the resize.</p>
+<h4 id="forceretune"><code>forceRetune</code><a class="headerlink" href="#forceretune" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-50-1"><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">forceRetune</span><span class="p">();</span>
+</span></code></pre></div>
+<p>Force the internal tuner to enter a new tuning phase upon the next call to <code>computeInteractions()</code>.</p>
+<h4 id="finalize"><code>finalize</code><a class="headerlink" href="#finalize" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-51-1"><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">finalize</span><span class="p">();</span>
+</span></code></pre></div>
+<p>Free the <code>AutoPas</code> MPI communicator. To be called before MPI_Finalize. If no MPI is used just call this at the end of the program.</p>
+<h4 id="updatecontainer"><code>updateContainer</code><a class="headerlink" href="#updatecontainer" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-52-1"><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">updateContainer</span><span class="p">();</span>
+</span></code></pre></div>
+<p>Updates the container. On an update, halo particles are deleted and particles that do no longer belong into the container will be removed and returned.</p>
+<p><strong>Returns:</strong> A vector of invalid particles that do no longer belong in the current container.</p>
+<h4 id="reserve"><code>reserve</code><a class="headerlink" href="#reserve" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-53-1"><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">reserve</span><span class="p">(</span><span class="kt">size_t</span><span class="w"> </span><span class="n">numParticles</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Reserve memory for a given number of particles in the container and logic layers. This function assumes a uniform distribution of particles throughout the domain. For example, this means that in a <code>LinkedCells</code> Container in each cell vector.reserve(numParticles/numCells) is called.</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>numParticles</code>: No buffer factor is applied. It is probably wise to slightly over-reserve to account for imbalance or particle movement.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This functions will create an estimate for the number of halo particles.</p>
+</div>
+<h4 id="reserve_1"><code>reserve</code><a class="headerlink" href="#reserve_1" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-54-1"><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">reserve</span><span class="p">(</span><span class="kt">size_t</span><span class="w"> </span><span class="n">numParticles</span><span class="p">,</span><span class="w"> </span><span class="kt">size_t</span><span class="w"> </span><span class="n">numHaloParticles</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Reserve memory for a given number of particles in the container and logic layers (e.g. LogicHandler::_particleBuffer). This function assumes a uniform distribution of particles throughout the domain. For example, this means that in a <code>LinkedCells</code> Container in each cell vector.reserve(numParticles/numCells) is called.</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>numParticles</code></li>
+<li><code>numHaloParticles</code></li>
+</ul>
+<h4 id="addparticle"><code>addParticle</code><a class="headerlink" href="#addparticle" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-55-1"><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">addParticle</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&amp;</span><span class="n">p</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Adds a particle to the container. This is only allowed if the neighbor lists are not valid.</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>p</code>: Reference to the particle to be added</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>An exception is thrown if the particle is added and it is not inside of the owned domain (defined by boxMin and boxMax) of the container.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This function is NOT thread-safe if the container is Octree.</p>
+</div>
+<h4 id="addparticles"><code>addParticles</code><a class="headerlink" href="#addparticles" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-56-1"><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a><span class="k">template</span><span class="w"> </span><span class="o">&lt;</span><span class="k">class</span><span class="w"> </span><span class="nc">Collection</span><span class="o">&gt;</span>
+</span><span id="__span-56-2"><a id="__codelineno-56-2" name="__codelineno-56-2" href="#__codelineno-56-2"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">addParticles</span><span class="p">(</span><span class="n">Collection</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="n">particles</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Adds all particles from the collection to the container.</p>
+<p><strong>Template Parameters:</strong></p>
+<ul>
+<li><code>Collection</code>: Collection type that contains the particles (e.g. std::vector). Needs to support .size().</li>
+</ul>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>particles</code></li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This function uses reserve().</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This function delegates directly to LogicHandler::addParticle() with batched counter updates and unlocked thread-private buffer insertion, performing the same position checks as addParticle().</p>
+</div>
+<h4 id="addparticlesif"><code>addParticlesIf</code><a class="headerlink" href="#addparticlesif" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-57-1"><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a><span class="k">template</span><span class="w"> </span><span class="o">&lt;</span><span class="k">class</span><span class="w"> </span><span class="nc">Collection</span><span class="p">,</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">F</span><span class="o">&gt;</span>
+</span><span id="__span-57-2"><a id="__codelineno-57-2" name="__codelineno-57-2" href="#__codelineno-57-2"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">addParticlesIf</span><span class="p">(</span><span class="n">Collection</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="n">particles</span><span class="p">,</span><span class="w"> </span><span class="n">F</span><span class="w"> </span><span class="n">predicate</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Adds all particles for which predicate(particle) == true to the container.</p>
+<p><strong>Template Parameters:</strong></p>
+<ul>
+<li><code>Collection</code>: Collection type that contains the particles (e.g. std::vector). Needs to support .size().</li>
+<li><code>F</code>: Function type of predicate. Should be of the form: (const Particle_T &amp;) -&gt; bool.</li>
+</ul>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>particles</code>: Particles that are potentially added.</li>
+<li><code>predicate</code>: Condition that determines if an individual particle should be added.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This function uses reserve().</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This function delegates directly to LogicHandler::addParticle() with batched counter updates and unlocked thread-private buffer insertion, performing the same position checks as addParticle().</p>
+</div>
+<h4 id="addhaloparticle"><code>addHaloParticle</code><a class="headerlink" href="#addhaloparticle" title="Permanent link">&para;</a></h4>
+<div class="language-cpp highlight"><pre><span></span><code><span id="__span-58-1"><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">autopas</span><span class="o">::</span><span class="n">AutoPas</span><span class="o">&lt;</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&gt;::</span><span class="n">addHaloParticle</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Particle_T</span><span class="w"> </span><span class="o">&amp;</span><span class="n">haloParticle</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Adds a particle to the container that lies in the halo region of the container.</p>
+<p><strong>Parameters:</strong></p>
+<ul>
+<li><code>haloParticle</code>: Particle to be added.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>An exception is thrown if the halo particle is added and it is inside of the owned domain (defined by boxMin and boxMax) of the container.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Several halo particles may have the same ID only if they are different periodic copies of the same particle. Such copies are expected to be at least cutoff + skin apart.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This function is NOT thread-safe if the container is Octree.</p>
+</div>
+<p><em>… plus 102 additional public methods in <code>AutoPasDecl.h</code>.</em></p>
+<hr />
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../PythonAPI/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Python API (Demo)">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Python API (Demo)
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="https://autopas.github.io/doxygen_documentation/git-master/" class="md-footer__link md-footer__link--next" aria-label="Next: C++ API Reference (Doxygen)">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                C++ API Reference (Doxygen)
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["navigation.sections","navigation.top","navigation.footer","navigation.instant","search.suggest","search.highlight","content.code.copy"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+    
+  </body>
+</html>

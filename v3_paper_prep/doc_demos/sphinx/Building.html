@@ -1,0 +1,509 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="./">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="CMake Options Reference" href="CMakeOptions.html"><link rel="prev" title="Quickstart" href="Quickstart.html">
+        <link rel="prefetch" href="_static/logo.svg" as="image">
+
+    <link rel="shortcut icon" href="_static/favicon.png"><!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
+        <title>Building AutoPas - AutoPas Documentation (Sphinx Preview)</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="index.html"><div class="brand">AutoPas Documentation (Sphinx Preview)</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="_static/logo.svg" alt="Logo"/>
+  </div>
+  
+  <span class="sidebar-brand-text">AutoPas Documentation (Sphinx Preview)</span>
+  
+</a><form class="sidebar-search-container" method="get" action="search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Building AutoPas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CMakeOptions.html">CMake Options Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="md-flexible.html">MD-Flexible</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="SimulationLoop.html">Simulation Loop</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CustomApplications.html">Custom Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="AutoTuning.html">AutoTuning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Iterators.html">Iterating Through Particles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Logging.html">Logging</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals &amp; Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="ContainerInterfaceModel.html">Container Interface Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ParticleOwnershipModel.html">Particle Ownership Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Testing.html">Testing</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="PythonAPI.html">Python API (Demo)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="BreatheCppDemo.html">C++ API via Breathe (Demo)</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://autopas.github.io/doxygen_documentation/git-master/">C++ API Reference (Doxygen)</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://autopas.github.io/doxygen_documentation_md-flexible/git-master/">md-flexible API Reference (Doxygen)</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/Building.md?plain=true" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div><div class="edit-this-page">
+  <a class="muted-link" href="https://github.com/AutoPas/AutoPas/edit/master/docs/userdoc/Building.md" rel="edit" title="Edit this page">
+    <svg><use href="#svg-pencil"></use></svg>
+    <span class="visually-hidden">Edit this page</span>
+  </a>
+</div><div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="building-autopas">
+<h1>Building AutoPas<a class="headerlink" href="#building-autopas" title="Link to this heading">¶</a></h1>
+<section id="requirements">
+<h2>Requirements<a class="headerlink" href="#requirements" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>CMake 3.18 or newer</p></li>
+<li><p>a CMake generator target (<code class="docutils literal notranslate"><span class="pre">make</span></code> is tested)</p></li>
+<li><p>a C++20 compiler (gcc13, clang17, and ~~icpc 2019~~ are tested)</p></li>
+<li><p>OpenMP (comes with GCC, for Clang you need <code class="docutils literal notranslate"><span class="pre">libomp</span></code>)</p></li>
+</ul>
+<p>Optional:</p>
+<ul class="simple">
+<li><p>For <code class="docutils literal notranslate"><span class="pre">tuningLogToSQL</span></code>: <code class="docutils literal notranslate"><span class="pre">libsqlite3</span></code></p></li>
+<li><p>For rule based tuning and fuzzy tuning: <code class="docutils literal notranslate"><span class="pre">pkg-config</span></code>. By default, rule based tuning and fuzzy tuning are disabled but can be enabled via the CMake
+(see <a class="reference internal" href="#rules-based-tuning-fuzzy-tuning"><span class="xref myst">below</span></a>)</p></li>
+</ul>
+<p>There are a few more dependencies, however you don’t need to install them because they come bundled with AutoPas.
+See <a class="reference internal" href="#/libs"><span class="xref myst">libs/</span></a> for a complete list.</p>
+<p>By default, AutoPas prefers a version provided by a parent project or installed on your system over the bundled copy.
+To always use the bundled copy of one library, set <code class="docutils literal notranslate"><span class="pre">&lt;LIBNAME&gt;_ForceBundled=ON</span></code>, or set <code class="docutils literal notranslate"><span class="pre">AUTOPAS_FORCE_ALL_BUNDLED=ON</span></code> to do so for all of them.</p>
+<p>The one exception is <a class="reference external" href="https://gitlab.jsc.fz-juelich.de/SLMS/loadbalancing">ALL</a>, an optional load balancer for
+md-flexible that is not bundled. If you enable it with <code class="docutils literal notranslate"><span class="pre">MD_FLEXIBLE_ENABLE_ALLLBL=ON</span></code> and do not have it
+installed, CMake downloads it at configure time, which requires network access.</p>
+</section>
+<section id="build-instructions">
+<h2>Build Instructions<a class="headerlink" href="#build-instructions" title="Link to this heading">¶</a></h2>
+<p>Create a build directory and run the default CMake-based build workflow:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>build
+<span class="nb">cd</span><span class="w"> </span>build
+cmake<span class="w"> </span>..<span class="w">    </span><span class="c1"># Better: use the interactive version ccmake</span>
+cmake<span class="w"> </span>--build<span class="w"> </span>.
+</pre></div>
+</div>
+<p>For a full table of available CMake flags and defaults, see the <a class="reference internal" href="CMakeOptions.html"><span class="std std-doc">CMake Options Reference</span></a>.</p>
+<section id="faster-compilation">
+<h3>Faster Compilation<a class="headerlink" href="#faster-compilation" title="Link to this heading">¶</a></h3>
+<p>It is highly recommended to only build the target you need instead of all default targets. E.g.
+The following CMake features are highly recommended to keep compile time and system load to the necessary minimum:</p>
+<ul class="simple">
+<li><p>Only build the target you need</p></li>
+<li><p>Use multiple threads for compilation.
+How many threads you should use depends on how many threads your CPU supports and how much RAM you have available.</p></li>
+<li><p>Clang tends to use significantly less RAM per thread, thus enabling more parallelism</p></li>
+</ul>
+<p>Here is an example of a parallel compilation of the md-flexible example:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cmake<span class="w"> </span>--build<span class="w"> </span>.<span class="w"> </span>--target<span class="w"> </span>md-flexible<span class="w"> </span>--parallel<span class="w"> </span><span class="m">12</span>
+</pre></div>
+</div>
+</section>
+<section id="building-the-stand-alone-tools">
+<h3>Building the Stand-Alone Tools<a class="headerlink" href="#building-the-stand-alone-tools" title="Link to this heading">¶</a></h3>
+<p>The stand-alone tools in <a class="reference internal" href="#/tools"><span class="xref myst">tools/</span></a>, namely <code class="docutils literal notranslate"><span class="pre">ruleChecker</span></code> and <code class="docutils literal notranslate"><span class="pre">tuningLogToSQL</span></code>, are not built by default.
+They can be enabled via the CMake option:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cmake<span class="w"> </span>-DAUTOPAS_BUILD_TOOLS<span class="o">=</span>ON<span class="w"> </span>..
+</pre></div>
+</div>
+<p>Note that <code class="docutils literal notranslate"><span class="pre">ruleChecker</span></code> additionally requires <code class="docutils literal notranslate"><span class="pre">AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON</span></code> and <code class="docutils literal notranslate"><span class="pre">tuningLogToSQL</span></code> requires <code class="docutils literal notranslate"><span class="pre">libsqlite3</span></code>.</p>
+</section>
+<section id="enabling-rules-based-tuning-and-fuzzy-tuning">
+<h3>Enabling Rules-Based Tuning and Fuzzy Tuning<a class="headerlink" href="#enabling-rules-based-tuning-and-fuzzy-tuning" title="Link to this heading">¶</a></h3>
+<p><a id="rules-based-tuning-fuzzy-tuning"></a></p>
+<p>Two of the possible tuning strategies of AutoPas, rules-based tuning and fuzzy-tuning, require the dependency <code class="docutils literal notranslate"><span class="pre">antlr4cpp</span></code>. This
+is bundled with AutoPas, but can take some time to compile, if not already installed.
+As such, by default, rule based tuning is disabled, and <code class="docutils literal notranslate"><span class="pre">antlr4cpp</span></code> is not compiled.</p>
+<p>Both tuning strategies can be enabled via the CMake option:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cmake<span class="w"> </span>-DAUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING<span class="o">=</span>ON<span class="w"> </span>..<span class="w"> </span>
+</pre></div>
+</div>
+</section>
+<section id="energy-measurements-and-tuning">
+<h3>Energy Measurements and Tuning<a class="headerlink" href="#energy-measurements-and-tuning" title="Link to this heading">¶</a></h3>
+<p>By default, AutoPas tunes for the best configuration according to runtime. For all Linux based systems, it is also possible to tune for the algorithm that consumes the least energy.
+This is implemented via <a class="reference external" href="https://git.astron.nl/RD/pmt">PMT</a> with customization carried out to remove performance overhead in energy measurements.
+The changes with respect to parent repository can be found in <code class="docutils literal notranslate"><span class="pre">AutoPas/libs/patches/patch-file-pmt-for-autopas.patch</span></code>, and detail on the reason behind the changes can be found in the <a class="reference external" href="https://mediatum.ub.tum.de/doc/1760019/1760019.pdf">bachelor’s thesis</a> by Maximilian Praus.
+In the current version, energy consumption can be measured via Intel’s RAPL or with LIKWID.
+RAPL is set as the default sensor and is forced to compile always.</p>
+<p>To use energy tuning, energy measurements must be enabled using the CMake option:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cmake<span class="w"> </span>-DAUTOPAS_ENABLE_ENERGY_MEASUREMENTS<span class="o">=</span>ON<span class="w"> </span>..<span class="w"> </span>
+</pre></div>
+</div>
+<p>The RAPL sensor is forcibly enabled by AutoPas by forcing the cmake option <code class="docutils literal notranslate"><span class="pre">PMT_BUILD_RAPL</span></code> to <code class="docutils literal notranslate"><span class="pre">ON</span></code>. However, other available sensors like <code class="docutils literal notranslate"><span class="pre">LIKWID</span></code> can also be used by separately compiling them using the CMake option:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cmake<span class="w"> </span>-DPMT_BUILD_LIKWID<span class="o">=</span>ON<span class="w"> </span>..<span class="w"> </span>
+</pre></div>
+</div>
+<p>Note that user must have <code class="docutils literal notranslate"><span class="pre">LIKWID</span></code> installed before enabling this option.
+Additionally, an energy sensor used for measurement needs to be selected during runtime by specifying the option <code class="docutils literal notranslate"><span class="pre">energy-sensor</span></code> in the input file.
+The default is set to <code class="docutils literal notranslate"><span class="pre">rapl</span></code> and will be used when no option is specified.
+However, when multiple sensors are compiled, user can choose any of the available sensors by specifying the <code class="docutils literal notranslate"><span class="pre">energy-sensor</span></code> option.</p>
+<section id="rapl-permissions">
+<h4>RAPL Permissions<a class="headerlink" href="#rapl-permissions" title="Link to this heading">¶</a></h4>
+<p>Energy measurements using Intel RAPL require read access to the system powercap files located at:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>/sys/class/powercap/intel-rapl*
+</pre></div>
+</div>
+<p>By default, these files are readable only by the root user and simulation need to be run with <code class="docutils literal notranslate"><span class="pre">sudo</span></code>. This is not ideal.
+For example, running MPI applications with <code class="docutils literal notranslate"><span class="pre">sudo</span></code> is strongly discouraged, the recommended workaround is to adjust the permissions of the RAPL files once prior to running the simulation:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>sudo<span class="w"> </span>chmod<span class="w"> </span>-R<span class="w"> </span>a+r<span class="w"> </span>/sys/class/powercap/intel-rapl*
+</pre></div>
+</div>
+<p>This command grants read-only access to all users, allowing the simulation to access RAPL energy counters without requiring sudo.
+However, these permission changes apply only until the next system reboot.
+After a reboot, the command must be executed again unless a persistent <a class="reference external" href="https://linuxconfig.org/tutorial-on-how-to-write-basic-udev-rules-in-linux">udev</a> rule is configured.</p>
+<p><strong>Note</strong>: On most Linux clusters, such persistent configuration is typically not required, as system administrators already provide user-level access to RAPL counters.</p>
+</section>
+</section>
+<section id="select-a-non-default-compiler">
+<h3>Select a Non-Default Compiler<a class="headerlink" href="#select-a-non-default-compiler" title="Link to this heading">¶</a></h3>
+<p>If you want to use a different compiler than your system default, change the <code class="docutils literal notranslate"><span class="pre">CC</span></code> and <code class="docutils literal notranslate"><span class="pre">CXX</span></code> environment variables during initial configuration AND building:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">CC</span><span class="o">=</span>clang<span class="w"> </span><span class="nv">CXX</span><span class="o">=</span>clang++<span class="w"> </span>cmake<span class="w"> </span>..
+<span class="nv">CC</span><span class="o">=</span>clang<span class="w"> </span><span class="nv">CXX</span><span class="o">=</span>clang++<span class="w"> </span>cmake<span class="w"> </span>--build<span class="w"> </span>.
+</pre></div>
+</div>
+<p>This assumes <code class="docutils literal notranslate"><span class="pre">clang</span></code> and <code class="docutils literal notranslate"><span class="pre">clang++</span></code> is in your search path.
+Otherwise, specify the full path e.g. <code class="docutils literal notranslate"><span class="pre">/usr/bin/clang</span></code> or wherever your clang is kept.</p>
+<p>Explicitly selecting the compiler is very often especially important when compiling on a cluster!</p>
+</section>
+<section id="target-architecture-and-vectorization">
+<h3>Target Architecture and Vectorization<a class="headerlink" href="#target-architecture-and-vectorization" title="Link to this heading">¶</a></h3>
+<p>The CMake option <code class="docutils literal notranslate"><span class="pre">AUTOPAS_TARGET_ARCH</span></code> sets the <code class="docutils literal notranslate"><span class="pre">-march=&lt;arch&gt;</span></code> flag that AutoPas adds to the <code class="docutils literal notranslate"><span class="pre">autopas</span></code> target.
+The flag is <code class="docutils literal notranslate"><span class="pre">PUBLIC</span></code>, so it also applies to all code that links against AutoPas, because most kernels are header-only and the whole build must target one instruction set.</p>
+<ul class="simple">
+<li><p>Default for standalone builds that are not cross-compiled: <code class="docutils literal notranslate"><span class="pre">native</span></code>, i.e. the CPU of the build machine.</p></li>
+<li><p>Default when AutoPas is embedded in another project (<code class="docutils literal notranslate"><span class="pre">add_subdirectory</span></code> / <code class="docutils literal notranslate"><span class="pre">FetchContent</span></code>) or cross-compiled: empty.</p></li>
+<li><p>Empty: AutoPas adds no <code class="docutils literal notranslate"><span class="pre">-march</span></code> flag. The architecture is decided by the toolchain file or <code class="docutils literal notranslate"><span class="pre">CMAKE_CXX_FLAGS</span></code>.</p></li>
+<li><p>Any other value is passed on as is, e.g.:</p></li>
+</ul>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cmake<span class="w"> </span>-DAUTOPAS_TARGET_ARCH<span class="o">=</span>x86-64-v3<span class="w"> </span>..<span class="w">                    </span><span class="c1"># portable binary for Haswell and newer</span>
+<span class="nv">CXXFLAGS</span><span class="o">=</span><span class="s2">"-mavx2 -mfma"</span><span class="w"> </span>cmake<span class="w"> </span>-DAUTOPAS_TARGET_ARCH<span class="o">=</span><span class="w"> </span>..<span class="w">     </span><span class="c1"># flags only from CXXFLAGS</span>
+</pre></div>
+</div>
+<p>Use an explicit value or the empty value when the build machine differs from the machine that runs the code, e.g. when compiling on a cluster login node.
+Applications that embed AutoPas and want the old behavior can set <code class="docutils literal notranslate"><span class="pre">-DAUTOPAS_TARGET_ARCH=native</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">AUTOPAS_TARGET_ARCH</span></code> only has an effect if <code class="docutils literal notranslate"><span class="pre">AUTOPAS_USE_AUTOVEC=ON</span></code> (default).
+<code class="docutils literal notranslate"><span class="pre">AUTOPAS_USE_AUTOVEC=OFF</span></code> disables auto-vectorization (<code class="docutils literal notranslate"><span class="pre">-fno-tree-vectorize</span></code> / <code class="docutils literal notranslate"><span class="pre">-fno-vectorize</span></code> / <code class="docutils literal notranslate"><span class="pre">-no-vec</span></code>) for AutoPas and all code that links against it.</p>
+</section>
+</section>
+<section id="profiling-compilation-time">
+<h2>Profiling Compilation Time<a class="headerlink" href="#profiling-compilation-time" title="Link to this heading">¶</a></h2>
+<p>AutoPas offers easy access to compiler-based compile-time profiling for GCC and Clang via the CMake option <code class="docutils literal notranslate"><span class="pre">AUTOPAS_COMPILE_TIME_PROFILING</span></code>.
+This generates one <code class="docutils literal notranslate"><span class="pre">.json</span></code> file per compilation unit next to the generated object file deep in the build folder.
+Chrome has a built-in tool for viewing these files as flame graphs.
+It can be accessed through the URL <code class="docutils literal notranslate"><span class="pre">chrome://tracing</span></code>.</p>
+</section>
+<section id="related-files-and-folders">
+<h2>Related Files and Folders<a class="headerlink" href="#related-files-and-folders" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">cmake/</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">CMakeLists.txt</span></code></p></li>
+<li><p><a class="reference internal" href="CMakeOptions.html"><span class="std std-doc">CMake Options Reference</span></a></p></li>
+</ul>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="CMakeOptions.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">CMake Options Reference</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="Quickstart.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Quickstart</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; AutoPas Developers
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Building AutoPas</a><ul>
+<li><a class="reference internal" href="#requirements">Requirements</a></li>
+<li><a class="reference internal" href="#build-instructions">Build Instructions</a><ul>
+<li><a class="reference internal" href="#faster-compilation">Faster Compilation</a></li>
+<li><a class="reference internal" href="#building-the-stand-alone-tools">Building the Stand-Alone Tools</a></li>
+<li><a class="reference internal" href="#enabling-rules-based-tuning-and-fuzzy-tuning">Enabling Rules-Based Tuning and Fuzzy Tuning</a></li>
+<li><a class="reference internal" href="#energy-measurements-and-tuning">Energy Measurements and Tuning</a><ul>
+<li><a class="reference internal" href="#rapl-permissions">RAPL Permissions</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#select-a-non-default-compiler">Select a Non-Default Compiler</a></li>
+<li><a class="reference internal" href="#target-architecture-and-vectorization">Target Architecture and Vectorization</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#profiling-compilation-time">Profiling Compilation Time</a></li>
+<li><a class="reference internal" href="#related-files-and-folders">Related Files and Folders</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="_static/documentation_options.js?v=990d1af9"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="_static/copybutton.js?v=f281be69"></script>
+    </body>
+</html>

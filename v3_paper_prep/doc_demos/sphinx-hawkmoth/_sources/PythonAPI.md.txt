@@ -1,0 +1,39 @@
+# Python API (Demo)
+
+> **Demo Note for Developer Meeting:** This page renders the **exact same mock `autopas_py` module** as the Zensical demo, using Sphinx's built-in `sphinx.ext.autodoc`, `sphinx.ext.napoleon` (Google-style docstrings), and `sphinx.ext.viewcode`.
+
+## Core Simulation Class
+
+```{eval-rst}
+.. autoclass:: autopas_py.AutoPas
+   :members:
+   :undoc-members:
+```
+
+## Particles & Functors
+
+```{eval-rst}
+.. autoclass:: autopas_py.Particle
+   :members:
+   :undoc-members:
+
+.. autoclass:: autopas_py.LJFunctor
+   :members:
+   :undoc-members:
+
+.. autoclass:: autopas_py.ATMFunctor
+   :members:
+   :undoc-members:
+```
+
+## Options & Enums
+
+```{eval-rst}
+.. autoclass:: autopas_py.ContainerOption
+   :members:
+   :undoc-members:
+
+.. autoclass:: autopas_py.InteractionTypeOption
+   :members:
+   :undoc-members:
+```
