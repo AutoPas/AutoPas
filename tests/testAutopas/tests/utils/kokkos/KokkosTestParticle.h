@@ -31,10 +31,10 @@ namespace kokkosTestUtils {
  *   accessors are device-callable, so that instances can live inside a Kokkos::DualView (KokkosAoS) and be read and
  *   written from device kernels.
  *
- * @tparam floatType Floating point type used for position, velocity, and force.
- * @tparam idType Integer type used for IDs.
+ * @tparam float_T Floating point type used for position, velocity, and force.
+ * @tparam id_T Integer type used for IDs.
  */
-template <typename floatType = float, typename idType = unsigned int>
+template <typename float_T = float, typename id_T = unsigned int>
 class KokkosTestParticle {
  public:
   /**
@@ -51,7 +51,7 @@ class KokkosTestParticle {
    * @param ownershipState OwnershipState of the particle (can be either owned, halo, or dummy).
    */
   KOKKOS_FUNCTION
-  KokkosTestParticle(const std::array<floatType, 3> &r, const std::array<floatType, 3> &v, idType id,
+  KokkosTestParticle(const std::array<float_T, 3> &r, const std::array<float_T, 3> &v, id_T id,
                      autopas::OwnershipState ownershipState = autopas::OwnershipState::owned)
       : _r({r[0], r[1], r[2]}), _v({v[0], v[1], v[2]}), _f({}), _id(id), _ownershipState(ownershipState) {}
 
@@ -59,49 +59,49 @@ class KokkosTestParticle {
    * Get the force acting on the particle.
    * @return force
    */
-  [[nodiscard]] KOKKOS_FUNCTION const Kokkos::Array<floatType, 3> &getF() const { return _f; }
+  [[nodiscard]] KOKKOS_FUNCTION const Kokkos::Array<float_T, 3> &getF() const { return _f; }
 
   /**
    * Set the force acting on the particle.
    * @param f force
    */
-  void setF(const std::array<floatType, 3> &f) { _f = {f[0], f[1], f[2]}; }
+  void setF(const std::array<float_T, 3> &f) { _f = {f[0], f[1], f[2]}; }
 
   /**
    * Get the id of the particle.
    * @return id
    */
-  [[nodiscard]] KOKKOS_FUNCTION idType getID() const { return _id; }
+  [[nodiscard]] KOKKOS_FUNCTION id_T getID() const { return _id; }
 
   /**
    * Set the id of the particle.
    * @param id id
    */
-  void setID(idType id) { _id = id; }
+  void setID(id_T id) { _id = id; }
 
   /**
    * Get the position of the particle.
    * @return current position
    */
-  [[nodiscard]] KOKKOS_FUNCTION const Kokkos::Array<floatType, 3> &getR() const { return _r; }
+  [[nodiscard]] KOKKOS_FUNCTION const Kokkos::Array<float_T, 3> &getR() const { return _r; }
 
   /**
    * Set the position of the particle.
    * @param r new position
    */
-  void setR(const std::array<floatType, 3> &r) { _r = {r[0], r[1], r[2]}; }
+  void setR(const std::array<float_T, 3> &r) { _r = {r[0], r[1], r[2]}; }
 
   /**
    * Get the velocity of the particle.
    * @return current velocity
    */
-  [[nodiscard]] KOKKOS_FUNCTION const Kokkos::Array<floatType, 3> &getV() const { return _v; }
+  [[nodiscard]] KOKKOS_FUNCTION const Kokkos::Array<float_T, 3> &getV() const { return _v; }
 
   /**
    * Set the velocity of the particle.
    * @param v new velocity
    */
-  void setV(const std::array<floatType, 3> &v) { _v = {v[0], v[1], v[2]}; }
+  void setV(const std::array<float_T, 3> &v) { _v = {v[0], v[1], v[2]}; }
 
   /**
    * Defines whether the particle is owned by the current AutoPas object (aka (MPI-)process).
@@ -160,20 +160,21 @@ class KokkosTestParticle {
   /**
    * Floating Point Type used for this particle
    */
-  using ParticleSoAFloatPrecision = floatType;
+  using ParticleSoAFloatPrecision = float_T;
 
   /**
    * Id Type used for this particle
    */
-  using ParticleIdType = idType;
+  using ParticleIdType = id_T;
 
   /**
    * The type for the Kokkos SoA storage. The columns are stored in the order of AttributeNames, starting with id.
    */
-  using KokkosSoAArraysType = autopas::utils::kokkos::KokkosSoA<
-      AttributeNames, AttributeNames::id, idType * /*id*/, floatType * /*posX*/, floatType * /*posY*/,
-      floatType * /*posZ*/, floatType * /*velX*/, floatType * /*velY*/, floatType * /*velZ*/, floatType * /*forceX*/,
-      floatType * /*forceY*/, floatType * /*forceZ*/, autopas::OwnershipState * /*ownershipState*/>;
+  using KokkosSoAArraysType =
+      autopas::utils::kokkos::KokkosSoA<AttributeNames, AttributeNames::id, id_T * /*id*/, float_T * /*posX*/,
+                                        float_T * /*posY*/, float_T * /*posZ*/, float_T * /*velX*/, float_T * /*velY*/,
+                                        float_T * /*velZ*/, float_T * /*forceX*/, float_T * /*forceY*/,
+                                        float_T * /*forceZ*/, autopas::OwnershipState * /*ownershipState*/>;
 
   /**
    * Reference type of an attribute, the return type of the non-const accessor.
@@ -181,8 +182,8 @@ class KokkosTestParticle {
    */
   template <AttributeNames attribute>
   using AttributeReferenceType = std::conditional_t<
-      attribute == AttributeNames::id, idType &,
-      std::conditional_t<attribute == AttributeNames::ownershipState, autopas::OwnershipState &, floatType &>>;
+      attribute == AttributeNames::id, id_T &,
+      std::conditional_t<attribute == AttributeNames::ownershipState, autopas::OwnershipState &, float_T &>>;
 
   /**
    * Non-const accessor used by KokkosAoS, which allows modifying an attribute in place.
@@ -269,22 +270,22 @@ class KokkosTestParticle {
   /**
    * Particle position as 3D coordinates.
    */
-  Kokkos::Array<floatType, 3> _r;
+  Kokkos::Array<float_T, 3> _r;
 
   /**
    * Particle velocity as 3D vector.
    */
-  Kokkos::Array<floatType, 3> _v;
+  Kokkos::Array<float_T, 3> _v;
 
   /**
    * Force the particle experiences as 3D vector.
    */
-  Kokkos::Array<floatType, 3> _f;
+  Kokkos::Array<float_T, 3> _f;
 
   /**
    * Particle id.
    */
-  idType _id;
+  id_T _id;
 
   /**
    * Defines the state of the ownership of the particle.

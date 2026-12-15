@@ -73,20 +73,20 @@ class KokkosAoS {
 
   /**
    * Marks the given execution space as modified. Operation is delegated to Kokkos::DualView
-   * @tparam Space Execution Space to mark as modified
+   * @tparam Space_T Execution Space to mark as modified
    */
-  template <typename Space>
+  template <typename Space_T>
   void modify() {
-    _particles.template modify<Space>();
+    _particles.template modify<Space_T>();
   }
 
   /**
    * Syncs the content to the given execution space. Operation is delegated to Kokkos::DualView
-   * @tparam Space Execution Space to sync to
+   * @tparam Space_T Execution Space to sync to
    */
-  template <typename Space>
+  template <typename Space_T>
   void sync() {
-    _particles.template sync<Space>();
+    _particles.template sync<Space_T>();
   }
 
  private:
