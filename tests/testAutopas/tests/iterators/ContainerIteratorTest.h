@@ -23,6 +23,7 @@ class ContainerIteratorTestBase : public testing::Test {
           static_cast<ParamType>(info.param);
       std::string str;
       str += containerConfig.container.to_string() + "_";
+      str += containerConfig.containerLayout.to_string() + "_";
       str += std::string{useRegionIterator ? "Region" : ""} + "Iterator_";
       str += std::string{"csf"} + "_" + std::to_string(containerConfig.cellSizeFactor);
       str += testConstIterators ? "_const" : "_nonConst";

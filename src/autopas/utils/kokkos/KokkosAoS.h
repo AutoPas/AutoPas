@@ -17,6 +17,16 @@
 namespace autopas::utils::kokkos {
 
 /**
+ * Compile-time check whether a particle type can be stored in Kokkos containers.
+ * Mirrors the static_assert of KokkosAoS. Use this to guard instantiation sites of Kokkos containers
+ * (e.g. StaticContainerSelector) for particles that do not fulfill the requirements.
+ *
+ * @tparam Particle_T The particle type to check
+ */
+template <typename Particle_T>
+inline constexpr bool isKokkosCompatibleParticle = std::is_trivially_copyable_v<Particle_T>;
+
+/**
  * Kokkos version of the Array of Structure Particle Vector
  *
  * @note This class does not manage the Kokkos::DualView sync state itself (unlike KokkosList). Callers have to uphold
@@ -31,11 +41,10 @@ namespace autopas::utils::kokkos {
  */
 template <typename Particle_T>
 class KokkosAoS {
-  /*
   static_assert(std::is_trivially_copyable_v<Particle_T>,
                 "KokkosAoS requires trivially copyable particles: elements are allocated WithoutInitializing and "
                 "deep-copied between memory spaces, so e.g. virtual functions are not allowed.");
-  */
+
  public:
   /**
    * Operator to access the data of the requested particle attribute at the given position.

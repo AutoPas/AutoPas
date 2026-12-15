@@ -342,10 +342,11 @@ class ParticleBase {
                                                          float_T /*fz*/, OwnershipState /*ownershipState*/>::Type;
 
 #ifdef AUTOPAS_ENABLE_KOKKOS
-  using KokkosSoAArraysType = autopas::utils::kokkos::KokkosSoA<
-      AttributeNames, AttributeNames::id, id_T * /*id*/, float_T * /*posX*/, float_T * /*posY*/,
-      float_T * /*posZ*/, float_T * /*velX*/, float_T * /*velY*/, float_T * /*velZ*/, float_T * /*forceX*/,
-      float_T * /*forceY*/, float_T * /*forceZ*/, autopas::OwnershipState * /*ownershipState*/>;
+  using KokkosSoAArraysType =
+      autopas::utils::kokkos::KokkosSoA<AttributeNames, AttributeNames::id, id_T * /*id*/, float_T * /*posX*/,
+                                        float_T * /*posY*/, float_T * /*posZ*/, float_T * /*velX*/, float_T * /*velY*/,
+                                        float_T * /*velZ*/, float_T * /*forceX*/, float_T * /*forceY*/,
+                                        float_T * /*forceZ*/, autopas::OwnershipState * /*ownershipState*/>;
 #endif
 
   /**

@@ -28,6 +28,14 @@ TEST_F(TraversalSelectorTest, testSelectAndGetCurrentTraversal) {
 
   MPairwiseFunctor pairwiseFunctor;
   for (const auto &traversalOption : autopas::TraversalOption::getAllPairwiseOptions()) {
+#ifdef AUTOPAS_ENABLE_KOKKOS
+    // TODO: Remove once the KokkosDirectSum traversals are implemented.
+    if (traversalOption == autopas::TraversalOption::ds_kokkos_flat or
+        traversalOption == autopas::TraversalOption::ds_kokkos_teams or
+        traversalOption == autopas::TraversalOption::ds_kokkos_chunks) {
+      continue;
+    }
+#endif
     autopas::DataLayoutOption datalayout = autopas::DataLayoutOption::aos;
     bool newton3 = false;
     auto onlySoATraversals = autopas::compatibleTraversals::allTraversalsSupportingOnlySoA();

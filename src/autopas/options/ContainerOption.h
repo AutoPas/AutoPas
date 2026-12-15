@@ -69,8 +69,8 @@ class ContainerOption : public Option<ContainerOption> {
      */
     octree,
     /**
-     * KokkosDirectSum : Kokkos version of Direct Sum. O(N^2) distance check of all particles and summation of those in cutoff.
-     * Minimal overhead but bad complexity.
+     * KokkosDirectSum : Kokkos version of Direct Sum. O(N^2) distance check of all particles and summation of those in
+     * cutoff. Minimal overhead but bad complexity.
      */
     kokkosDirectSum,
   };

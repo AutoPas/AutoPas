@@ -263,6 +263,13 @@ class MDFlexConfig {
       "List of data layout options to use for the triwise interaction. Possible Values: " +
           autopas::utils::ArrayUtils::to_string(autopas::DataLayoutOption::getAllOptions(), " ", {"(", ")"})};
   /**
+   * containerLayoutOptions
+   */
+  MDFlexOption<std::set<autopas::DataLayoutOption>, __LINE__> containerLayoutOptions{
+      autopas::DataLayoutOption::getMostOptions(), "container-layout", true,
+      "List of data layout options to use for storing particle data in the containers. Possible Values: " +
+          autopas::utils::ArrayUtils::to_string(autopas::DataLayoutOption::getAllOptions(), " ", {"(", ")"})};
+  /**
    * selectorStrategy
    */
   MDFlexOption<autopas::SelectorStrategyOption, __LINE__> selectorStrategy{

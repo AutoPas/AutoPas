@@ -23,6 +23,7 @@ class ContainerReduceTest : public AutoPasTestBase, public ::testing::WithParamI
       auto [containerConfig, testConstIterators, priorForceCalc, behavior] = static_cast<ParamType>(info.param);
       std::string str;
       str += containerConfig.container.to_string() + "_";
+      str += containerConfig.containerLayout.to_string() + "_";
       str += std::string{"cellSizeFactor"} + std::to_string(containerConfig.cellSizeFactor);
       str += testConstIterators ? "_const" : "_nonConst";
       str += priorForceCalc ? "_priorForceCalc" : "_noPriorForceCalc";

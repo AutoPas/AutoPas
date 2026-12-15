@@ -47,9 +47,9 @@
 #include "autopas/utils/checkFunctorType.h"
 
 #ifdef AUTOPAS_ENABLE_KOKKOS
+#include "autopas/containers/kokkos/directSum/traversals/KokkosDsChunksTraversal.h"
 #include "autopas/containers/kokkos/directSum/traversals/KokkosDsFlatTraversal.h"
 #include "autopas/containers/kokkos/directSum/traversals/KokkosDsTeamsTraversal.h"
-#include "autopas/containers/kokkos/directSum/traversals/KokkosDsChunksTraversal.h"
 #endif
 
 namespace autopas {

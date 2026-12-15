@@ -135,6 +135,17 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
   return s;
 }
 
+#ifdef AUTOPAS_ENABLE_KOKKOS
+/**
+ * Lists all traversal options applicable for the KokkosDirectSum container.
+ * @return set of all applicable traversal options.
+ */
+[[maybe_unused]] static const std::set<TraversalOption> &allKokkosDsCompatibleTraversals() {
+  static const auto s = filterAllOptions("kokkos_ds", InteractionTypeOption::pairwise);
+  return s;
+}
+#endif
+
 /**
  * Provides a set of all traversals that only support Newton3 mode disabled.
  * @return
@@ -213,6 +224,11 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
         case ContainerOption::octree: {
           return allOTCompatibleTraversals();
         }
+#ifdef AUTOPAS_ENABLE_KOKKOS
+        case ContainerOption::kokkosDirectSum: {
+          return allKokkosDsCompatibleTraversals();
+        }
+#endif
       }
     }
     // Check compatible triwise traversals

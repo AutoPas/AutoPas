@@ -884,7 +884,24 @@ class AutoPas {
    * @param allowedContainers
    */
   void setAllowedContainers(const std::set<ContainerOption> &allowedContainers) {
-    _allowedContainers = allowedContainers;
+    _allowedContainers = getApplicableContainers(allowedContainers);
+  }
+
+  /**
+   * Removes container options that cannot store the currently used particle type.
+   * Currently, only Kokkos containers impose requirements on the particle type.
+   * TODO: Remove this filtering once particles are trivially copyable, i.e. ParticleBase does not have a virtual
+   * destructor.
+   * @param containers Container options to filter.
+   * @return The filtered container options.
+   */
+  static std::set<ContainerOption> getApplicableContainers(std::set<ContainerOption> containers) {
+#ifdef AUTOPAS_ENABLE_KOKKOS
+    if constexpr (not utils::kokkos::isKokkosCompatibleParticle<Particle_T>) {
+      containers.erase(ContainerOption::kokkosDirectSum);
+    }
+#endif
+    return containers;
   }
 
   /**
@@ -942,6 +959,24 @@ class AutoPas {
       }
     } else {
       _allowedDataLayouts[interactionType] = allowedDataLayouts;
+    }
+  }
+
+  /**
+   * Set the list of allowed container layouts.
+   * For possible data layouts choices see options::DataLayoutOption::Value.
+   * @param allowedContainerLayouts
+   * @param interactionType Set allowed container layouts for this interaction type. Defaults to
+   * InteractionTypeOption::pairwise.
+   */
+  void setAllowedContainerLayouts(const std::set<DataLayoutOption> &allowedContainerLayouts,
+                                  const InteractionTypeOption interactionType = InteractionTypeOption::pairwise) {
+    if (interactionType == InteractionTypeOption::all) {
+      for (auto iType : InteractionTypeOption::getMostOptions()) {
+        _allowedContainerLayouts[iType] = allowedContainerLayouts;
+      }
+    } else {
+      _allowedContainerLayouts[interactionType] = allowedContainerLayouts;
     }
   }
 
@@ -1220,7 +1255,7 @@ class AutoPas {
    * List of container types AutoPas can choose from.
    * For possible container choices see options::ContainerOption::Value.
    */
-  std::set<ContainerOption> _allowedContainers{ContainerOption::getMostOptions()};
+  std::set<ContainerOption> _allowedContainers{getApplicableContainers(ContainerOption::getMostOptions())};
   /**
    * List of pairwise traversals AutoPas can choose from.
    * For possible traversal choices see options::TraversalOption::Value.
@@ -1240,8 +1275,8 @@ class AutoPas {
    * For possible data layout choices see options::DataLayoutOption::Value.
    */
   std::unordered_map<InteractionTypeOption::Value, std::set<DataLayoutOption>> _allowedContainerLayouts{
-    {InteractionTypeOption::pairwise, DataLayoutOption::getMostOptions()},
-    {InteractionTypeOption::triwise, DataLayoutOption::getMostOptions()}};
+      {InteractionTypeOption::pairwise, DataLayoutOption::getMostOptions()},
+      {InteractionTypeOption::triwise, DataLayoutOption::getMostOptions()}};
   /**
    * Whether AutoPas is allowed to exploit Newton's third law of motion for pairwise traversals.
    */

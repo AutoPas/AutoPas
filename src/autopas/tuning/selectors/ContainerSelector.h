@@ -112,7 +112,13 @@ std::unique_ptr<ParticleContainerInterface<Particle_T>> ContainerSelector<Partic
     }
 #ifdef AUTOPAS_ENABLE_KOKKOS
     case ContainerOption::kokkosDirectSum: {
-      container = std::make_unique<KokkosDirectSum<Particle_T>>(dataLayout, boxMin, boxMax, cutoff, verletSkin);
+      if constexpr (utils::kokkos::isKokkosCompatibleParticle<Particle_T>) {
+        container = std::make_unique<KokkosDirectSum<Particle_T>>(dataLayout, boxMin, boxMax, cutoff, verletSkin);
+      } else {
+        // KokkosDirectSum<Particle_T> is intentionally not instantiated for incompatible particles.
+        utils::ExceptionHandler::exception(
+            "KokkosDirectSum requires trivially copyable particles, but the chosen particle type is not.");
+      }
       break;
     }
 #endif

@@ -34,6 +34,8 @@ TEST_F(TuningTest, testEndingTuningPhaseWithRejectedConfig) {
   autoPas.setAllowedContainers({autopas::ContainerOption::linkedCells});
   autoPas.setAllowedTraversals({autopas::TraversalOption::lc_c08, autopas::TraversalOption::lc_c18});
   autoPas.setAllowedDataLayouts({autopas::DataLayoutOption::aos});
+  // TODO: Adapt this test to tuning over container layouts once that is fully supported.
+  autoPas.setAllowedContainerLayouts({autopas::DataLayoutOption::aos});
   autoPas.setAllowedNewton3Options({autopas::Newton3Option::disabled, autopas::Newton3Option::enabled});
   autoPas.setNumSamples(numSamples);
   autoPas.setTuningInterval(tuningInterval);

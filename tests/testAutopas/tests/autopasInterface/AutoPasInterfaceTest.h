@@ -39,7 +39,8 @@ class AutoPasInterface1ContainersTest : public testing::Test,
     template <class ParamType>
     std::string operator()(const testing::TestParamInfo<ParamType> &info) const {
       const auto &config = static_cast<ParamType>(info.param);
-      std::string str = config.container.to_string() + "_" + std::to_string(config.cellSizeFactor);
+      std::string str = config.container.to_string() + "_" + config.containerLayout.to_string() + "_" +
+                        std::to_string(config.cellSizeFactor);
       std::replace(str.begin(), str.end(), '-', '_');
       std::replace(str.begin(), str.end(), '.', '_');
       return str;
@@ -57,8 +58,10 @@ class AutoPasInterface2ContainersTest
       auto inputTuple = static_cast<ParamType>(info.param);
       auto config1 = std::get<0>(inputTuple);
       auto config2 = std::get<1>(inputTuple);
-      std::string fromStr(config1.container.to_string() + "_" + std::to_string(config1.cellSizeFactor));
-      std::string toStr(config2.container.to_string() + "_" + std::to_string(config2.cellSizeFactor));
+      std::string fromStr(config1.container.to_string() + "_" + config1.containerLayout.to_string() + "_" +
+                          std::to_string(config1.cellSizeFactor));
+      std::string toStr(config2.container.to_string() + "_" + config2.containerLayout.to_string() + "_" +
+                        std::to_string(config2.cellSizeFactor));
       std::string res = fromStr + "And" + toStr;
       std::replace(res.begin(), res.end(), '-', '_');
       std::replace(res.begin(), res.end(), '.', '_');

@@ -201,6 +201,7 @@ class TraversalOption : public Option<TraversalOption> {
      * fluctuations.
      */
     vvl_as_built,
+#ifdef AUTOPAS_ENABLE_KOKKOS
     // KokkosDirectSum Traversals:
     /**
      * KokkosDsFlatTraversal : TODO
@@ -216,6 +217,7 @@ class TraversalOption : public Option<TraversalOption> {
      * KokkosDsChunksTraversal : TODO
      */
     ds_kokkos_chunks,
+#endif
   };
 
   /**
@@ -355,10 +357,12 @@ class TraversalOption : public Option<TraversalOption> {
         {TraversalOption::ot_c18, "ot_c18"},
         {TraversalOption::ot_c01, "ot_c01"},
 
+#ifdef AUTOPAS_ENABLE_KOKKOS
         // KokkosDirectSum Traversals:
-        {TraversalOption::ds_kokkos_flat, "ds_kokkos_flat"},
-        {TraversalOption::ds_kokkos_teams, "ds_kokkos_teams"},
-        {TraversalOption::ds_kokkos_chunks, "ds_kokkos_chunks"},
+        {TraversalOption::ds_kokkos_flat, "kokkos_ds_flat"},
+        {TraversalOption::ds_kokkos_teams, "kokkos_ds_teams"},
+        {TraversalOption::ds_kokkos_chunks, "kokkos_ds_chunks"},
+#endif
     };
   };
 

@@ -18,8 +18,9 @@ namespace autopas {
 std::set<Configuration> SearchSpaceGenerators::cartesianProduct(
     const std::set<ContainerOption> &allowedContainerOptions, const std::set<TraversalOption> &allowedTraversalOptions,
     const std::set<LoadEstimatorOption> &allowedLoadEstimatorOptions,
-    const std::set<DataLayoutOption> &allowedDataLayoutOptions, const std::set<DataLayoutOption> &allowedContainerLayoutOptions, const std::set<Newton3Option> &allowedNewton3Options,
-    const NumberSet<double> *allowedCellSizeFactors,
+    const std::set<DataLayoutOption> &allowedDataLayoutOptions,
+    const std::set<DataLayoutOption> &allowedContainerLayoutOptions,
+    const std::set<Newton3Option> &allowedNewton3Options, const NumberSet<double> *allowedCellSizeFactors,
     const std::set<VectorizationPatternOption> &allowedVecPatternOptions, const InteractionTypeOption &interactionType,
     bool throwIfNone) {
   if (allowedCellSizeFactors->isInterval()) {
@@ -51,9 +52,11 @@ std::set<Configuration> SearchSpaceGenerators::cartesianProduct(
           for (const auto &dataLayoutOption : allowedDataLayoutOptions) {
             for (const auto &newton3Option : allowedNewton3Options) {
               for (const auto &vecPatternOption : vecPatternOptions) {
-                for (const auto& containerLayoutOption : allowedContainerLayoutOptions) {
-                  const Configuration configuration{containerOption,  csf,           traversalOption, loadEstimatorOption,
-                                                    dataLayoutOption, newton3Option, interactionType, vecPatternOption, containerLayoutOption};
+                for (const auto &containerLayoutOption : allowedContainerLayoutOptions) {
+                  const Configuration configuration{
+                      containerOption,      csf,           traversalOption, loadEstimatorOption,
+                      dataLayoutOption,     newton3Option, interactionType, vecPatternOption,
+                      containerLayoutOption};
                   if (configuration.hasCompatibleValues()) {
                     searchSet.insert(configuration);
                   }

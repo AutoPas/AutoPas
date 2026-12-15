@@ -44,21 +44,28 @@ inline std::set<autopas::Configuration> generateAllValidConfigurations(
     const std::set<autopas::TraversalOption> &allowedTraversalOptions = autopas::TraversalOption::getAllOptions(),
     const std::set<autopas::LoadEstimatorOption> &allowedLoadEstimatorOptions =
         autopas::LoadEstimatorOption::getAllOptions(),
-        const std::set<autopas::DataLayoutOption> &allowedDataLayoutOptions = autopas::DataLayoutOption::getAllOptions(),
-        const std::set<autopas::DataLayoutOption> &allowedContainerLayoutOptions = autopas::DataLayoutOption::getAllOptions(),
+    const std::set<autopas::DataLayoutOption> &allowedDataLayoutOptions = autopas::DataLayoutOption::getAllOptions(),
+    const std::set<autopas::DataLayoutOption> &allowedContainerLayoutOptions =
+        autopas::DataLayoutOption::getAllOptions(),
     const std::set<autopas::Newton3Option> &allowedNewton3Options = autopas::Newton3Option::getAllOptions(),
     const std::set<double> &allowedCellSizeFactors = {0.5, 1.0, 1.5},
     const std::set<autopas::VectorizationPatternOption> &allowedVectorPatterns =
         autopas::VectorizationPatternOption::getAllOptions(),
     bool throwIfNone = true) {
+  auto effectiveContainerOptions = allowedContainerOptions;
+#ifdef AUTOPAS_ENABLE_KOKKOS
+  // TODO: Remove once particles are trivially copyable, i.e. ParticleBase does not have a virtual destructor.
+  effectiveContainerOptions.erase(autopas::ContainerOption::kokkosDirectSum);
+#endif
   const autopas::NumberSetFinite<double> csfs(allowedCellSizeFactors);
   if (interactionType == autopas::InteractionTypeOption::all) {
     std::set<autopas::Configuration> allConfigs;
     for (auto iType : autopas::InteractionTypeOption::getMostOptions()) {
       // Do not throw for individual interaction types, as only the union has to be non-empty.
       const auto configs = autopas::SearchSpaceGenerators::cartesianProduct(
-          allowedContainerOptions, allowedTraversalOptions, allowedLoadEstimatorOptions, allowedDataLayoutOptions, allowedContainerLayoutOptions,
-          allowedNewton3Options, &csfs, allowedVectorPatterns, iType, /*throwIfNone*/ false);
+          effectiveContainerOptions, allowedTraversalOptions, allowedLoadEstimatorOptions, allowedDataLayoutOptions,
+          allowedContainerLayoutOptions, allowedNewton3Options, &csfs, allowedVectorPatterns, iType,
+          /*throwIfNone*/ false);
       allConfigs.insert(configs.begin(), configs.end());
     }
     if (throwIfNone and allConfigs.empty()) {
@@ -66,9 +73,10 @@ inline std::set<autopas::Configuration> generateAllValidConfigurations(
     }
     return allConfigs;
   } else {
-    return autopas::SearchSpaceGenerators::cartesianProduct(
-        allowedContainerOptions, allowedTraversalOptions, allowedLoadEstimatorOptions, allowedDataLayoutOptions, allowedContainerLayoutOptions,
-        allowedNewton3Options, &csfs, allowedVectorPatterns, interactionType, throwIfNone);
+    return autopas::SearchSpaceGenerators::cartesianProduct(effectiveContainerOptions, allowedTraversalOptions,
+                                                            allowedLoadEstimatorOptions, allowedDataLayoutOptions,
+                                                            allowedContainerLayoutOptions, allowedNewton3Options, &csfs,
+                                                            allowedVectorPatterns, interactionType, throwIfNone);
   }
 }
 
@@ -109,7 +117,7 @@ inline std::optional<autopas::Configuration> getArbitraryConfiguration(
       dataLayoutOption.has_value() ? std::set<autopas::DataLayoutOption>{*dataLayoutOption}
                                    : autopas::DataLayoutOption::getAllOptions(),
       containerLayoutOption.has_value() ? std::set<autopas::DataLayoutOption>{*containerLayoutOption}
-                                                                : autopas::DataLayoutOption::getAllOptions(),
+                                        : autopas::DataLayoutOption::getAllOptions(),
       newton3Option.has_value() ? std::set<autopas::Newton3Option>{*newton3Option}
                                 : autopas::Newton3Option::getAllOptions(),
       cellSizeFactor.has_value() ? std::set<double>{*cellSizeFactor} : std::set<double>{0.5, 1.0, 1.5},
@@ -140,6 +148,10 @@ struct ContainerConfiguration {
    * The cell size factor.
    */
   double cellSizeFactor;
+  /*
+   * The data layout for the container
+   */
+  autopas::DataLayoutOption containerLayout;
 
   /**
    * Equality operator.
@@ -147,7 +159,8 @@ struct ContainerConfiguration {
    * @return
    */
   bool operator==(const ContainerConfiguration &rhs) const {
-    return container == rhs.container and cellSizeFactor == rhs.cellSizeFactor;
+    return container == rhs.container and containerLayout == rhs.containerLayout and
+           cellSizeFactor == rhs.cellSizeFactor;
   }
 
   /**
@@ -163,7 +176,8 @@ struct ContainerConfiguration {
    * @return
    */
   bool operator<(const ContainerConfiguration &rhs) const {
-    return std::tie(container, cellSizeFactor) < std::tie(rhs.container, rhs.cellSizeFactor);
+    return std::tie(container, containerLayout, cellSizeFactor) <
+           std::tie(rhs.container, rhs.containerLayout, rhs.cellSizeFactor);
   }
 
   /**
@@ -171,7 +185,8 @@ struct ContainerConfiguration {
    * @return
    */
   [[nodiscard]] std::string toString() const {
-    return "{Container: " + container.to_string() + " , CellSizeFactor: " + std::to_string(cellSizeFactor) + "}";
+    return "{Container: " + container.to_string() + ", ContainerLayout: " + containerLayout.to_string() +
+           " , CellSizeFactor: " + std::to_string(cellSizeFactor) + "}";
   }
 
   /**
@@ -181,7 +196,8 @@ struct ContainerConfiguration {
    * @return
    */
   [[nodiscard]] std::string toShortString() const {
-    std::string shortString = container.to_string() + "_csf_" + std::to_string(cellSizeFactor);
+    std::string shortString =
+        container.to_string() + "_layout_" + containerLayout.to_string() + "_csf_" + std::to_string(cellSizeFactor);
     std::ranges::replace(shortString, '-', '_');
     std::ranges::replace(shortString, '.', '_');
     return shortString;
@@ -197,8 +213,8 @@ struct ContainerConfiguration {
    */
   [[nodiscard]] std::optional<autopas::Configuration> generateFullConfig(
       std::optional<autopas::InteractionTypeOption> interactionType = std::nullopt, bool throwIfNone = true) const {
-    return getArbitraryConfiguration(interactionType, container, std::nullopt, std::nullopt, std::nullopt, std::nullopt, std::nullopt,
-                                     cellSizeFactor, std::nullopt, throwIfNone);
+    return getArbitraryConfiguration(interactionType, container, std::nullopt, std::nullopt, std::nullopt,
+                                     containerLayout, std::nullopt, cellSizeFactor, std::nullopt, throwIfNone);
   }
 };
 
@@ -217,19 +233,30 @@ inline std::ostream &operator<<(std::ostream &os, const ContainerConfiguration &
  * Intended to be used with the default arguments. If one is overridden, make sure you have a good reason and write down
  * why.
  * @param allowedContainerOptions By default, all options.
+ * @param allowedContainerLayoutOptions By default, all options.
  * @param allowedCellSizeFactors By default, {0.5, 1.0, 1.5}
  * @return
  */
 inline std::set<ContainerConfiguration> generateAllValidContainerConfigurations(
     const std::set<autopas::ContainerOption> &allowedContainerOptions = autopas::ContainerOption::getAllOptions(),
+    const std::set<autopas::DataLayoutOption> &allowedContainerLayoutOptions =
+        autopas::DataLayoutOption::getAllOptions(),
     const std::set<double> &allowedCellSizeFactors = {0.5, 1.0, 1.5}) {
   std::set<ContainerConfiguration> containerConfigs;
   for (const auto &containerOption : allowedContainerOptions) {
-    for (const auto csf : allowedCellSizeFactors) {
-      const ContainerConfiguration containerConfig{containerOption, csf};
-      // Keep this container configuration only if at least one valid full configuration exists for it.
-      if (containerConfig.generateFullConfig(std::nullopt, /*throwIfNone*/ false).has_value()) {
-        containerConfigs.insert(containerConfig);
+#ifdef AUTOPAS_ENABLE_KOKKOS
+    // TODO: Remove once particles are trivially copyable, i.e. ParticleBase does not have a virtual destructor.
+    if (containerOption == autopas::ContainerOption::kokkosDirectSum) {
+      continue;
+    }
+#endif
+    for (const auto containerLayout : allowedContainerLayoutOptions) {
+      for (const auto csf : allowedCellSizeFactors) {
+        const ContainerConfiguration containerConfig{containerOption, csf, containerLayout};
+        // Keep this container configuration only if at least one valid full configuration exists for it.
+        if (containerConfig.generateFullConfig(std::nullopt, /*throwIfNone*/ false).has_value()) {
+          containerConfigs.insert(containerConfig);
+        }
       }
     }
   }

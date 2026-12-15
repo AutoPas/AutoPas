@@ -50,7 +50,8 @@ TEST(OptionTest, parseContainerOptionsTest) {
       {autopas::ContainerOption::verletListsCells, "verletLists-cells"},
       {autopas::ContainerOption::linkedCellsReferences, "linkedCellsreferenc"},
       {autopas::ContainerOption::pairwiseVerletLists, "pairwiseVerlet"},
-      {autopas::ContainerOption::octree, "octree"}};
+      {autopas::ContainerOption::octree, "octree"},
+      {autopas::ContainerOption::kokkosDirectSum, "KokkosDirectSum"}};
 
   EXPECT_EQ(mapEnumString.size(), autopas::ContainerOption::getOptionNames().size());
 

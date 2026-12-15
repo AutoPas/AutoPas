@@ -34,15 +34,15 @@ void AutoPasConfigurationCommunicatorTest::testConfigsCommunication(const std::s
 TEST_F(AutoPasConfigurationCommunicatorTest, SerializationTest) {
   // Test pairwise configurations
   const auto pairwiseSearchSpace = autopas::SearchSpaceGenerators::cartesianProduct(
-      containerOptions, pairwiseTraversalOptions, loadEstimatorOptions, dataLayoutOptions, newton3Options,
-      &cellSizeFactors, vecPatternOptions, autopas::InteractionTypeOption::pairwise);
+      containerOptions, pairwiseTraversalOptions, loadEstimatorOptions, dataLayoutOptions, containerLayoutOptions,
+      newton3Options, &cellSizeFactors, vecPatternOptions, autopas::InteractionTypeOption::pairwise);
 
   testConfigsCommunication(pairwiseSearchSpace);
 
   // Test triwise configurations
   const auto triwiseSearchSpace = autopas::SearchSpaceGenerators::cartesianProduct(
-      containerOptions, triwiseTraversalOptions, loadEstimatorOptions, dataLayoutOptions, newton3Options,
-      &cellSizeFactors, vecPatternOptions, autopas::InteractionTypeOption::triwise);
+      containerOptions, triwiseTraversalOptions, loadEstimatorOptions, dataLayoutOptions, containerLayoutOptions,
+      newton3Options, &cellSizeFactors, vecPatternOptions, autopas::InteractionTypeOption::triwise);
 
   testConfigsCommunication(triwiseSearchSpace);
 }

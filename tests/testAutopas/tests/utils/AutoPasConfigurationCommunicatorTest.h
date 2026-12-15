@@ -27,6 +27,7 @@ class AutoPasConfigurationCommunicatorTest : public AutoPasTestBase {
   const std::set<autopas::ContainerOption> containerOptions = autopas::ContainerOption::getMostOptions();
   const std::set<autopas::LoadEstimatorOption> loadEstimatorOptions = autopas::LoadEstimatorOption::getMostOptions();
   const std::set<autopas::DataLayoutOption> dataLayoutOptions = autopas::DataLayoutOption::getMostOptions();
+  const std::set<autopas::DataLayoutOption> containerLayoutOptions = autopas::DataLayoutOption::getMostOptions();
   const std::set<autopas::Newton3Option> newton3Options = autopas::Newton3Option::getMostOptions();
   const autopas::NumberSetFinite<double> cellSizeFactors = {0.5, 1.0, 1.5};
   const std::set<autopas::TraversalOption> pairwiseTraversalOptions =

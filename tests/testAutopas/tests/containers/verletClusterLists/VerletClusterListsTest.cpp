@@ -546,7 +546,8 @@ TEST_F(VerletClusterListsTest, testInteractionsDifferentTowersPerInteractionLeng
   const auto configurations = generateAllValidConfigurations(
       autopas::InteractionTypeOption::pairwise, {autopas::ContainerOption::verletClusterLists},
       autopas::TraversalOption::getAllOptions(), autopas::LoadEstimatorOption::getAllOptions(),
-      {autopas::DataLayoutOption::aos}, {autopas::DataLayoutOption::aos}, autopas::Newton3Option::getAllOptions(), {1.});
+      {autopas::DataLayoutOption::aos}, {autopas::DataLayoutOption::aos}, autopas::Newton3Option::getAllOptions(),
+      {1.});
   for (const auto &configuration : configurations) {
     SCOPED_TRACE(configuration.toShortString(false));
     autopas::VerletClusterLists<ParticleFP64> verletClusterLists(boxMin, boxMax, cutoff, skin, clusterSize,

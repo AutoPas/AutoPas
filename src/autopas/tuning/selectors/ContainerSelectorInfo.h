@@ -30,8 +30,7 @@ class ContainerSelectorInfo {
         aosSortingThresholdFallback(0),
         soaSortingThresholdFallback(0),
         loadEstimator(LoadEstimatorOption::none),
-        dataLayout(DataLayoutOption::aos)
-        {}
+        dataLayout(DataLayoutOption::aos) {}
 
   /**
    * Constructor.
@@ -53,7 +52,8 @@ class ContainerSelectorInfo {
   explicit ContainerSelectorInfo(const std::array<double, 3> &boxMin, const std::array<double, 3> &boxMax,
                                  double cutoff, double cellSizeFactor, double verletSkin,
                                  unsigned int verletClusterSize, size_t aosSortingThresholdFallback,
-                                 size_t soaSortingThresholdFallback, LoadEstimatorOption loadEstimator, DataLayoutOption layout = DataLayoutOption::aos)
+                                 size_t soaSortingThresholdFallback, LoadEstimatorOption loadEstimator,
+                                 DataLayoutOption layout = DataLayoutOption::aos)
       : boxMin(boxMin),
         boxMax(boxMax),
         cutoff(cutoff),
@@ -63,8 +63,7 @@ class ContainerSelectorInfo {
         aosSortingThresholdFallback(aosSortingThresholdFallback),
         soaSortingThresholdFallback(soaSortingThresholdFallback),
         loadEstimator(loadEstimator),
-        dataLayout(layout)
-        {}
+        dataLayout(layout) {}
 
   /**
    * Equality between ContainerSelectorInfo
@@ -75,7 +74,8 @@ class ContainerSelectorInfo {
     return cellSizeFactor == other.cellSizeFactor and verletSkin == other.verletSkin and
            verletClusterSize == other.verletClusterSize and
            aosSortingThresholdFallback == other.aosSortingThresholdFallback and
-           soaSortingThresholdFallback == other.soaSortingThresholdFallback and loadEstimator == other.loadEstimator and dataLayout == other.dataLayout;
+           soaSortingThresholdFallback == other.soaSortingThresholdFallback and loadEstimator == other.loadEstimator and
+           dataLayout == other.dataLayout;
   }
 
   /**

@@ -20,6 +20,10 @@
 #include "autopas/containers/verletListsCellBased/verletListsCells/neighborLists/VLCAllCellsNeighborList.h"
 #include "autopas/containers/verletListsCellBased/verletListsCells/neighborLists/VLCCellPairNeighborList.h"
 
+#ifdef AUTOPAS_ENABLE_KOKKOS
+#include "autopas/containers/kokkos/directSum/KokkosDirectSum.h"
+#endif
+
 namespace autopas {
 /**
  * Will execute the passed function body with the static container type of container.
@@ -52,6 +56,17 @@ decltype(auto) withStaticContainerType(ParticleContainerInterface<Particle_T> &c
       return function(dynamic_cast<VarVerletLists<Particle_T, VerletNeighborListAsBuild<Particle_T>> &>(container));
     case ContainerOption::octree:
       return function(dynamic_cast<Octree<Particle_T> &>(container));
+#ifdef AUTOPAS_ENABLE_KOKKOS
+    case ContainerOption::kokkosDirectSum:
+      if constexpr (utils::kokkos::isKokkosCompatibleParticle<Particle_T>) {
+        return function(dynamic_cast<KokkosDirectSum<Particle_T> &>(container));
+      } else {
+        // Discarded at compile time, so KokkosDirectSum<Particle_T> (and its trivial copyability requirement) is never
+        // instantiated for incompatible particles. Should be unreachable, as container creation is equally guarded.
+        utils::ExceptionHandler::exception(
+            "KokkosDirectSum requires trivially copyable particles, but the current particle type is not.");
+      }
+#endif
   }
   utils::ExceptionHandler::exception("Unknown type of container in StaticContainerSelector.h. Type: {}",
                                      container.getContainerType());

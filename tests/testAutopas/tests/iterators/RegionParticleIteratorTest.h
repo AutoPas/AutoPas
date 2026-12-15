@@ -38,6 +38,7 @@ class RegionParticleIteratorTestOne : public RegionParticleIteratorTestBase,
       auto [containerConfig, testConstIterators, priorForceCalc, behavior] = static_cast<ParamType>(info.param);
       std::string str;
       str += containerConfig.container.to_string() + "_";
+      str += containerConfig.containerLayout.to_string() + "_";
       str += std::string{"csf"} + "_" + std::to_string(containerConfig.cellSizeFactor);
       str += testConstIterators ? "_const" : "_nonConst";
       str += priorForceCalc ? "_priorForceCalc" : "_noPriorForceCalc";
@@ -58,6 +59,7 @@ class RegionParticleIteratorTestTwo : public RegionParticleIteratorTestBase,
       auto containerOption = static_cast<ParamType>(info.param);
       std::string str;
       str += containerOption.container.to_string() + "_";
+      str += containerOption.containerLayout.to_string() + "_";
       str += std::string{"csf"} + "_" + std::to_string(containerOption.cellSizeFactor);
       std::replace(str.begin(), str.end(), '-', '_');
       std::replace(str.begin(), str.end(), '.', '_');

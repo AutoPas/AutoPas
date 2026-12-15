@@ -178,7 +178,6 @@ class TestParticle : public ParticleFP64 {
   }
   TestParticle(const TestParticle &testParticle) : ParticleFP64(testParticle) { ++numParticles; }
 
-  KOKKOS_FUNCTION
   ~TestParticle() override { --numParticles; }
   using SoAArraysType = autopas::utils::SoAType<TestParticle *, unsigned long /*id*/, double /*x*/, double /*y*/,
                                                 double /*z*/, double /*fx*/, double /*fy*/, double /*fz*/,

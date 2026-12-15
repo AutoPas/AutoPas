@@ -66,8 +66,8 @@ void testIterateTriwiseSteps(std::vector<Molecule> &particlesContainerOwned,
   // Get a search space consisting of all valid configurations with the appropriate container, csf, data layout, and n3.
   const auto searchSpace = generateAllValidConfigurations(
       autopas::InteractionTypeOption::triwise, {containerConfig.container}, autopas::TraversalOption::getAllOptions(),
-      autopas::LoadEstimatorOption::getAllOptions(), {dataLayout}, {n3}, {containerConfig.cellSizeFactor},
-      autopas::VectorizationPatternOption::getAllOptions(), /*throwIfNone*/ false);
+      autopas::LoadEstimatorOption::getAllOptions(), {dataLayout}, {containerConfig.containerLayout}, {n3},
+      {containerConfig.cellSizeFactor}, autopas::VectorizationPatternOption::getAllOptions(), /*throwIfNone*/ false);
   // Sanity check
   if (searchSpace.empty()) {
     FAIL() << "No valid configuration exists for " << containerConfig << " with Data Layout " << dataLayout
@@ -338,7 +338,8 @@ std::vector<RemainderTraversalDirectTest3B::ParamType> getDirectTestParams() {
     for (const auto dataLayout : std::set<autopas::DataLayoutOption>{autopas::DataLayoutOption::aos}) {
       for (const auto n3 : autopas::Newton3Option::getAllOptions()) {
         if (getArbitraryConfiguration(autopas::InteractionTypeOption::triwise, containerConfig.container, std::nullopt,
-                                      std::nullopt, dataLayout, n3, containerConfig.cellSizeFactor, std::nullopt,
+                                      std::nullopt, dataLayout, containerConfig.containerLayout, n3,
+                                      containerConfig.cellSizeFactor, std::nullopt,
                                       /*throwIfNone*/ false)
                 .has_value()) {
           params.emplace_back(containerConfig, dataLayout, n3);
@@ -377,7 +378,8 @@ void testRemainderTraversal3B(const std::vector<Molecule> &particles, const std:
   // candidates and let the logicHandler find one.
   const auto searchSpace = generateAllValidConfigurations(
       autopas::InteractionTypeOption::triwise, {containerConfig.container}, autopas::TraversalOption::getAllOptions(),
-      autopas::LoadEstimatorOption::getAllOptions(), {dataLayout}, {n3}, {containerConfig.cellSizeFactor});
+      autopas::LoadEstimatorOption::getAllOptions(), {dataLayout}, {containerConfig.containerLayout}, {n3},
+      {containerConfig.cellSizeFactor});
   auto tunerManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
   tunerManager->addAutoTuner(
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, verletRebuildFrequency, ""),

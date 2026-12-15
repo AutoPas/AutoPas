@@ -397,7 +397,12 @@ TEST_F(TuningManagerTest, testAllConfigurations) {
       .WillRepeatedly(
           testing::WithArgs<0, 1>(testing::Invoke([](auto &cell, auto &buf) { buf.resizeArrays(cell.size()); })));
 
-  const auto searchSpace = generateAllValidConfigurations(autopas::InteractionTypeOption::pairwise);
+  const auto searchSpace = generateAllValidConfigurations(
+      autopas::InteractionTypeOption::pairwise, autopas::ContainerOption::getAllOptions(),
+      autopas::TraversalOption::getAllOptions(), autopas::LoadEstimatorOption::getAllOptions(),
+      autopas::DataLayoutOption::getAllOptions(),
+      // TODO: Adapt the manually counted configurations to tuning over container layouts once that is fully supported.
+      {autopas::DataLayoutOption::aos});
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
   auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
   tuningManager->addAutoTuner(
@@ -490,11 +495,20 @@ TEST_F(TuningManagerTest, testAllConfigurations) {
 
   // --------------- Check that the manually determined values above match that automatically generated ---------------
 
+  const auto testContainers = [] {
+    auto containerOptions = autopas::ContainerOption::getAllOptions();
+#ifdef AUTOPAS_ENABLE_KOKKOS
+    // TODO: Remove once particles are trivially copyable, i.e. ParticleBase does not have a virtual destructor.
+    containerOptions.erase(autopas::ContainerOption::kokkosDirectSum);
+#endif
+    return containerOptions;
+  }();
+
   // check that there is an entry for every container.
-  ASSERT_EQ(configsPerContainer.size(), autopas::ContainerOption::getAllOptions().size());
+  ASSERT_EQ(configsPerContainer.size(), testContainers.size());
 
   // Check that there are the correct number of configurations per container, and print detailed breakdowns if not.
-  for (const auto &container : autopas::ContainerOption::getAllOptions()) {
+  for (const auto &container : testContainers) {
     const auto expectedNumConfigs = configsPerContainer.at(container);
 
     const auto actualNumConfigs =

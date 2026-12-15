@@ -71,5 +71,13 @@ TEST_P(ParticleCounterTest, testGetNumberOfParticles) {
   }
 }
 
-INSTANTIATE_TEST_SUITE_P(Generated, ParticleCounterTest, ::testing::ValuesIn(autopas::ContainerOption::getAllOptions()),
+INSTANTIATE_TEST_SUITE_P(Generated, ParticleCounterTest, ::testing::ValuesIn([] {
+                           auto containerOptions = autopas::ContainerOption::getAllOptions();
+#ifdef AUTOPAS_ENABLE_KOKKOS
+                           // TODO: Remove once particles are trivially copyable, i.e. ParticleBase does not have a
+                           // virtual destructor.
+                           containerOptions.erase(autopas::ContainerOption::kokkosDirectSum);
+#endif
+                           return containerOptions;
+                         }()),
                          toString);
