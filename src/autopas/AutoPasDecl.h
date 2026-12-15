@@ -150,7 +150,7 @@ class AutoPas {
    */
   void finalize() {
     if (not _externalMPICommunicator) {
-      AutoPas_MPI_Comm_free(&_tuningStrategyFactoryInfo.autopasMpiCommunicator);
+      AutoPas_MPI_Comm_free(&_MPICommunicator);
     }
   }
 
@@ -1153,20 +1153,20 @@ class AutoPas {
   }
 
 // Only define the interface for the MPI communicator if AUTOPAS_INCLUDE_MPI=ON
-// The internal implementation will use _autopasMPICommunicator with WrapMPI regardless of AUTOPAS_INCLUDE_MPI
+// The internal implementation will use _MPICommunicator with WrapMPI regardless of AUTOPAS_INCLUDE_MPI
 #if defined(AUTOPAS_INCLUDE_MPI)
   /**
    * Setter for the MPI communicator that AutoPas uses for potential MPI calls.
    * If not set, MPI_COMM_WORLD will be used.
    * @param comm: communicator (handle)
    */
-  void setMPICommunicator(MPI_Comm comm) { _tuningStrategyFactoryInfo.autopasMpiCommunicator = comm; }
+  void setMPICommunicator(MPI_Comm comm) { _MPICommunicator = comm; }
 
   /**
    * Getter for the AutoPas MPI communicator
    * @return communicator
    */
-  MPI_Comm getMPICommunicator() { return _tuningStrategyFactoryInfo.autopasMpiCommunicator; }
+  MPI_Comm getMPICommunicator() { return _MPICommunicator; }
 #endif
 
   /**
@@ -1335,6 +1335,10 @@ class AutoPas {
    * TuningManager which contains all the AutoTuner objects and coordinates them.
    */
   std::shared_ptr<TuningManager> _tuningManager;
+  /**
+   * MPI Communicator used within AutoPas.
+   */
+  AutoPas_MPI_Comm _MPICommunicator{AUTOPAS_MPI_COMM_NULL};
   /**
    * Stores whether the mpi communicator was provided externally or not
    */

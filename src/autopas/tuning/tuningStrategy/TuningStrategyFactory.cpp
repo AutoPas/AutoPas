@@ -23,6 +23,7 @@ namespace autopas::TuningStrategyFactory {
 std::unique_ptr<TuningStrategyInterface> generateTuningStrategy(const std::set<Configuration> &searchSpace,
                                                                 const TuningStrategyOption tuningStrategyOption,
                                                                 const TuningStrategyFactoryInfo &info,
+                                                                const AutoPas_MPI_Comm comm,
                                                                 const InteractionTypeOption interactionType,
                                                                 const std::string &outputSuffix) {
   std::unique_ptr<TuningStrategyInterface> tuningStrategy = nullptr;
@@ -67,8 +68,8 @@ std::unique_ptr<TuningStrategyInterface> generateTuningStrategy(const std::set<C
                    "problems.");
       }
       tuningStrategy = std::make_unique<MPIParallelizedStrategy>(
-          MPIParallelizedStrategy::createFallBackConfiguration(searchSpace, interactionType),
-          info.autopasMpiCommunicator, info.mpiTuningMaxDifferenceForBucket, info.mpiTuningWeightForMaxDensity);
+          MPIParallelizedStrategy::createFallBackConfiguration(searchSpace, interactionType), comm,
+          info.mpiTuningMaxDifferenceForBucket, info.mpiTuningWeightForMaxDensity);
       break;
     }
 

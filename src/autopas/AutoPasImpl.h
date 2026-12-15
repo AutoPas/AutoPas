@@ -60,8 +60,8 @@ void AutoPas<Particle_T>::init() {
     AutoPasLog(INFO, "Compiled with  : {}", utils::CompileInfo::getCompilerInfo());
   }
 
-  if (_tuningStrategyFactoryInfo.autopasMpiCommunicator == AUTOPAS_MPI_COMM_NULL) {
-    AutoPas_MPI_Comm_dup(AUTOPAS_MPI_COMM_WORLD, &_tuningStrategyFactoryInfo.autopasMpiCommunicator);
+  if (_MPICommunicator == AUTOPAS_MPI_COMM_NULL) {
+    AutoPas_MPI_Comm_dup(AUTOPAS_MPI_COMM_WORLD, &_MPICommunicator);
   } else {
     _externalMPICommunicator = true;
   }
@@ -83,7 +83,7 @@ void AutoPas<Particle_T>::init() {
     }
   }();
 
-  _tuningManager = std::make_shared<TuningManager>(_autoTunerInfo, _tuningStrategyFactoryInfo.autopasMpiCommunicator);
+  _tuningManager = std::make_shared<TuningManager>(_autoTunerInfo, _MPICommunicator);
   // Create autotuners for each interaction type
   for (const auto &interactionType : _allowedInteractionTypeOptions) {
     const auto searchSpace = SearchSpaceGenerators::cartesianProduct(
@@ -95,7 +95,7 @@ void AutoPas<Particle_T>::init() {
     tuningStrategies.reserve(_tuningStrategyOptions.size());
     for (const auto &strategy : _tuningStrategyOptions) {
       tuningStrategies.emplace_back(TuningStrategyFactory::generateTuningStrategy(
-          searchSpace, strategy, _tuningStrategyFactoryInfo, interactionType, _outputSuffix));
+          searchSpace, strategy, _tuningStrategyFactoryInfo, _MPICommunicator, interactionType, _outputSuffix));
     }
     if (_useTuningStrategyLoggerProxy) {
       tuningStrategies.emplace_back(std::make_unique<TuningStrategyLogger>(_outputSuffix));
