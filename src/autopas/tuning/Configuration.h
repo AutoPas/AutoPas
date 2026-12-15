@@ -11,6 +11,8 @@
 #include <type_traits>
 #include <utility>
 
+#include "autopas/containers/CompatibleCellSizeFactors.h"
+#include "autopas/containers/CompatibleContainerLayouts.h"
 #include "autopas/containers/CompatibleLoadEstimators.h"
 #include "autopas/containers/CompatibleTraversals.h"
 #include "autopas/containers/CompatibleVectorizationPattern.h"

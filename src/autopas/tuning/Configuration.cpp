@@ -6,7 +6,6 @@
 
 #include "Configuration.h"
 
-#include "autopas/containers/CompatibleCellSizeFactors.h"
 #include "autopas/utils/StringUtils.h"
 
 std::string autopas::Configuration::toString() const {
@@ -107,6 +106,13 @@ bool autopas::Configuration::hasCompatibleValues() const {
   const auto allowedVecPatterns =
       compatibleVectorizationPattern::allCompatibleVectorizationPattern(container, dataLayout);
   if (allowedVecPatterns.find(vecPattern) == allowedVecPatterns.end()) {
+    return false;
+  }
+
+  // Check if the container supports the container layout. The container layout is only meaningful for Kokkos
+  // containers; all others only support the AoS default.
+  const auto allowedContainerLayouts = compatibleContainerLayouts::allCompatibleContainerLayouts(container);
+  if (not allowedContainerLayouts.contains(containerLayout)) {
     return false;
   }
 
