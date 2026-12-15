@@ -6,7 +6,6 @@
 
 #include "RuleBasedTuningTest.h"
 
-#ifdef AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -14,11 +13,7 @@
 
 #include "autopas/tuning/searchSpace/EvidenceCollection.h"
 #include "autopas/tuning/tuningStrategy/LiveInfo.h"
-#endif
-
-TEST_F(RuleBasedTuningTest, testParser) {}
-
-#ifdef AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING
+#include "testingHelpers/GenerateValidConfigurations.h"
 
 namespace {
 std::string writeTempRuleFile(const std::string &fileName, const std::string &content) {
@@ -42,6 +37,7 @@ autopas::LiveInfo makeLiveInfo(size_t numOwnedParticles) {
  * nothing.
  */
 TEST_F(RuleBasedTuningTest, testResetFiltersOnceAndPreservesOrderAcrossPhases) {
+#ifdef AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING
   const std::string ruleFile = writeTempRuleFile("autopas_rbt_test_filter.rule", R"(
 if numOwnedParticles > 100:
   [container="LinkedCells"] >= [container="DirectSum"];
@@ -51,24 +47,14 @@ if numOwnedParticles < 50:
 endif
 )");
 
-  const autopas::Configuration lcConfig{
-      autopas::ContainerOption::linkedCells,    1.0,
-      autopas::TraversalOption::lc_c08,         autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::soa,           autopas::Newton3Option::enabled,
-      autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::p1xVec};
-  const autopas::Configuration dsConfig{
-      autopas::ContainerOption::directSum,      1.0,
-      autopas::TraversalOption::ds_sequential,  autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,           autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::NA};
-  const autopas::Configuration vlConfig{autopas::ContainerOption::verletLists,
-                                        1.0,
-                                        autopas::TraversalOption::vl_list_iteration,
-                                        autopas::LoadEstimatorOption::none,
-                                        autopas::DataLayoutOption::aos,
-                                        autopas::Newton3Option::disabled,
-                                        autopas::InteractionTypeOption::pairwise,
-                                        autopas::VectorizationPatternOption::NA};
+  const autopas::Configuration lcConfig =
+      getArbitraryConfiguration(autopas::InteractionTypeOption::pairwise, autopas::ContainerOption::linkedCells)
+          .value();
+  const autopas::Configuration dsConfig =
+      getArbitraryConfiguration(autopas::InteractionTypeOption::pairwise, autopas::ContainerOption::directSum).value();
+  const autopas::Configuration vlConfig =
+      getArbitraryConfiguration(autopas::InteractionTypeOption::pairwise, autopas::ContainerOption::verletLists)
+          .value();
 
   const std::set<autopas::Configuration> searchSpace{lcConfig, dsConfig, vlConfig};
   autopas::RuleBasedTuning strategy{searchSpace, /*verifyModeEnabled=*/false, ruleFile};
@@ -95,6 +81,9 @@ endif
   EXPECT_EQ(queuePhase1, expectedPhase1);
 
   std::filesystem::remove(ruleFile);
+#else
+  GTEST_SKIP_("AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING is set to OFF.");
+#endif
 }
 
 /**
@@ -102,21 +91,17 @@ endif
  * the queue is left untouched.
  */
 TEST_F(RuleBasedTuningTest, testHarshRulesLeaveQueueUntouched) {
+#ifdef AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING
   const std::string ruleFile = writeTempRuleFile("autopas_rbt_test_harsh.rule", R"(
 [container="LinkedCells"] >= [container="DirectSum"];
 [container="DirectSum"] >= [container="LinkedCells"];
 )");
 
-  const autopas::Configuration lcConfig{
-      autopas::ContainerOption::linkedCells,    1.0,
-      autopas::TraversalOption::lc_c08,         autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,           autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::NA};
-  const autopas::Configuration dsConfig{
-      autopas::ContainerOption::directSum,      1.0,
-      autopas::TraversalOption::ds_sequential,  autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,           autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::NA};
+  const autopas::Configuration lcConfig =
+      getArbitraryConfiguration(autopas::InteractionTypeOption::pairwise, autopas::ContainerOption::linkedCells)
+          .value();
+  const autopas::Configuration dsConfig =
+      getArbitraryConfiguration(autopas::InteractionTypeOption::pairwise, autopas::ContainerOption::directSum).value();
 
   const std::set<autopas::Configuration> searchSpace{lcConfig, dsConfig};
   autopas::RuleBasedTuning strategy{searchSpace, /*verifyModeEnabled=*/false, ruleFile};
@@ -129,6 +114,9 @@ TEST_F(RuleBasedTuningTest, testHarshRulesLeaveQueueUntouched) {
   EXPECT_EQ(queue, originalQueue);
 
   std::filesystem::remove(ruleFile);
+#else
+  GTEST_SKIP_("AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING is set to OFF.");
+#endif
 }
 
 /**
@@ -136,22 +124,18 @@ TEST_F(RuleBasedTuningTest, testHarshRulesLeaveQueueUntouched) {
  * Additionally, it keeps track of total tuning time and tuning time that would have been skipped if not in verify mode.
  */
 TEST_F(RuleBasedTuningTest, testVerifyModeDetectsViolationAcrossPhase) {
+#ifdef AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING
   const std::string ruleFile = writeTempRuleFile("autopas_rbt_test_verify.rule", R"(
 if numOwnedParticles > 100:
   [container="LinkedCells"] >= [container="DirectSum"];
 endif
 )");
 
-  const autopas::Configuration lcConfig{
-      autopas::ContainerOption::linkedCells,    1.0,
-      autopas::TraversalOption::lc_c08,         autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,           autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::NA};
-  const autopas::Configuration dsConfig{
-      autopas::ContainerOption::directSum,      1.0,
-      autopas::TraversalOption::ds_sequential,  autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,           autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::NA};
+  const autopas::Configuration lcConfig =
+      getArbitraryConfiguration(autopas::InteractionTypeOption::pairwise, autopas::ContainerOption::linkedCells)
+          .value();
+  const autopas::Configuration dsConfig =
+      getArbitraryConfiguration(autopas::InteractionTypeOption::pairwise, autopas::ContainerOption::directSum).value();
 
   size_t errorCount = 0;
   autopas::RuleBasedTuning::PrintTuningErrorFunType errorPrinter =
@@ -183,25 +167,24 @@ endif
   EXPECT_EQ(strategy.getLifetimeWouldHaveSkippedTuningTime(), 50);
 
   std::filesystem::remove(ruleFile);
+#else
+  GTEST_SKIP_("AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING is set to OFF.");
+#endif
 }
 
 TEST_F(RuleBasedTuningTest, testRecompilesWhenLiveInfoSignatureChanges) {
+#ifdef AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING
   const std::string ruleFile = writeTempRuleFile("autopas_rbt_test_sig_change.rule", R"(
 if numOwnedParticles > 100:
   [container="LinkedCells"] >= [container="DirectSum"];
 endif
 )");
 
-  const autopas::Configuration lcConfig{
-      autopas::ContainerOption::linkedCells,    1.0,
-      autopas::TraversalOption::lc_c08,         autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,           autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::NA};
-  const autopas::Configuration dsConfig{
-      autopas::ContainerOption::directSum,      1.0,
-      autopas::TraversalOption::ds_sequential,  autopas::LoadEstimatorOption::none,
-      autopas::DataLayoutOption::aos,           autopas::Newton3Option::disabled,
-      autopas::InteractionTypeOption::pairwise, autopas::VectorizationPatternOption::NA};
+  const autopas::Configuration lcConfig =
+      getArbitraryConfiguration(autopas::InteractionTypeOption::pairwise, autopas::ContainerOption::linkedCells)
+          .value();
+  const autopas::Configuration dsConfig =
+      getArbitraryConfiguration(autopas::InteractionTypeOption::pairwise, autopas::ContainerOption::directSum).value();
 
   const std::set<autopas::Configuration> searchSpace{lcConfig, dsConfig};
   autopas::RuleBasedTuning strategy{searchSpace, /*verifyModeEnabled=*/false, ruleFile};
@@ -223,6 +206,7 @@ endif
   EXPECT_EQ(queue1, std::vector<autopas::Configuration>{lcConfig});
 
   std::filesystem::remove(ruleFile);
+#else
+  GTEST_SKIP_("AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING is set to OFF.");
+#endif
 }
-
-#endif  // AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING

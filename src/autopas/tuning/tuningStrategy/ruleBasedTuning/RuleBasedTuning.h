@@ -178,6 +178,9 @@ class RuleBasedTuning : public TuningStrategyInterface {
    */
   long _wouldHaveSkippedTuningTime{0};
 
+  /**
+   * Helper for printing tuning error when running in verification mode.
+   */
   PrintTuningErrorFunType _tuningErrorPrinter{};
 
   /**
@@ -190,6 +193,10 @@ class RuleBasedTuning : public TuningStrategyInterface {
    */
   RuleVM::Program _compiledProgram{};
 
+  /**
+   * Vector of rule statements. An example of such a statement is:
+   * '[container=LinkedCells, newton3=enabled] >= [container=DirectSum] with same cellSizeFactor'
+   */
   std::vector<RuleSyntax::ConfigurationOrder> _configurationOrders{};
 
   /**
@@ -203,16 +210,39 @@ class RuleBasedTuning : public TuningStrategyInterface {
   bool _programCompiled{false};
 #endif
 
+  /**
+   * Original search space that rule based tuning gets as an input.
+   */
   std::list<Configuration> _originalSearchSpace{};
+
+  /**
+   * Set of configurations rejected by rule based tuning.
+   */
   std::set<Configuration> _removedConfigurations{};
 
+  /**
+   * Rule file name.
+   */
   std::string _ruleFileName{};
 
+  /**
+   * Keeps track of actual traversal times for each configuration for verification when running in verification mode.
+   */
   std::unordered_map<Configuration, long, ConfigHash> _traversalTimes{};
 
+  /**
+   * Accumulates total time spend tuning.
+   */
   long _tuningTimeLifetime{0};
+
+  /**
+   * Accumulates additional tuning time when running in verification mode.
+   */
   long _wouldHaveSkippedTuningTimeLifetime{0};
 
+  /**
+   * Current live info that is used when applying rules.
+   */
   LiveInfo _currentLiveInfo{};
 };
 }  // namespace autopas

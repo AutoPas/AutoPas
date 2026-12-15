@@ -94,9 +94,6 @@ bool RuleBasedTuning::optimizeSuggestions(std::vector<Configuration> &configQueu
                                           const EvidenceCollection &evidenceCollection) {
   // Rules only depend on LiveInfo (updated at the start of a tuning phase) and the rule file,
   // so reset() already applied them for the whole tuning phase.
-  AutoPasLog(TRACE,
-             "RuleBasedTuning: optimizeSuggestions called. This method does nothing, as reset() already updated the "
-             "config-queue.");
   // RuleBasedTuning does no intentional config wipes to stop the tuning phase
   return false;
 }
