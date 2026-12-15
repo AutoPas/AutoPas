@@ -93,9 +93,6 @@ namespace mdLib {
  * scheme.
  * Note: This functor only supports aligned SoAs. A version that also supports unaligned SoAs can be found here:
  * https://github.com/AutoPas/AutoPas/commit/2ccd4f57333e219f237e64e21b00b7a34ecca5fe
- * @note SoA calls that process particles require SIMD-aligned views of every participating cell.
- * A final partial block may only extend into constructed SoA padding. A view ending inside a cell
- * is supported when its length is a multiple of the SIMD lane count.
  * @tparam Particle_T The type of particle.
  * @tparam useMixing Switch for the functor to be used with multiple particle types.
  * If set to false, _epsilon and _sigma need to be set and the constructor with PPL can be omitted.
@@ -284,7 +281,11 @@ class AxilrodTellerMutoFunctorHWY
   void SoAFunctorSingle(autopas::SoAView<SoAArraysType> soa, bool newton3) final {
     if (soa.size() <= 2) return;
 
-    validateView(soa);
+    // check if the position, force and ownership SoAs are aligned to enable aligned vector loads
+    const bool alignedVectors = areAllSoAsAligned(soa);
+    if (not alignedVectors) {
+      throw autopas::utils::ExceptionHandler::AutoPasException("AxilrodTellerMutoFunctorHWY only allows aligned SoAs.");
+    }
 
     SoAFunctorSingleImpl(soa);
   }
@@ -292,8 +293,11 @@ class AxilrodTellerMutoFunctorHWY
   void SoAFunctorPair(autopas::SoAView<SoAArraysType> soa1, autopas::SoAView<SoAArraysType> soa2, bool newton3) final {
     if (soa1.size() == 0 || soa2.size() == 0) return;
 
-    validateView(soa1);
-    validateView(soa2);
+    // check if the position, force and ownership SoAs are aligned to enable aligned vector loads
+    const bool alignedVectors = areAllSoAsAligned(soa1, soa2);
+    if (not alignedVectors) {
+      throw autopas::utils::ExceptionHandler::AutoPasException("AxilrodTellerMutoFunctorHWY only allows aligned SoAs.");
+    }
 
     if (newton3) {
       SoAFunctorPairImpl</*newton3*/ true>(soa1, soa2);
@@ -306,9 +310,11 @@ class AxilrodTellerMutoFunctorHWY
                         autopas::SoAView<SoAArraysType> soa3, bool newton3) final {
     if (soa1.size() == 0 || soa2.size() == 0 || soa3.size() == 0) return;
 
-    validateView(soa1);
-    validateView(soa2);
-    validateView(soa3);
+    // check if the position, force and ownership SoAs are aligned to enable aligned vector loads
+    const bool alignedVectors = areAllSoAsAligned(soa1, soa2, soa3);
+    if (not alignedVectors) {
+      throw autopas::utils::ExceptionHandler::AutoPasException("AxilrodTellerMutoFunctorHWY only allows aligned SoAs.");
+    }
 
     if (newton3) {
       SoAFunctorTripleImpl</*newton3*/ true>(soa1, soa2, soa3);
@@ -776,8 +782,7 @@ class AxilrodTellerMutoFunctorHWY
         for (unsigned int k = 0; k < blockEnd; k += _vecLengthDouble) {
           const auto numLanesToProcess = std::min(_vecLengthDouble, static_cast<size_t>(blockEnd - k));
 
-          handleKLoopBody</*LowerPackedTrianglePB1*/ true, /*LowerPackedTrianglePB2*/ false,
-                          /*newton3*/ newton3,
+          handleKLoopBody</*LowerPackedTrianglePB1*/ true, /*LowerPackedTrianglePB2*/ false, /*newton3*/ newton3,
                           /*newton3Kernel*/ newton3>(
               i, j, k, const_nu, intraSoA2PairDists, interSoA1SoA2PairDists, ownedStatePtr2, typeptr1, typeptr2,
               typeptr2, distXIJVec, distYIJVec, distZIJVec, distSquaredIJVec, invR5IJVec, fXAccI, fYAccI, fZAccI,
@@ -833,8 +838,7 @@ class AxilrodTellerMutoFunctorHWY
         for (unsigned int k = 0; k < blockEnd; k += _vecLengthDouble) {
           const auto numLanesToProcess = std::min(_vecLengthDouble, static_cast<size_t>(blockEnd - k));
 
-          handleKLoopBody</*LowerPackedTrianglePB1*/ false, /*LowerPackedTrianglePB2*/ false,
-                          /*newton3*/ newton3,
+          handleKLoopBody</*LowerPackedTrianglePB1*/ false, /*LowerPackedTrianglePB2*/ false, /*newton3*/ newton3,
                           /*newton3Kernel*/ true>(
               i, j, k, const_nu, interSoA1SoA2PairDists, interSoA1SoA2PairDists, ownedStatePtr2, typeptr1, typeptr1,
               typeptr2, distXIJVec, distYIJVec, distZIJVec, distSquaredIJVec, invR5IJVec, fXAccI, fYAccI, fZAccI,
@@ -1000,8 +1004,7 @@ class AxilrodTellerMutoFunctorHWY
         for (unsigned int k = 0; k < blockEnd; k += _vecLengthDouble) {
           const auto numLanesToProcess = std::min(_vecLengthDouble, static_cast<size_t>(blockEnd - k));
 
-          handleKLoopBody</*LowerPackedTrianglePB1*/ false, /*LowerPackedTrianglePB2*/ false,
-                          /*newton3*/ newton3,
+          handleKLoopBody</*LowerPackedTrianglePB1*/ false, /*LowerPackedTrianglePB2*/ false, /*newton3*/ newton3,
                           /*newton3Kernel*/ newton3>(
               i, j, k, const_nu, interSoA2SoA3PairDists, interSoA1SoA3PairDists, ownedStatePtr3, typeptr1, typeptr2,
               typeptr3, distXIJVec, distYIJVec, distZIJVec, distSquaredIJVec, invR5IJVec, fXAccI, fYAccI, fZAccI,
@@ -1118,9 +1121,12 @@ class AxilrodTellerMutoFunctorHWY
     const auto distYKIVec = highway::Neg(distYKIVecNeg);
     const auto distZKIVec = highway::Neg(distZKIVecNeg);
 
-    // A triangular iteration may end inside the logical view, so inactive lanes must be excluded.
-    const auto ownershipK = highway::IfThenElseZero(
-        remainderMask, highway::Load(tag_long, reinterpret_cast<const int64_t *>(&ownedStatePtr[k])));
+    // LoadN zeroes inactive lanes, which corresponds to dummy ownership.
+    const auto loadParticleIndices = [&](const int64_t *ptr) {
+      if (numLanesToProcess == _vecLengthDouble) return highway::Load(tag_long, ptr);
+      return highway::LoadN(tag_long, ptr, numLanesToProcess);
+    };
+    const auto ownershipK = loadParticleIndices(reinterpret_cast<const int64_t *>(&ownedStatePtr[k]));
 
     // calculate cutoff-masks between i<->k and j<->k
     const auto maskJK = highway::Le(distSquaredJKVec, highway::Set(tag_double, _cutoffSquared));
@@ -1142,7 +1148,7 @@ class AxilrodTellerMutoFunctorHWY
     // load nus
     auto nu = highway::Set(tag_double, const_nu);
     if constexpr (useMixing) {
-      const auto typeKIndices = highway::Load(tag_long, reinterpret_cast<const int64_t *>(&typePtrK[k]));
+      const auto typeKIndices = loadParticleIndices(reinterpret_cast<const int64_t *>(&typePtrK[k]));
       nu = _PPLibrary->get().getMixingNuHWY(typePtrI[i], typePtrJ[j], typeKIndices, maskK);
     }
 
@@ -1244,9 +1250,12 @@ class AxilrodTellerMutoFunctorHWY
 
       // Store force acting on particle k.
       const auto addForce = [&](SoAFloatPrecision *forces, VectorDouble delta) {
-        const auto oldForce = highway::Load(tag_double, forces);
-        const auto active = highway::RebindMask(tag_double, remainderMask);
-        highway::Store(highway::MaskedAddOr(oldForce, active, oldForce, delta), tag_double, forces);
+        if (numLanesToProcess == _vecLengthDouble) {
+          highway::Store(highway::Load(tag_double, forces) + delta, tag_double, forces);
+        } else {
+          const auto oldForce = highway::LoadN(tag_double, forces, numLanesToProcess);
+          highway::StoreN(oldForce + delta, tag_double, forces, numLanesToProcess);
+        }
       };
       addForce(&fxPtr[k], forceKX);
       addForce(&fyPtr[k], forceKY);
@@ -1409,21 +1418,27 @@ class AxilrodTellerMutoFunctorHWY
     }
   }
 
-  // Every vectorized attribute must cover the final SIMD block without touching another view's particles.
-  void validateView(const autopas::SoAView<SoAArraysType> &view) const {
-    using A = typename Particle_T::AttributeNames;
-    validateAttributes<A::posX, A::posY, A::posZ, A::forceX, A::forceY, A::forceZ, A::ownershipState, A::typeId>(view);
+  template <class... SoAs>
+  bool areAllSoAsAligned(const SoAs &...soas) {
+    return (isSoAAligned(soas) and ...);
   }
 
-  template <auto... attrs>
-  void validateAttributes(const autopas::SoAView<SoAArraysType> &view) const {
-    if (not view.template hasPaddedTail<attrs...>(_vecLengthDouble)) {
-      throw autopas::utils::ExceptionHandler::AutoPasException(
-          "AxilrodTellerMutoFunctorHWY requires complete SIMD blocks or a view ending in SoA padding.");
-    }
-    if (not(view.template isAligned<attrs>(alignmentSoAFloatHwyVector) and ...)) {
-      throw autopas::utils::ExceptionHandler::AutoPasException("AxilrodTellerMutoFunctorHWY only allows aligned SoAs.");
-    }
+  template <class SoA>
+  bool isSoAAligned(const SoA &soa) {
+    return isAttributeAligned<SoA, Particle_T::AttributeNames::forceX, Particle_T::AttributeNames::forceY,
+                              Particle_T::AttributeNames::forceZ>(soa, alignmentSoAFloatHwyVector) and
+
+           isAttributeAligned<SoA, Particle_T::AttributeNames::posX, Particle_T::AttributeNames::posY,
+                              Particle_T::AttributeNames::posZ>(soa, alignmentSoAFloatHwyVector) and
+
+           isAttributeAligned<SoA, Particle_T::AttributeNames::ownershipState>(soa, alignmentSoAFloatHwyVector) and
+
+           isAttributeAligned<SoA, Particle_T::AttributeNames::typeId>(soa, alignmentSoAFloatHwyVector);
+  }
+
+  template <class SoA, auto... Attributes>
+  HWY_INLINE bool isAttributeAligned(const SoA &soa, size_t alignment) {
+    return (soa.template isAligned<Attributes>(alignment) and ...);
   }
 
   /**
@@ -1550,7 +1565,7 @@ class AxilrodTellerMutoFunctorHWY
         const auto cutoffSquaredV = highway::Set(tag_double, cutoffSquared);
 
         size_t j = 0;
-        // Packed triangular rows end at i, independently of the input view padding.
+        // Only the precompute buffer has padded rows. Read positions up to the logical row end.
         const size_t rowLength = LowerTriangle ? i : _nCols;
         for (; j + _vecLengthDouble <= rowLength; j += _vecLengthDouble) {
           const auto x2v = highway::Load(tag_double, &xptr2[j]);
@@ -1587,16 +1602,16 @@ class AxilrodTellerMutoFunctorHWY
         if (j < rowLength) {
           const size_t width = rowLength - j;
 
-          const auto x2v = highway::Load(tag_double, &xptr2[j]);
-          const auto y2v = highway::Load(tag_double, &yptr2[j]);
-          const auto z2v = highway::Load(tag_double, &zptr2[j]);
+          const auto x2v = highway::LoadN(tag_double, &xptr2[j], width);
+          const auto y2v = highway::LoadN(tag_double, &yptr2[j], width);
+          const auto z2v = highway::LoadN(tag_double, &zptr2[j], width);
 
           const auto dx = x2v - x1v;
           const auto dy = y2v - y1v;
           const auto dz = z2v - z1v;
 
           const auto dist2 = highway::MulAdd(dx, dx, highway::MulAdd(dy, dy, dz * dz));
-          const auto cutoffMask = highway::And(highway::FirstN(tag_double, width), highway::Le(dist2, cutoffSquaredV));
+          const auto cutoffMask = highway::Le(dist2, highway::Set(tag_double, cutoffSquared));
           const auto sqrtR2 = highway::Sqrt(dist2);
           const auto r5 = highway::Mul(highway::Mul(dist2, dist2), sqrtR2);
           const auto invr5 = highway::MaskedDiv(cutoffMask, highway::Set(tag_double, 1.0), r5);
