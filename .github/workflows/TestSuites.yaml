@@ -94,8 +94,7 @@ jobs:
           # Basic configuration without sanitizers or AVX but with Kokkos (OMP only & OMP+CUDA backends)
           read -r -d '' light_matrix << EOM || true
           [
-            { "name": "Clang-Release-OMP-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON", "asan": "OFF",  "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "ON",  "site": "singlesite", "kokkos": "OFF", "cuda":"OFF", "ompThreads": 2, "oversubscription": 1 }
-            { "name": "Clang-Release-OMP-ASan", "container": "autopas-build-clang",  "cc": "clang-22", "cxx": "clang++-22", "builder": "Ninja", "mode": "Release", "omp": "ON", "asan": "OFF",  "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "ON",  "site": "singlesite", "kokkos": "OFF", "cuda":"OFF", "ompThreads": 2, "oversubscription": 1 },
+            { "name": "Clang-Release-OMP-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON", "asan": "OFF",  "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "ON",  "site": "singlesite", "kokkos": "OFF", "cuda":"OFF", "ompThreads": 2, "oversubscription": 1 },
             { "name": "Clang-Release-Kokkos-CUDA", "container": "autopas-build-clang", "cc": "clang-22", "cxx": "clang++-22", "builder": "Ninja", "mode": "Release", "omp": "ON", "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "ON", "site": "singlesite", "kokkos": "ON", "cuda":"ON", "ompThreads": 2, "oversubscription": 1 },
             { "name": "Clang-Release-Kokkos-OMP", "container": "autopas-build-clang", "cc": "clang-22", "cxx": "clang++-22", "builder": "Ninja", "mode": "Release", "omp": "ON", "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "ON", "site": "singlesite", "kokkos": "ON", "cuda":"OFF", "ompThreads": 2, "oversubscription": 1 }
           ]
@@ -176,6 +175,7 @@ jobs:
           cuda: ${{ env.CUDA_VERSION }}
 
       - name: Install Clang 22
+        if: ${{ matrix.config.cc == 'clang-22' }}
         run: |
           apt-get update
           apt-get install -y wget gnupg lsb-release software-properties-common
@@ -301,6 +301,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Clang 22 OpenMP runtime
+        if: ${{ matrix.config.cc == 'clang-22' }}
         run: |
             apt-get update
             apt-get install -y wget gnupg lsb-release software-properties-common
