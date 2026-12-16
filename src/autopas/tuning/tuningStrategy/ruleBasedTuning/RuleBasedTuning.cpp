@@ -218,6 +218,9 @@ void RuleBasedTuning::applyRules(std::vector<Configuration> &configQueue) {
 
   if (remainingConfigs.empty()) {
     AutoPasLog(WARN, "Rules would remove all available options! Not applying them until next reset.");
+    // Clearing removed configuration to ensure correct _wouldHaveSkippedTuningTime/ _wouldHaveSkippedTuningTimeLifetime
+    // in verify mode.
+    _removedConfigurations.clear();
     return;
   }
 

@@ -16,6 +16,8 @@
 #include "testingHelpers/GenerateValidConfigurations.h"
 
 namespace {
+
+#ifdef AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING
 std::string writeTempRuleFile(const std::string &fileName, const std::string &content) {
   const std::string path = (std::filesystem::temp_directory_path() / fileName).string();
   std::ofstream file(path);
@@ -28,6 +30,7 @@ autopas::LiveInfo makeLiveInfo(size_t numOwnedParticles) {
   return autopas::LiveInfo(numOwnedParticles, 0, 1.0, 0.2, 10.0, 10.0, 10.0, 64, 1, 10, 100, 10, 1, 5, 2, 1, 3, 2.0,
                            1.0, 0.5, 100, 1.0, 0.1, 10, 1, 5, 2, 8, 5.0, 1.0, 0.2);
 }
+#endif
 }  // namespace
 
 /**
