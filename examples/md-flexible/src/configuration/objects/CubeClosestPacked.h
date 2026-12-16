@@ -59,17 +59,8 @@ class CubeClosestPacked : public Object {
       : CubeClosestPacked(velocity, typeId, boxLength, bottomLeftCorner, structure, centered) {
     _particleSpacing = autopas::generators::ClosestPackedGenerator::optimizeSpacingForDensity(
         _bottomLeftCorner, _topRightCorner, density, structure, centered);
-    const auto newDensity =
+    _density =
         static_cast<double>(CubeClosestPacked::getParticlesTotal()) / (boxLength[0] * boxLength[1] * boxLength[2]);
-    _density = newDensity;
-    if (std::abs(newDensity - density) > 1e-10) {
-      const double relativeErrorPercent = (density > 0.0) ? (std::abs(newDensity - density) / density * 100.0) : 0.0;
-      std::ostringstream msg;
-      msg << "CubeClosestPacked: The requested density of " << density
-          << " could not be achieved with the given box length. Actual density: " << newDensity << " (off by "
-          << std::fixed << std::setprecision(2) << relativeErrorPercent << "%).";
-      std::cout << msg.str() << std::endl;
-    }
   }
 
   [[nodiscard]] std::string getObjectType() const override { return "CubeClosestPacked"; }
