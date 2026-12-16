@@ -102,11 +102,11 @@ class KokkosSoA {
 
   /**
    * Marks all particle attribute lists as modified for the given execution space.
-   * @tparam Space Execution Space to mark as modified
+   * @tparam Space_T Execution Space to mark as modified
    */
-  template <typename Space>
+  template <typename Space_T>
   void modifyAll() {
-    modifyAllImpl<Space>(Columns{});
+    modifyAllImpl<Space_T>(Columns{});
   }
 
   /**
@@ -121,11 +121,11 @@ class KokkosSoA {
 
   /**
    * Syncs all particle attributes for the given execution space
-   * @tparam Space Execution Space to sync to
+   * @tparam Space_T Execution Space to sync to
    */
-  template <typename Space>
+  template <typename Space_T>
   void syncAll() {
-    syncAllImpl<Space>(Columns{});
+    syncAllImpl<Space_T>(Columns{});
   }
 
  private:
@@ -159,22 +159,22 @@ class KokkosSoA {
 
   /**
    * Marks the Kokkos::DualView as modified in the given execution space in the tuple at location Col.
-   * @tparam Space Execution Space to mark as modified
+   * @tparam Space_T Execution Space to mark as modified
    * @tparam Col index of the list in the particle data tuple to mark as modified
    */
-  template <typename Space, size_t Col>
+  template <typename Space_T, size_t Col>
   void modifyColumn() {
-    std::get<Col>(_particleData).template modify<Space>();
+    std::get<Col>(_particleData).template modify<Space_T>();
   }
 
   /**
    * Syncs the Kokkos::DualView to the given execution space in the tuple at location Col
-   * @tparam Space Execution Space to sync to
+   * @tparam Space_T Execution Space to sync to
    * @tparam Col index of the list in the particle data tuple to sync
    */
-  template <typename Space, size_t Col>
+  template <typename Space_T, size_t Col>
   void syncColumn() {
-    std::get<Col>(_particleData).template sync<Space>();
+    std::get<Col>(_particleData).template sync<Space_T>();
   }
 
   /**

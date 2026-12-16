@@ -170,24 +170,13 @@ class KokkosList {
    */
   void addParticle(const Particle_T &p) {
     if (_size == _capacity) {
+      const Particle_T pCopy = p;
       size_t newCapacity = _capacity == 0 ? 2 : _capacity * 2;
       resize(newCapacity);
-      _capacity = newCapacity;
+      addParticleImpl(pCopy);
+      return;
     }
-
-    syncAll<HostExecSpace>();
-    modifyAll<HostExecSpace>();
-
-    switch (_activeDataLayout) {
-      case DataLayoutOption::Value::aos: {
-        return _aos.addParticle(_size++, p);
-      }
-      case DataLayoutOption::Value::soa: {
-        return _soa.addParticle(_size++, p);
-      }
-    }
-    utils::ExceptionHandler::exception("KokkosList::addParticle(): invalid data layout {}",
-                                       static_cast<int>(_activeDataLayout));
+    addParticleImpl(p);
   }
 
   /**
@@ -209,6 +198,26 @@ class KokkosList {
   const auto &getSoA() const { return _soa; }
 
  private:
+  /**
+   * Implementation of addParticle. Here, the insertion into either aos or soa takes place.
+   * @param p
+   */
+  void addParticleImpl(const Particle_T &p) {
+    syncAll<HostExecSpace>();
+    modifyAll<HostExecSpace>();
+
+    switch (_activeDataLayout) {
+      case DataLayoutOption::Value::aos: {
+        return _aos.addParticle(_size++, p);
+      }
+      case DataLayoutOption::Value::soa: {
+        return _soa.addParticle(_size++, p);
+      }
+    }
+    utils::ExceptionHandler::exception("KokkosList::addParticle(): invalid data layout {}",
+                                       static_cast<int>(_activeDataLayout));
+  }
+
   /**
    * Number of particles in the list
    */
