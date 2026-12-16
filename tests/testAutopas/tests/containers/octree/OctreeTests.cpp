@@ -8,25 +8,25 @@
 
 #include <testingHelpers/commonTypedefs.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <stdexcept>
 #include <string>
 #include <vector>
-#include <cmath>
-#include <algorithm>
-#include <stdexcept>
 
-#include "autopas/utils/WrapOpenMP.h"
+#include "autopas/cells/FullParticleCell.h"
 #include "autopas/containers/octree/Octree.h"
 #include "autopas/containers/octree/OctreeDirection.h"
 #include "autopas/containers/octree/OctreeNodeInterface.h"
 #include "autopas/containers/octree/traversals/OTC18Traversal.h"
+#include "autopas/options/DataLayoutOption.h"
 #include "autopas/options/Newton3Option.h"
 #include "autopas/particles/ParticleDefinitions.h"
 #include "autopas/tuning/selectors/ContainerSelector.h"
 #include "autopas/tuning/selectors/TraversalSelector.h"
+#include "autopas/utils/WrapOpenMP.h"
 #include "mocks/MockPairwiseFunctor.h"
-#include "autopas/cells/FullParticleCell.h"
-#include "autopas/options/DataLayoutOption.h"
 
 using ::testing::_;
 
@@ -62,11 +62,7 @@ TEST_F(OctreeTest, testParallelTraversalForces) {
   positions.reserve(numParticles);
 
   for (size_t i = 0; i < numParticles; ++i) {
-    positions.push_back({
-        0.5 + (i % 10) * 0.85,
-        0.5 + ((i / 10) % 10) * 0.85,
-        0.5 + (i / 100) * 0.85
-    });
+    positions.push_back({0.5 + (i % 10) * 0.85, 0.5 + ((i / 10) % 10) * 0.85, 0.5 + (i / 100) * 0.85});
   }
 
   // Halo particles near the positive x-boundary.
@@ -74,58 +70,42 @@ TEST_F(OctreeTest, testParallelTraversalForces) {
   haloPositions.reserve(numHaloParticles);
 
   for (size_t i = 0; i < numHaloParticles; ++i) {
-    haloPositions.push_back({
-        10.2,
-        0.5 + (i % 10) * 0.85,
-        0.5 + (i / 10) * 0.85
-    });
+    haloPositions.push_back({10.2, 0.5 + (i % 10) * 0.85, 0.5 + (i / 10) * 0.85});
   }
 
   // Runs OTC01 with the specified number of threads
   // and returns forces indexed by particle ID.
-  auto calculateForces = [&](DataLayoutOption dataLayout,
-                             int threadCount) {
+  auto calculateForces = [&](DataLayoutOption dataLayout, int threadCount) {
     autopas_set_num_threads(threadCount);
 
     auto container = ContainerSelector<Molecule>::generateContainer(
         ContainerOption::octree,
-        ContainerSelectorInfo{
-            boxMin, boxMax, cutoff, 1.0, skin,
-            32, 8, 8, LoadEstimatorOption::none
-        });
+        ContainerSelectorInfo{boxMin, boxMax, cutoff, 1.0, skin, 32, 8, 8, LoadEstimatorOption::none});
 
     // Use the production LJ functor, not Google Mock.
-    LJFunctorType<true, false, FunctorN3Modes::Both, false>
-        functor{cutoff};
+    LJFunctorType<true, false, FunctorN3Modes::Both, false> functor{cutoff};
 
     functor.setParticleProperties(24.0, 1.0);
     functor.setVecPattern(VectorizationPatternOption::p1xVec);
 
     // Insert identical owned particles.
     for (size_t i = 0; i < positions.size(); ++i) {
-      container->addParticle(
-          Molecule(positions[i], {0., 0., 0.}, i));
+      container->addParticle(Molecule(positions[i], {0., 0., 0.}, i));
     }
 
     // Insert identical halo particles.
     for (size_t i = 0; i < haloPositions.size(); ++i) {
-      Molecule particle(
-          haloPositions[i], {0., 0., 0.},
-          numParticles + i);
+      Molecule particle(haloPositions[i], {0., 0., 0.}, numParticles + i);
 
       particle.setOwnershipState(OwnershipState::halo);
       container->addHaloParticle(particle);
     }
 
     // Select the existing OTC01 traversal.
-    auto traversal = TraversalSelector::generateTraversal<
-        FullParticleCell<Molecule>, decltype(functor)>(
-            TraversalOption::ot_c01,
-            functor,
-            container->getTraversalSelectorInfo(),
-            dataLayout,
-            false  // Newton3 disabled
-        );
+    auto traversal = TraversalSelector::generateTraversal<FullParticleCell<Molecule>, decltype(functor)>(
+        TraversalOption::ot_c01, functor, container->getTraversalSelectorInfo(), dataLayout,
+        false  // Newton3 disabled
+    );
 
     if (not traversal) {
       throw std::runtime_error("Traversal creation failed");
@@ -141,8 +121,7 @@ TEST_F(OctreeTest, testParallelTraversalForces) {
     std::vector<std::array<double, 3>> forces(numParticles);
 
     size_t collected = 0;
-    for (auto it = container->begin(IteratorBehavior::owned);
-         it.isValid(); ++it) {
+    for (auto it = container->begin(IteratorBehavior::owned); it.isValid(); ++it) {
       forces.at(it->getID()) = it->getF();
       ++collected;
     }
@@ -156,14 +135,11 @@ TEST_F(OctreeTest, testParallelTraversalForces) {
 
   // Test both AoS and SoA data layouts.
   for (auto layout : {DataLayoutOption::aos, DataLayoutOption::soa}) {
-
     // Reference: OTC01 running with one thread.
-    const auto sequentialForces =
-        calculateForces(layout, 1);
+    const auto sequentialForces = calculateForces(layout, 1);
 
     // Parallel: same OTC01 traversal running with four threads.
-    const auto parallelForces =
-        calculateForces(layout, 4);
+    const auto parallelForces = calculateForces(layout, 4);
 
     ASSERT_EQ(sequentialForces.size(), parallelForces.size());
 
@@ -173,20 +149,15 @@ TEST_F(OctreeTest, testParallelTraversalForces) {
         const double expected = sequentialForces[i][d];
         const double actual = parallelForces[i][d];
 
-        const double tolerance =
-            1e-10 * std::max(1.0, std::abs(expected));
+        const double tolerance = 1e-10 * std::max(1.0, std::abs(expected));
 
-        EXPECT_NEAR(actual, expected, tolerance)
-            << "Particle: " << i
-            << ", dimension: " << d
-            << ", layout: "
-            << (layout == DataLayoutOption::aos ? "AoS" : "SoA");
+        EXPECT_NEAR(actual, expected, tolerance) << "Particle: " << i << ", dimension: " << d
+                                                 << ", layout: " << (layout == DataLayoutOption::aos ? "AoS" : "SoA");
       }
     }
   }
 #endif
 }
-
 
 /**
  * This test checks (pairwise) whether the boxes split on one layer are correctly aligned with themselves.

@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cstddef>
+
 #include "autopas/baseFunctors/CellFunctor.h"
 #include "autopas/containers/cellTraversals/CellTraversal.h"
 #include "autopas/containers/octree/OctreeInnerNode.h"
@@ -16,8 +17,8 @@
 #include "autopas/containers/octree/traversals/OTTraversalInterface.h"
 #include "autopas/options/DataLayoutOption.h"
 #include "autopas/utils/DataLayoutConverter.h"
-#include "autopas/utils/logging/OctreeLogger.h"
 #include "autopas/utils/WrapOpenMP.h"
+#include "autopas/utils/logging/OctreeLogger.h"
 
 namespace autopas {
 
@@ -84,7 +85,7 @@ class OTC01Traversal : public CellTraversal<OctreeLeafNode<Particle_T>>,
     OctreeLogger<Particle_T>::octreeToJSON(this->getOwned()->getRaw(), this->getHalo()->getRaw(), this->_ownedLeaves,
                                            this->_haloLeaves);
 
-    //Signed loop ide to avoid comparing an int with the unsigned result of size()
+    // Signed loop index to avoid comparing an int with the unsigned result of size()
     const auto numLeaves = static_cast<std::ptrdiff_t>(this->_ownedLeaves.size());
 
     // Get neighboring cells for each leaf
