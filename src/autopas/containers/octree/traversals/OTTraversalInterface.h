@@ -54,9 +54,9 @@ class OTTraversalInterface : public TraversalInterface {
   void loadBuffers(utils::DataLayoutConverter<PairwiseFunctor> &dataLayoutConverter,
                    OctreeNodeWrapper<ParticleType> *wrapper, std::vector<OctreeLeafNode<ParticleType> *> &leaves) {
     wrapper->appendAllLeaves(leaves);
-
-    for (OctreeLeafNode<ParticleType> *leaf : leaves) {
-      dataLayoutConverter.loadDataLayout(*leaf);
+    AUTOPAS_OPENMP(parallel for schedule(dynamic))
+    for (size_t i = 0; i < leaves.size(); i++) {
+      dataLayoutConverter.loadDataLayout(*leaves[i]);
     }
   }
 
@@ -69,8 +69,9 @@ class OTTraversalInterface : public TraversalInterface {
   template <typename PairwiseFunctor>
   void unloadBuffers(utils::DataLayoutConverter<PairwiseFunctor> &dataLayoutConverter,
                      std::vector<OctreeLeafNode<ParticleType> *> &leaves) {
-    for (OctreeLeafNode<ParticleType> *leaf : leaves) {
-      dataLayoutConverter.storeDataLayout(*leaf);
+    AUTOPAS_OPENMP(parallel for schedule(dynamic))
+    for (size_t i = 0; i < leaves.size(); i++) {
+      dataLayoutConverter.storeDataLayout(*leaves[i]);
     }
 
     // Remove the cached leaves
