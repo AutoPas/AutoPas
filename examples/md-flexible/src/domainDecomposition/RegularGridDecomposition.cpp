@@ -8,8 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
-#include <iomanip>
 #include <numeric>
+#include <span>
 
 #include "DomainTools.h"
 #include "autopas/AutoPas.h"
@@ -62,6 +62,8 @@ RegularGridDecomposition::RegularGridDecomposition(const MDFlexConfig &configura
   initializeLocalBox();
   // initialize _neighborDomainIndices
   initializeNeighborIndices();
+
+  _threadHaloBuffers.resize(autopas::autopas_get_max_threads());
 
 #if defined(MD_FLEXIBLE_ENABLE_ALLLBL)
   if (_loadBalancerOption == LoadBalancerOption::all) {
@@ -156,21 +158,74 @@ std::array<int, 6> RegularGridDecomposition::getExtentOfSubdomain(const int subd
   return DomainTools::getExtentOfSubdomain(subdomainIndex, _decomposition);
 }
 
+void RegularGridDecomposition::collectCornerHaloParticle(const ParticleType &particle, const int dimensionIndex,
+                                                         const bool atGlobalMinBoundary, const bool atGlobalMaxBoundary,
+                                                         std::vector<ParticleType> &leftTarget,
+                                                         std::vector<ParticleType> &rightTarget) const {
+  const double coord = particle.getR()[dimensionIndex];
+  const double haloWidth = _cutoffWidth + _skinWidth;
+
+  const bool nearLeftBoundary =
+      coord >= _localBoxMin[dimensionIndex] - _skinWidth and coord < _localBoxMin[dimensionIndex] + haloWidth;
+  const bool nearRightBoundary =
+      coord >= _localBoxMax[dimensionIndex] - haloWidth and coord < _localBoxMax[dimensionIndex] + _skinWidth;
+
+  if (not nearLeftBoundary and not nearRightBoundary) {
+    return;
+  }
+
+  // Pick left or right side (left takes precedence if both overlap on very narrow domains).
+  auto &targetBuffer = nearLeftBoundary ? leftTarget : rightTarget;
+  const bool wrapAround = nearLeftBoundary ? atGlobalMinBoundary : atGlobalMaxBoundary;
+  const double globalBoxExtent = _globalBoxMax[dimensionIndex] - _globalBoxMin[dimensionIndex];
+  const double wrapShift = nearLeftBoundary ? globalBoxExtent : -globalBoxExtent;
+
+  targetBuffer.push_back(particle);
+  if (wrapAround) {
+    auto position = particle.getR();
+    position[dimensionIndex] += wrapShift;
+    targetBuffer.back().setR(position);
+  }
+}
+
+void RegularGridDecomposition::collectParticlesForHaloExchange(AutoPasType &autoPasContainer, const int dimensionIndex,
+                                                               const std::array<double, _dimensionCount> &boxMin,
+                                                               const std::array<double, _dimensionCount> &boxMax,
+                                                               const bool wrapAround, const double wrapShift,
+                                                               std::vector<ParticleType> &targetBuffer) {
+  for (auto particleIter = autoPasContainer.getRegionIterator(boxMin, boxMax, autopas::IteratorBehavior::owned);
+       particleIter.isValid(); ++particleIter) {
+    targetBuffer.push_back(*particleIter);
+    if (wrapAround) {
+      auto position = particleIter->getR();
+      position[dimensionIndex] += wrapShift;
+      targetBuffer.back().setR(position);
+    }
+  }
+}
+
 void RegularGridDecomposition::exchangeHaloParticles(AutoPasType &autoPasContainer) {
   using autopas::utils::Math::isNearRel;
   using namespace autopas::utils::ArrayMath::literals;
 
-  _haloParticles.clear();
+  // Reuse _haloParticles across iterations without calling clear()/resize() down each step to avoid repeated
+  // sequential destruction and construction. haloCount tracks the exact number of valid halo particles written in this
+  // step (<= _haloParticles.size()); only the prefix [0, haloCount) is passed to addHaloParticles().
+  size_t haloCount = 0;
   const double haloWidth = _cutoffWidth + _skinWidth;
 
-  // since we currently don't have any halo particles, estimate the number by comparing box and halo volume and add 10%
+  // Estimate the number of halo particles from the halo-to-domain volume ratio (+10% margin) and pre-size
+  // _haloParticles so OpenMP threads can copy into it in parallel without reallocating.
   const auto localBoxDimensions = _localBoxMax - _localBoxMin;
   const auto localBoxVolume = std::reduce(localBoxDimensions.begin(), localBoxDimensions.end(), 1., std::multiplies());
   const auto haloBoxDimensions = localBoxDimensions + 2 * haloWidth;
   const auto haloBoxVolume = std::reduce(haloBoxDimensions.begin(), haloBoxDimensions.end(), 1., std::multiplies());
   const auto haloActualVolume = haloBoxVolume - localBoxVolume;
-  _haloParticles.reserve(
-      static_cast<size_t>(autoPasContainer.getNumberOfParticles() * (haloActualVolume / localBoxVolume) * 1.1));
+  const auto estimatedHaloCount =
+      static_cast<size_t>(autoPasContainer.getNumberOfParticles() * (haloActualVolume / localBoxVolume) * 1.1);
+  if (_haloParticles.size() < estimatedHaloCount) {
+    _haloParticles.resize(estimatedHaloCount);
+  }
 
   for (int dimensionIndex = 0; dimensionIndex < _dimensionCount; ++dimensionIndex) {
     const auto periodicBCs = _boundaryType[dimensionIndex] == options::BoundaryTypeOption::periodic;
@@ -183,63 +238,95 @@ void RegularGridDecomposition::exchangeHaloParticles(AutoPasType &autoPasContain
       continue;
     }
 
-    // Clear particle lists
-    _particlesForLeftNeighbor.clear();
-    _particlesForRightNeighbor.clear();
-
-    // Collect particles for the neighboring domain. If the domain is at the global boundary, only collect them in case
-    // of periodic boundaries.
-    if (periodicBCs or not atGlobalMinBoundary) {
-      collectHaloParticlesForLeftNeighbor(autoPasContainer, dimensionIndex, _particlesForLeftNeighbor);
-    }
-    if (periodicBCs or not atGlobalMaxBoundary) {
-      collectHaloParticlesForRightNeighbor(autoPasContainer, dimensionIndex, _particlesForRightNeighbor);
-    }
-
-    const double leftHaloMin = _localBoxMin[dimensionIndex] - _skinWidth;
-    const double leftHaloMax = _localBoxMin[dimensionIndex] + _cutoffWidth + _skinWidth;
-    const double rightHaloMin = _localBoxMax[dimensionIndex] - _cutoffWidth - _skinWidth;
-    const double rightHaloMax = _localBoxMax[dimensionIndex] + _skinWidth;
-
-    for (const auto &particle : _haloParticles) {
-      std::array<double, _dimensionCount> position = particle.getR();
-      if (position[dimensionIndex] >= leftHaloMin and position[dimensionIndex] < leftHaloMax) {
-        _particlesForLeftNeighbor.push_back(particle);
-
-        // Apply boundary condition
-        if (isNearRel(_localBoxMin[dimensionIndex], _globalBoxMin[dimensionIndex])) {
-          position[dimensionIndex] =
-              position[dimensionIndex] + (_globalBoxMax[dimensionIndex] - _globalBoxMin[dimensionIndex]);
-          _particlesForLeftNeighbor.back().setR(position);
-        }
-      } else if (position[dimensionIndex] >= rightHaloMin and position[dimensionIndex] < rightHaloMax) {
-        _particlesForRightNeighbor.push_back(particle);
-
-        // Apply boundary condition
-        if (isNearRel(_localBoxMax[dimensionIndex], _globalBoxMax[dimensionIndex])) {
-          position[dimensionIndex] =
-              position[dimensionIndex] - (_globalBoxMax[dimensionIndex] - _globalBoxMin[dimensionIndex]);
-          _particlesForRightNeighbor.back().setR(position);
-        }
-      }
-    }
     // See documentation for _neighborDomainIndices to explain the indexing
     const int leftNeighbor = _neighborDomainIndices[(dimensionIndex * 2) % _neighborCount];
     const int rightNeighbor = _neighborDomainIndices[(dimensionIndex * 2 + 1) % _neighborCount];
-    // clear the buffer as it will hold the newly received halo particles.
-    _receivedParticlesBuffer.clear();
-    sendAndReceiveParticlesLeftAndRight(_particlesForLeftNeighbor, _particlesForRightNeighbor, _receivedParticlesBuffer,
-                                        leftNeighbor, rightNeighbor);
-    _haloParticles.insert(_haloParticles.end(), _receivedParticlesBuffer.begin(), _receivedParticlesBuffer.end());
+    const bool isSelfNeighbor = not _mpiCommunicationNeeded or leftNeighbor == _domainIndex;
+    const bool collectLeft = periodicBCs or not atGlobalMinBoundary;
+    const bool collectRight = periodicBCs or not atGlobalMaxBoundary;
+    const size_t prevHaloSize = haloCount;
+
+    auto leftBoxMax = _localBoxMax;
+    leftBoxMax[dimensionIndex] = _localBoxMin[dimensionIndex] + haloWidth;
+    auto rightBoxMin = _localBoxMin;
+    rightBoxMin[dimensionIndex] = _localBoxMax[dimensionIndex] - haloWidth;
+    const double globalBoxExtent = _globalBoxMax[dimensionIndex] - _globalBoxMin[dimensionIndex];
+
+    if (isSelfNeighbor) {
+      // Single-rank / self-neighbor along this dimension: collect left region, right region, and corner halos from
+      // previous dimensions in a single parallel pass directly into _haloParticles.
+      collectHaloParticlesIntoBuffer(
+          _haloParticles, haloCount,
+          [&](std::vector<ParticleType> &localBuf, const size_t threadID, const size_t numThreads) {
+            if (collectLeft) {
+              collectParticlesForHaloExchange(autoPasContainer, dimensionIndex, _localBoxMin, leftBoxMax,
+                                              atGlobalMinBoundary, globalBoxExtent, localBuf);
+            }
+            if (collectRight) {
+              collectParticlesForHaloExchange(autoPasContainer, dimensionIndex, rightBoxMin, _localBoxMax,
+                                              atGlobalMaxBoundary, -globalBoxExtent, localBuf);
+            }
+            const size_t begin = (prevHaloSize * threadID) / numThreads;
+            const size_t end = (prevHaloSize * (threadID + 1)) / numThreads;
+            for (size_t i = begin; i < end; ++i) {
+              collectCornerHaloParticle(_haloParticles[i], dimensionIndex, atGlobalMinBoundary, atGlobalMaxBoundary,
+                                        localBuf, localBuf);
+            }
+          });
+    } else {
+      size_t leftCount = 0;
+      size_t rightCount = 0;
+      if (collectLeft) {
+        collectHaloParticlesIntoBuffer(
+            _particlesForLeftNeighbor, leftCount,
+            [&](std::vector<ParticleType> &localBuf, size_t /*threadID*/, size_t /*numThreads*/) {
+              collectParticlesForHaloExchange(autoPasContainer, dimensionIndex, _localBoxMin, leftBoxMax,
+                                              atGlobalMinBoundary, globalBoxExtent, localBuf);
+            });
+      }
+      if (collectRight) {
+        collectHaloParticlesIntoBuffer(
+            _particlesForRightNeighbor, rightCount,
+            [&](std::vector<ParticleType> &localBuf, size_t /*threadID*/, size_t /*numThreads*/) {
+              collectParticlesForHaloExchange(autoPasContainer, dimensionIndex, rightBoxMin, _localBoxMax,
+                                              atGlobalMaxBoundary, -globalBoxExtent, localBuf);
+            });
+      }
+      _particlesForLeftNeighbor.resize(leftCount);
+      _particlesForRightNeighbor.resize(rightCount);
+      // Collect corner halo particles from previous dimensions into the left and right buffers.
+      for (size_t i = 0; i < prevHaloSize; ++i) {
+        collectCornerHaloParticle(_haloParticles[i], dimensionIndex, atGlobalMinBoundary, atGlobalMaxBoundary,
+                                  _particlesForLeftNeighbor, _particlesForRightNeighbor);
+      }
+
+      // Exchange halo particles with neighbors and append received particles to _haloParticles.
+      _receivedParticlesBuffer.clear();
+      sendAndReceiveParticlesLeftAndRight(_particlesForLeftNeighbor, _particlesForRightNeighbor,
+                                          _receivedParticlesBuffer, leftNeighbor, rightNeighbor);
+      const size_t newSize = haloCount + _receivedParticlesBuffer.size();
+      if (newSize > _haloParticles.size()) {
+        _haloParticles.resize(newSize);
+      }
+      // Copy received particles into the halo buffer after the previously collected halo particles.
+      std::ranges::copy(_receivedParticlesBuffer, _haloParticles.begin() + haloCount);
+      haloCount = newSize;
+    }
   }
-  autoPasContainer.addHaloParticles(_haloParticles);
+  autoPasContainer.addHaloParticles(std::span<const ParticleType>(_haloParticles.data(), haloCount));
 }
 
 void RegularGridDecomposition::exchangeMigratingParticles(AutoPasType &autoPasContainer,
                                                           std::vector<ParticleType> &emigrants) {
   using autopas::utils::Math::isNearRel;
-  // buffer for particles that are neither for the left nor right neighbor. This buffer exists to avoid reallocations.
+  if (not _mpiCommunicationNeeded and emigrants.empty()) {
+    return;
+  }
+  // Dedicated buffers for migrating particles so we do not overwrite/destroy the large halo buffers.
+  std::vector<ParticleType> migratingToLeft;
+  std::vector<ParticleType> migratingToRight;
   std::vector<ParticleType> remainingEmigrants;
+  std::vector<ParticleType> receivedMigratingParticles;
   for (int dimensionIndex = 0; dimensionIndex < _dimensionCount; ++dimensionIndex) {
     // if this rank spans the whole dimension but is not periodic -> skip.
     if (_boundaryType[dimensionIndex] != options::BoundaryTypeOption::periodic and
@@ -256,24 +343,24 @@ void RegularGridDecomposition::exchangeMigratingParticles(AutoPasType &autoPasCo
       const int leftNeighbor = _neighborDomainIndices[(dimensionIndex * 2) % _neighborCount];
       const int rightNeighbor = _neighborDomainIndices[(dimensionIndex * 2 + 1) % _neighborCount];
 
-      std::tie(_particlesForLeftNeighbor, _particlesForRightNeighbor, remainingEmigrants) =
-          categorizeParticlesIntoLeftAndRightNeighbor(emigrants, dimensionIndex);
-      emigrants = remainingEmigrants;
+      categorizeParticlesIntoLeftAndRightNeighbor(emigrants, dimensionIndex, migratingToLeft, migratingToRight,
+                                                  remainingEmigrants);
+      emigrants.swap(remainingEmigrants);
 
       // clear the buffer as it will hold the newly received immigrants
-      _receivedParticlesBuffer.clear();
-      sendAndReceiveParticlesLeftAndRight(_particlesForLeftNeighbor, _particlesForRightNeighbor,
-                                          _receivedParticlesBuffer, leftNeighbor, rightNeighbor);
+      receivedMigratingParticles.clear();
+      sendAndReceiveParticlesLeftAndRight(migratingToLeft, migratingToRight, receivedMigratingParticles, leftNeighbor,
+                                          rightNeighbor);
       // custom openmp reduction to concatenate all local vectors to one at the end of a parallel region
       AUTOPAS_OPENMP(declare reduction(vecMergeParticle :                                                 \
                                        std::remove_reference_t<decltype(emigrants)> :                     \
                                            omp_out.insert(omp_out.end(), omp_in.begin(), omp_in.end())))
       // make sure each buffer gets filled equally while not inducing scheduling overhead
       AUTOPAS_OPENMP(parallel for reduction(vecMergeParticle : emigrants) \
-                                  schedule(static, std::max(1ul, _receivedParticlesBuffer.size() / autopas::autopas_get_max_threads())))
+                                  schedule(static, std::max(1ul, receivedMigratingParticles.size() / autopas::autopas_get_max_threads())))
       // we can't use range based for loops here because clang accepts this only starting with version 11
-      for (size_t i = 0; i < _receivedParticlesBuffer.size(); ++i) {
-        const auto &particle = _receivedParticlesBuffer[i];
+      for (size_t i = 0; i < receivedMigratingParticles.size(); ++i) {
+        const auto &particle = receivedMigratingParticles[i];
         if (isInsideLocalDomain(particle.getR())) {
           autoPasContainer.addParticle(particle);
         } else {
@@ -283,11 +370,11 @@ void RegularGridDecomposition::exchangeMigratingParticles(AutoPasType &autoPasCo
     }
   }
   // sanity check: if the simulation is a closed system there should be no emigrants left at this point.
-  if (std::all_of(_boundaryType.begin(), _boundaryType.end(),
-                  [](const auto &boundary) {
-                    return boundary == options::BoundaryTypeOption::periodic or
-                           boundary == options::BoundaryTypeOption::reflective;
-                  }) and
+  if (std::ranges::all_of(_boundaryType,
+                          [](const auto &boundary) {
+                            return boundary == options::BoundaryTypeOption::periodic or
+                                   boundary == options::BoundaryTypeOption::reflective;
+                          }) and
       not emigrants.empty()) {
     using autopas::utils::ArrayUtils::operator<<;
     std::stringstream ss;
@@ -312,6 +399,7 @@ void RegularGridDecomposition::reflectParticlesAtBoundaries(AutoPasType &autoPas
     auto reflect = [&](bool isUpper) {
       const auto boundaryPosition = isUpper ? reflSkinMax[dimensionIndex] : reflSkinMin[dimensionIndex];
 
+      AUTOPAS_OPENMP(parallel)
       for (auto p = autoPasContainer.getRegionIterator(reflSkinMin, reflSkinMax, autopas::IteratorBehavior::owned);
            p.isValid(); ++p) {
         // Check that particle is within 6th root of 2 * sigma
@@ -336,7 +424,7 @@ void RegularGridDecomposition::reflectParticlesAtBoundaries(AutoPasType &autoPas
         // quaternion produced by quaternion::qMirror.
         //
         // As this is nasty, we reimplement the kernel of the lennard-jones force here. We also use this for
-        // single-site molecules, primarily for consistency but it is also suspected to be cheaper than creating a
+        // single-site molecules, primarily for consistency, but it is also suspected to be cheaper than creating a
         // mirror particle for use with the actual functor.
 
         // Calculates force acting on site from another site
@@ -458,7 +546,8 @@ void RegularGridDecomposition::reflectParticlesAtBoundaries(AutoPasType &autoPas
 void RegularGridDecomposition::sendAndReceiveParticlesLeftAndRight(const std::vector<ParticleType> &particlesToLeft,
                                                                    const std::vector<ParticleType> &particlesToRight,
                                                                    std::vector<ParticleType> &receivedParticlesBuffer,
-                                                                   int leftNeighbor, int rightNeighbor) {
+                                                                   const int leftNeighbor,
+                                                                   const int rightNeighbor) const {
   // only actually send / receive if we are not sending / receiving to ourselves
   if (_mpiCommunicationNeeded and leftNeighbor != _domainIndex) {
     ParticleCommunicator particleCommunicator(_communicator);
@@ -476,84 +565,20 @@ void RegularGridDecomposition::sendAndReceiveParticlesLeftAndRight(const std::ve
   }
 }
 
-void RegularGridDecomposition::collectHaloParticlesAux(AutoPasType &autoPasContainer, size_t direction,
-                                                       const std::array<double, _dimensionCount> &boxMin,
-                                                       const std::array<double, _dimensionCount> &boxMax,
-                                                       bool atGlobalBoundary, double wrapAroundDistance,
-                                                       std::vector<ParticleType> &haloParticlesBuffer) {
-  using autopas::utils::Math::isNearRel;
-  using namespace autopas::utils::ArrayMath::literals;
-
-  const auto getBoxDimensions = [](const auto &bMin, const auto &bMax) {
-    const auto bLength = bMax - bMin;
-    return std::reduce(bLength.begin(), bLength.end(), 1., std::multiplies());
-  };
-  const auto boxVolume = getBoxDimensions(boxMin, boxMax);
-  const auto localBoxVolume = getBoxDimensions(_localBoxMin, _localBoxMax);
-
-  // estimate the number of halo particles by calculating the fraction of the search box and scale it up by 10%
-  haloParticlesBuffer.reserve(
-      static_cast<size_t>(boxVolume / localBoxVolume * autoPasContainer.getNumberOfParticles() * 1.1));
-  // Collect the halo particles for the neighbor
-  for (auto particleIter = autoPasContainer.getRegionIterator(boxMin, boxMax, autopas::IteratorBehavior::owned);
-       particleIter.isValid(); ++particleIter) {
-    haloParticlesBuffer.push_back(*particleIter);
-
-    // if the particle is outside the global box move it to the other side (periodic boundary)
-    if (atGlobalBoundary) {
-      auto position = particleIter->getR();
-      position[direction] = position[direction] + wrapAroundDistance;
-      haloParticlesBuffer.back().setR(position);
-    }
-  }
-}
-
-void RegularGridDecomposition::collectHaloParticlesForLeftNeighbor(
-    AutoPasType &autoPasContainer, size_t direction, std::vector<ParticleType> &particlesForLeftNeighborBuffer) {
-  using autopas::utils::Math::isNearRel;
-  using namespace autopas::utils::ArrayMath::literals;
-
-  const std::array<double, _dimensionCount> boxMin = _localBoxMin;
-  const std::array<double, _dimensionCount> boxMax = [&]() {
-    auto boxMax = _localBoxMax;
-    boxMax[direction] = _localBoxMin[direction] + _cutoffWidth + _skinWidth;
-    return boxMax;
-  }();
-  const auto atGlobalBoundary = isNearRel(_localBoxMin[direction], _globalBoxMin[direction]);
-  const auto wrapAroundDistance = +(_globalBoxMax[direction] - _globalBoxMin[direction]);
-  collectHaloParticlesAux(autoPasContainer, direction, boxMin, boxMax, atGlobalBoundary, wrapAroundDistance,
-                          particlesForLeftNeighborBuffer);
-}
-
-void RegularGridDecomposition::collectHaloParticlesForRightNeighbor(
-    AutoPasType &autoPasContainer, size_t direction, std::vector<ParticleType> &particlesForRightNeighborBuffer) {
-  using autopas::utils::Math::isNearRel;
-  using namespace autopas::utils::ArrayMath::literals;
-
-  const std::array<double, _dimensionCount> boxMax = _localBoxMax;
-  const std::array<double, _dimensionCount> boxMin = [&]() {
-    auto boxMin = _localBoxMin;
-    boxMin[direction] = _localBoxMax[direction] - _cutoffWidth - _skinWidth;
-    return boxMin;
-  }();
-  const auto atGlobalBoundary = isNearRel(_localBoxMax[direction], _globalBoxMax[direction]);
-  const auto wrapAroundDistance = -(_globalBoxMax[direction] - _globalBoxMin[direction]);
-  collectHaloParticlesAux(autoPasContainer, direction, boxMin, boxMax, atGlobalBoundary, wrapAroundDistance,
-                          particlesForRightNeighborBuffer);
-}
-
-std::tuple<std::vector<ParticleType>, std::vector<ParticleType>, std::vector<ParticleType>>
-RegularGridDecomposition::categorizeParticlesIntoLeftAndRightNeighbor(const std::vector<ParticleType> &particles,
-                                                                      size_t direction) {
+void RegularGridDecomposition::categorizeParticlesIntoLeftAndRightNeighbor(
+    const std::vector<ParticleType> &particles, const size_t direction,
+    std::vector<ParticleType> &leftNeighborParticles, std::vector<ParticleType> &rightNeighborParticles,
+    std::vector<ParticleType> &uncategorizedParticles) const {
   using autopas::utils::Math::isNearRel;
   using namespace autopas::utils::ArrayMath::literals;
   const std::array<double, _dimensionCount> globalBoxDimensions = _globalBoxMax - _globalBoxMin;
 
+  leftNeighborParticles.clear();
+  rightNeighborParticles.clear();
+  uncategorizedParticles.clear();
+
   // The chosen size is the best guess based on the particles vector being distributed into three other vectors.
   const auto sizeEstimate = particles.size() / 3;
-  std::vector<ParticleType> leftNeighborParticles;
-  std::vector<ParticleType> rightNeighborParticles;
-  std::vector<ParticleType> uncategorizedParticles;
   leftNeighborParticles.reserve(sizeEstimate);
   rightNeighborParticles.reserve(sizeEstimate);
   uncategorizedParticles.reserve(sizeEstimate);
@@ -589,7 +614,6 @@ RegularGridDecomposition::categorizeParticlesIntoLeftAndRightNeighbor(const std:
       uncategorizedParticles.push_back(particle);
     }
   }
-  return {leftNeighborParticles, rightNeighborParticles, uncategorizedParticles};
 }
 
 void RegularGridDecomposition::balanceWithInvertedPressureLoadBalancer(double work) {
