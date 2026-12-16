@@ -487,6 +487,39 @@ TEST_F(KokkosListTest, testAddParticleDefaultConstructedDevice) {
   EXPECT_EQ(countDeviceMismatches(list, 0, 3), 0);
 }
 
+/**
+ * Tests that adding a particle by reference from the list's own AoS storage works even when addParticle() has to
+ * reallocate (_size == _capacity).
+ */
+TEST_F(KokkosListTest, testAddParticleAliasingAoSOnResize) {
+  List list{autopas::DataLayoutOption::aos, 2};
+  addParticles(list, 0, 2);
+  ASSERT_EQ(list.size(), 2u);
+  ASSERT_EQ(list.getCapacity(), 2u);
+
+  // p aliases _aos host storage, which resize() reallocates before copying p into slot 2.
+  list.addParticle(list.getAoS().getView().view_host()(0));
+
+  EXPECT_EQ(list.size(), 3u);
+  EXPECT_EQ(list.getCapacity(), 4u);
+
+  expectOnHost(list, 0);
+  expectOnHost(list, 1);
+
+  const auto expected = expectedAt(0);
+  EXPECT_EQ((list.operator()<Attr::id, false>(2)), expected.id);
+  EXPECT_EQ((list.operator()<Attr::posX, false>(2)), expected.x);
+  EXPECT_EQ((list.operator()<Attr::posY, false>(2)), expected.y);
+  EXPECT_EQ((list.operator()<Attr::posZ, false>(2)), expected.z);
+  EXPECT_EQ((list.operator()<Attr::velX, false>(2)), expected.vx);
+  EXPECT_EQ((list.operator()<Attr::velY, false>(2)), expected.vy);
+  EXPECT_EQ((list.operator()<Attr::velZ, false>(2)), expected.vz);
+  EXPECT_EQ((list.operator()<Attr::forceX, false>(2)), expected.fx);
+  EXPECT_EQ((list.operator()<Attr::forceY, false>(2)), expected.fy);
+  EXPECT_EQ((list.operator()<Attr::forceZ, false>(2)), expected.fz);
+  EXPECT_EQ((list.operator()<Attr::ownershipState, false>(2)), expected.state);
+}
+
 /* The following tests are described in the respective test functions in separate comments */
 
 TEST_F(KokkosListTest, testResizeFilledSoADevice) {
