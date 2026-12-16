@@ -67,12 +67,12 @@ std::string State::name(int i) {
   return name_[i];
 }
 
-float State::joules(int i) {
+double State::joules(int i) {
   assert(i < nr_measurements_);
   return joules_[i];
 }
 
-float State::watts(int i) {
+double State::watts(int i) {
   assert(i < nr_measurements_);
   return watt_[i];
 }
@@ -109,7 +109,7 @@ void PMT::Dump(const State &state) {
     std::unique_lock<std::mutex> lock(dump_file_mutex_);
     *dump_file_ << std::fixed << std::setprecision(3)
                 << seconds(state.timestamp_);
-    for (float watt : state.watt_) {
+    for (double watt : state.watt_) {
       *dump_file_ << " " << watt;
     }
     *dump_file_ << std::endl;
@@ -160,6 +160,9 @@ State PMT::Read() {
 std::unique_ptr<PMT> Create(const std::string &name,
                             const std::string &argument) {
   if (argument.empty()) {
+    if (name == "dummy") {
+      return Dummy::Create();
+    }
     // Create PMT instance without argument
 #if defined(PMT_BUILD_CRAY)
     if (name == cray::Cray::name) {
@@ -247,13 +250,9 @@ std::unique_ptr<PMT> Create(const std::string &name,
     }
   }
 
-#if defined(DEBUG)
   std::stringstream error;
-  error << "Invalid or unavailable platform specified: " << name << std::endl;
+  error << "Invalid or unavailable platform specified: " << name;
   throw std::runtime_error(error.str());
-#endif
-
-  return Dummy::Create();
 }
 }  // end namespace pmt
 

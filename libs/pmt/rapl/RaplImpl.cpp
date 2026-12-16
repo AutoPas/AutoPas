@@ -80,63 +80,65 @@ Numeric read_numerical_value(int fd) {
 }
 
 void RaplImpl::Init() {
-  try {
-    for (std::size_t i = 0; i < kNumRaplDomains; i++) {
-      try {
-        std::string basename = GetBasename(i);
+  for (std::size_t i = 0; i < kNumRaplDomains; i++) {
+    try {
+      std::string basename = GetBasename(i);
 
-        if (!std::filesystem::exists(basename)) {
-          break;
-        }
-
-        const os::file_descriptor fd_rapl_dir = os::opendir(basename);
-        const os::file_descriptor name_fd =
-            os::openat(fd_rapl_dir.fd(), "name");
-
-        // Read domain name
-        const std::string package_id = read_string(name_fd.fd());
-
-        const os::file_descriptor max_energy_fd =
-            os::openat(fd_rapl_dir.fd(), "max_energy_range_uj");
-        std::size_t max_energy_range_uj =
-            read_numerical_value<std::size_t>(max_energy_fd.fd());
-
-        os::file_descriptor energy_uj_fd =
-            os::openat(fd_rapl_dir.fd(), "energy_uj");
-        std::ignore = read_numerical_value<std::size_t>(energy_uj_fd.fd());
-
-        packages_names_.push_back(package_id);
-        uj_max_.push_back(max_energy_range_uj);
-        energy_fds_.emplace_back(std::move(energy_uj_fd));
-      } catch (std::system_error& e) {
-        std::stringstream message;
-        message << "OS error: " << e.what();
-        std::cerr << message.str() << std::endl;
-        if (e.code().value() == EACCES) {
-          std::cerr << "Please check the permission or try to run as 'root'"
-                    << std::endl;
-          std::abort();
-        }
+      if (!std::filesystem::exists(basename)) {
+        break;
       }
-    }
 
-    // Initialize state variables
-    const std::size_t n = uj_max_.size();
-    uj_first_.resize(n);
-    uj_previous_.resize(n);
-    uj_offset_.resize(n);
-    std::vector<RaplMeasurement> measurements = GetMeasurements();
-    for (std::size_t i = 0; i < n; i++) {
-      uj_first_[i] = measurements[i].joules;
-      uj_previous_[i] = uj_first_[i];
-      uj_offset_[i] = 0;
-    }
+      const os::file_descriptor fd_rapl_dir = os::opendir(basename);
+      const os::file_descriptor name_fd =
+          os::openat(fd_rapl_dir.fd(), "name");
 
-  } catch (const std::runtime_error& e) {
-    std::stringstream message;
-    message << "Unable to init rapl plugin: " << e.what();
-    std::cerr << message.str() << std::endl;
-    std::abort();
+      // Read domain name
+      const std::string package_id = read_string(name_fd.fd());
+
+      const os::file_descriptor max_energy_fd =
+          os::openat(fd_rapl_dir.fd(), "max_energy_range_uj");
+      std::size_t max_energy_range_uj =
+          read_numerical_value<std::size_t>(max_energy_fd.fd());
+
+      os::file_descriptor energy_uj_fd =
+          os::openat(fd_rapl_dir.fd(), "energy_uj");
+      std::ignore = read_numerical_value<std::size_t>(energy_uj_fd.fd());
+
+      packages_names_.push_back(package_id);
+      uj_max_.push_back(max_energy_range_uj);
+      energy_fds_.emplace_back(std::move(energy_uj_fd));
+    } catch (const std::system_error& e) {
+      if (e.code().value() == EACCES) {
+        throw std::runtime_error(
+            std::string("Permission denied reading RAPL counters (") +
+            e.what() + "). Check permissions or run with appropriate privileges.");
+      }
+      throw std::runtime_error(std::string("Unable to init rapl plugin: ") +
+                               e.what());
+    }
+  }
+
+  const bool has_package_domain = std::any_of(
+      packages_names_.begin(), packages_names_.end(),
+      [](const std::string& name) {
+        return name.find("package") != std::string::npos;
+      });
+  if (!has_package_domain) {
+    throw std::runtime_error(
+        "Unable to init rapl plugin: no RAPL package domains found in "
+        "/sys/class/powercap");
+  }
+
+  // Initialize state variables
+  const std::size_t n = uj_max_.size();
+  uj_first_.resize(n);
+  uj_previous_.resize(n);
+  uj_offset_.resize(n);
+  std::vector<RaplMeasurement> measurements = GetMeasurements();
+  for (std::size_t i = 0; i < n; i++) {
+    uj_first_[i] = measurements[i].joules;
+    uj_previous_[i] = uj_first_[i];
+    uj_offset_[i] = 0;
   }
 }
 
@@ -184,8 +186,9 @@ State RaplImpl::GetState() {
     const std::size_t joules_now = measurements[i].joules;
     const std::size_t joules_previous = previous_measurements_[i].joules;
     const double duration = seconds(previous_timestamp_, state.timestamp_);
-    const float joules_diff = (joules_now - joules_previous) * 1e-6;
-    const float watt = joules_diff / duration;
+    const double joules_diff =
+        static_cast<double>(joules_now - joules_previous) * 1e-6;
+    const double watt = (duration > 0.0) ? (joules_diff / duration) : 0.0;
     state.name_[i + 1] = name;
     state.joules_[i + 1] = joules_now * 1e-6;
     state.watt_[i + 1] = watt;
