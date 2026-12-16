@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 
 #include "autopas/utils/ParticleTypeTrait.h"
 #include "autopas/utils/logging/Logger.h"
@@ -74,7 +75,7 @@ inline CenteredLayout computeCenteredLayout(const std::array<double, 3> &boxMin,
       {0.0, spacingRow + yOffset, spacingLayer},
   }};
 
-  constexpr double floorTolerance = 1e-12;
+  constexpr double floorTolerance = 16.0 * std::numeric_limits<double>::epsilon();
   std::array<double, 3> boxLength{};
   std::array<bool, 3> fullCell{};
   for (size_t d = 0; d < 3; ++d) {
@@ -103,7 +104,8 @@ inline CenteredLayout computeCenteredLayout(const std::array<double, 3> &boxMin,
   }
 
   for (size_t d = 0; d < 3; ++d) {
-    const double span = static_cast<double>(layout.numCells[d] - 1) * layout.period[d] + maxBasis[d];
+    const double span =
+        fullCell[d] ? (static_cast<double>(layout.numCells[d] - 1) * layout.period[d] + maxBasis[d]) : 0.0;
     layout.offset[d] = 0.5 * (boxLength[d] - span);
   }
 
@@ -201,13 +203,17 @@ void fillWithParticles(Container &container, const std::array<double, 3> &boxMin
   if (centeredAlignment) {
     const auto [numCells, period, offset, activeBasis, numActiveBasis] =
         internal::computeCenteredLayout(boxMin, boxMax, spacing);
+    auto cellOriginCoord = [&](const size_t d, const size_t idx) {
+      const double coord = boxMin[d] + offset[d] + (idx > 0 ? static_cast<double>(idx) * period[d] : 0.0);
+      return (coord >= boxMax[d]) ? std::nextafter(boxMax[d], boxMin[d]) : coord;
+    };
     for (size_t z = 0; z < numCells[2]; ++z) {
       for (size_t y = 0; y < numCells[1]; ++y) {
         for (size_t x = 0; x < numCells[0]; ++x) {
           const std::array<double, 3> cellOrigin = {
-              boxMin[0] + offset[0] + static_cast<double>(x) * period[0],
-              boxMin[1] + offset[1] + static_cast<double>(y) * period[1],
-              boxMin[2] + offset[2] + static_cast<double>(z) * period[2],
+              cellOriginCoord(0, x),
+              cellOriginCoord(1, y),
+              cellOriginCoord(2, z),
           };
           for (size_t b = 0; b < numActiveBasis; ++b) {
             const std::array<double, 3> pos = {

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 
 #include "autopas/utils/ParticleTypeTrait.h"
 #include "autopas/utils/logging/Logger.h"
@@ -66,7 +67,7 @@ inline CenteredLayout computeCenteredLayout(const std::array<double, 3> &boxMin,
     return layout;
   }
 
-  constexpr double floorTolerance = 1e-12;
+  constexpr double floorTolerance = 16.0 * std::numeric_limits<double>::epsilon();
   std::array<double, 3> boxLength{};
   std::array<bool, 3> fullCell{};
   for (size_t d = 0; d < 3; ++d) {
@@ -88,9 +89,9 @@ inline CenteredLayout computeCenteredLayout(const std::array<double, 3> &boxMin,
   for (const auto &basis : fccBasis) {
     if ((fullCell[0] or basis[0] == 0.0) and (fullCell[1] or basis[1] == 0.0) and (fullCell[2] or basis[2] == 0.0)) {
       const std::array<double, 3> scaledBasis = {
-          basis[0] * latticeConstant,
-          basis[1] * latticeConstant,
-          basis[2] * latticeConstant,
+          basis[0] == 0.0 ? 0.0 : basis[0] * latticeConstant,
+          basis[1] == 0.0 ? 0.0 : basis[1] * latticeConstant,
+          basis[2] == 0.0 ? 0.0 : basis[2] * latticeConstant,
       };
       layout.activeBasis[layout.numActiveBasis++] = scaledBasis;
       for (size_t d = 0; d < 3; ++d) {
@@ -100,7 +101,8 @@ inline CenteredLayout computeCenteredLayout(const std::array<double, 3> &boxMin,
   }
 
   for (size_t d = 0; d < 3; ++d) {
-    const double span = static_cast<double>(layout.numCells[d] - 1) * latticeConstant + maxBasis[d];
+    const double span =
+        fullCell[d] ? (static_cast<double>(layout.numCells[d] - 1) * latticeConstant + maxBasis[d]) : 0.0;
     layout.offset[d] = 0.5 * (boxLength[d] - span);
   }
 
@@ -130,13 +132,25 @@ inline size_t getNumberOfParticles(const std::array<double, 3> &boxMin, const st
     return layout.numActiveBasis * layout.numCells[0] * layout.numCells[1] * layout.numCells[2];
   }
 
+  if (boxMax[0] <= boxMin[0] or boxMax[1] <= boxMin[1] or boxMax[2] <= boxMin[2]) {
+    return 0;
+  }
+
   auto countIndices = [&](const double bMin, const double bMax, const double basisVal) -> size_t {
-    const double startPos = bMin + basisVal * latticeConstant;
+    const double basisOffset = basisVal * latticeConstant;
+    const double startPos = bMin + basisOffset;
     if (startPos >= bMax) {
       return 0;
     }
-    const double remaining = bMax - startPos;
-    const auto count = static_cast<size_t>(std::ceil(remaining / latticeConstant));
+    const size_t numCells = std::max<size_t>(1, static_cast<size_t>(std::ceil((bMax - bMin) / latticeConstant)));
+    auto posAt = [&](const size_t idx) { return (bMin + static_cast<double>(idx) * latticeConstant) + basisOffset; };
+    size_t count = std::min(numCells, static_cast<size_t>(std::ceil((bMax - startPos) / latticeConstant)));
+    while (count > 0 and posAt(count - 1) >= bMax) {
+      --count;
+    }
+    while (count < numCells and posAt(count) < bMax) {
+      ++count;
+    }
     return count;
   };
 
@@ -178,13 +192,17 @@ void fillWithParticles(Container &container, const std::array<double, 3> &boxMin
   if (centeredAlignment) {
     const auto [numCells, offset, activeBasis, numActiveBasis] =
         internal::computeCenteredLayout(boxMin, boxMax, latticeConstant);
+    auto cellOriginCoord = [&](const size_t d, const size_t idx) {
+      const double coord = boxMin[d] + offset[d] + (idx > 0 ? static_cast<double>(idx) * latticeConstant : 0.0);
+      return (coord >= boxMax[d]) ? std::nextafter(boxMax[d], boxMin[d]) : coord;
+    };
     for (size_t z = 0; z < numCells[2]; ++z) {
       for (size_t y = 0; y < numCells[1]; ++y) {
         for (size_t x = 0; x < numCells[0]; ++x) {
           const std::array<double, 3> cellOrigin = {
-              boxMin[0] + offset[0] + static_cast<double>(x) * latticeConstant,
-              boxMin[1] + offset[1] + static_cast<double>(y) * latticeConstant,
-              boxMin[2] + offset[2] + static_cast<double>(z) * latticeConstant,
+              cellOriginCoord(0, x),
+              cellOriginCoord(1, y),
+              cellOriginCoord(2, z),
           };
           for (size_t b = 0; b < numActiveBasis; ++b) {
             const std::array<double, 3> pos = {

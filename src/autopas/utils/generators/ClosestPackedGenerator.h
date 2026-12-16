@@ -120,7 +120,7 @@ inline double expandSpacingToFitUnitCells(const std::array<double, 3> &boxMin, c
   const std::array<double, 3> unitPeriod = (structure == FCC)
                                                ? std::array<double, 3>{std::sqrt(2.0), std::sqrt(2.0), std::sqrt(2.0)}
                                                : std::array<double, 3>{1.0, std::sqrt(3.0), std::sqrt(8.0 / 3.0)};
-  constexpr double floorTolerance = 1e-12;
+  constexpr double floorTolerance = 16.0 * std::numeric_limits<double>::epsilon();
   double maxFittingSpacing = std::numeric_limits<double>::infinity();
   for (size_t d = 0; d < 3; ++d) {
     const double boxLength = boxMax[d] - boxMin[d];
