@@ -15,6 +15,7 @@
 #include "autopas/utils/ParticleTypeTrait.h"
 #include "autopas/utils/generators/FCCGenerator.h"
 #include "autopas/utils/generators/HCPGenerator.h"
+#include "autopas/utils/logging/Logger.h"
 
 /**
  * Generator for closest packed particle lattices (FCC or HCP), including the choice of the particle spacing for a
@@ -52,9 +53,9 @@ inline size_t calculateParticleCount(const std::array<double, 3> &boxMin, const 
 
 /**
  * Computes an optimized particle spacing for a target density in a given bounding box.
- * Ensures particles are never compressed below the theoretical bulk spacing s0 = cbrt(sqrt(2) / density),
- * but may increase the spacing (s >= s0) to make the resulting total particle count as close to
- * round(density * volume) as possible.
+ * Starting from the theoretical bulk spacing s0 = cbrt(sqrt(2) / density), searches upward when the initial particle
+ * count exceeds round(density * volume) or downward when it falls below, picking whichever spacing makes the resulting
+ * total particle count as close to round(density * volume) as possible.
  *
  * When `centered` is true, the chosen spacing is further expanded uniformly up to the largest isotropic spacing
  * s_fit >= s that preserves the same whole-unit-cell counts in every dimension. This eliminates unnecessary boundary
@@ -66,12 +67,22 @@ inline size_t calculateParticleCount(const std::array<double, 3> &boxMin, const 
  * @param targetDensity Target particle density.
  * @param structure Lattice structure (FCC or HCP).
  * @param centered If true, lattice uses centered whole periodic unit cells and expands spacing uniformly to fit.
- * @return Optimized particle spacing s >= s0.
+ * @return Optimized particle spacing.
  */
 inline double optimizeSpacingForDensity(const std::array<double, 3> &boxMin, const std::array<double, 3> &boxMax,
                                         const double targetDensity, const LatticeStructure structure,
                                         const bool centered) {
-  const double volume = (boxMax[0] - boxMin[0]) * (boxMax[1] - boxMin[1]) * (boxMax[2] - boxMin[2]);
+  const double boxLengthX = boxMax[0] - boxMin[0];
+  const double boxLengthY = boxMax[1] - boxMin[1];
+  const double boxLengthZ = boxMax[2] - boxMin[2];
+  if (targetDensity <= 0.0 or boxLengthX <= 0.0 or boxLengthY <= 0.0 or boxLengthZ <= 0.0) {
+    AutoPasLog(WARN,
+               "ClosestPackedGenerator::optimizeSpacingForDensity: Non-positive target density ({}) or box extent.",
+               targetDensity);
+    return 0.0;
+  }
+
+  const double volume = boxLengthX * boxLengthY * boxLengthZ;
 
   // Spacing for a theoretical infinite lattice (s0)
   const double spacingExact = std::cbrt(std::sqrt(2.0) / targetDensity);
@@ -81,8 +92,7 @@ inline double optimizeSpacingForDensity(const std::array<double, 3> &boxMin, con
 
   double bestSpacing = spacingExact;
   if (countAtExactSpacing > targetParticles) {
-    // If countAtExactSpacing > targetParticles, search for a spacing s >= s0 to reduce particle count to
-    // targetParticles.
+    // Search upward for a spacing s >= s0 to reduce particle count toward targetParticles.
     double spacingLow = spacingExact;
     double spacingHigh = spacingExact * 1.2;
     size_t countAtHighSpacing = calculateParticleCount(boxMin, boxMax, spacingHigh, structure, centered);
@@ -93,7 +103,7 @@ inline double optimizeSpacingForDensity(const std::array<double, 3> &boxMin, con
     }
 
     // Binary search for the transition around targetParticles
-    constexpr size_t maxIterations = 20;
+    constexpr size_t maxIterations = 30;
     constexpr double tolerance = 1e-10;
     for (size_t iter = 0; iter < maxIterations and (spacingHigh - spacingLow) > tolerance; ++iter) {
       const double spacingMid = spacingLow + 0.5 * (spacingHigh - spacingLow);
@@ -113,7 +123,42 @@ inline double optimizeSpacingForDensity(const std::array<double, 3> &boxMin, con
     const size_t diffHigh =
         (countHigh >= targetParticles) ? (countHigh - targetParticles) : (targetParticles - countHigh);
 
-    // Pick whichever is closer to targetParticles
+    // Pick whichever is closer to targetParticles (preferring larger spacing on ties)
+    bestSpacing = (diffHigh <= diffLow) ? spacingHigh : spacingLow;
+  } else if (countAtExactSpacing < targetParticles) {
+    // Search downward for a spacing s <= s0 to increase particle count toward targetParticles.
+    double spacingHigh = spacingExact;
+    double spacingLow = spacingExact * 0.8;
+    size_t countAtLowSpacing = calculateParticleCount(boxMin, boxMax, spacingLow, structure, centered);
+    constexpr size_t maxBracketSteps = 100;
+    for (size_t step = 0; step < maxBracketSteps and countAtLowSpacing < targetParticles; ++step) {
+      spacingHigh = spacingLow;
+      spacingLow *= 0.8;
+      countAtLowSpacing = calculateParticleCount(boxMin, boxMax, spacingLow, structure, centered);
+    }
+
+    // Binary search for the transition around targetParticles
+    constexpr size_t maxIterations = 30;
+    constexpr double tolerance = 1e-10;
+    for (size_t iter = 0; iter < maxIterations and (spacingHigh - spacingLow) > tolerance; ++iter) {
+      const double spacingMid = spacingLow + 0.5 * (spacingHigh - spacingLow);
+      const size_t countMid = calculateParticleCount(boxMin, boxMax, spacingMid, structure, centered);
+      if (countMid < targetParticles) {
+        spacingHigh = spacingMid;
+      } else {
+        spacingLow = spacingMid;
+      }
+    }
+
+    // spacingLow gives count >= targetParticles, spacingHigh gives count < targetParticles.
+    const size_t countLow = calculateParticleCount(boxMin, boxMax, spacingLow, structure, centered);
+    const size_t countHigh = calculateParticleCount(boxMin, boxMax, spacingHigh, structure, centered);
+
+    const size_t diffLow = (countLow >= targetParticles) ? (countLow - targetParticles) : (targetParticles - countLow);
+    const size_t diffHigh =
+        (countHigh >= targetParticles) ? (countHigh - targetParticles) : (targetParticles - countHigh);
+
+    // Pick whichever is closer to targetParticles (preferring larger spacing on ties)
     bestSpacing = (diffHigh <= diffLow) ? spacingHigh : spacingLow;
   }
 
@@ -126,9 +171,6 @@ inline double optimizeSpacingForDensity(const std::array<double, 3> &boxMin, con
     double maxFittingSpacing = std::numeric_limits<double>::infinity();
     for (size_t d = 0; d < 3; ++d) {
       const double boxLength = boxMax[d] - boxMin[d];
-      if (boxLength <= 0.0) {
-        return bestSpacing;
-      }
       const auto cells =
           static_cast<size_t>(std::floor((boxLength / (bestSpacing * unitPeriod[d])) * (1.0 + floorTolerance)));
       if (cells >= 1) {
@@ -141,6 +183,16 @@ inline double optimizeSpacingForDensity(const std::array<double, 3> &boxMin, con
         bestSpacing = maxFittingSpacing;
       }
     }
+  }
+
+  const size_t achievedCount = calculateParticleCount(boxMin, boxMax, bestSpacing, structure, centered);
+  const double achievedDensity = static_cast<double>(achievedCount) / volume;
+  const double relativeErrorPercent = std::abs(achievedDensity - targetDensity) / targetDensity * 100.0;
+  if (relativeErrorPercent > 1.0) {
+    AutoPasLog(WARN,
+               "ClosestPackedGenerator: Achieved density ({:.6g}, {} particles) differs from target density ({:.6g}) "
+               "by {:.2f}%.",
+               achievedDensity, achievedCount, targetDensity, relativeErrorPercent);
   }
 
   return bestSpacing;
