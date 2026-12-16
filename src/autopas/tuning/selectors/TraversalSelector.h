@@ -349,7 +349,6 @@ std::unique_ptr<TraversalInterface> TraversalSelector::generatePairwiseTraversal
           pairwiseFunctor, traversalInfo.interactionLength, traversalInfo.interactionLength, dataLayout, useNewton3);
       break;
     }
-
     default: {
       utils::ExceptionHandler::exception("Traversal type {} is not a known pairwise traversal type!",
                                          traversalType.to_string());

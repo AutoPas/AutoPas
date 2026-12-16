@@ -8,16 +8,14 @@
 
 #include <testingHelpers/commonTypedefs.h>
 
-#ifdef _OPENMP
-#include <omp.h>
-#endif
 #include <cstdio>
 #include <string>
 #include <vector>
 #include <cmath>
-#include <memory>
+#include <algorithm>
 #include <stdexcept>
 
+#include "autopas/utils/WrapOpenMP.h"
 #include "autopas/containers/octree/Octree.h"
 #include "autopas/containers/octree/OctreeDirection.h"
 #include "autopas/containers/octree/OctreeNodeInterface.h"
@@ -28,7 +26,6 @@
 #include "autopas/tuning/selectors/TraversalSelector.h"
 #include "mocks/MockPairwiseFunctor.h"
 #include "autopas/cells/FullParticleCell.h"
-#include "autopas/containers/CompatibleTraversals.h"
 #include "autopas/options/DataLayoutOption.h"
 
 using ::testing::_;
@@ -37,11 +34,10 @@ using ::testing::_;
  * Test whether the parallel octree traversal calculates the same forces as the sequential OTC01 traversal
  * for both AoS and SoA data layouts.
  */
-
 TEST_F(OctreeTest, testParallelTraversalForces) {
   using namespace autopas;
 
-#ifndef _OPENMP
+#ifndef AUTOPAS_USE_OPENMP
   GTEST_SKIP() << "OpenMP is not enabled.";
 #else
   constexpr double cutoff = 1.0;
@@ -53,12 +49,12 @@ TEST_F(OctreeTest, testParallelTraversalForces) {
   const std::array<double, 3> boxMax{10., 10., 10.};
 
   // Save the original OpenMP thread setting.
-  const int originalNumThreads = omp_get_max_threads();
+  const int originalNumThreads = autopas_get_max_threads();
 
   // Restore the original setting when leaving the test.
   struct ThreadCountGuard {
     int original;
-    ~ThreadCountGuard() { omp_set_num_threads(original); }
+    ~ThreadCountGuard() { autopas_set_num_threads(original); }
   } threadCountGuard{originalNumThreads};
 
   // Use deterministic particle positions.
@@ -89,7 +85,7 @@ TEST_F(OctreeTest, testParallelTraversalForces) {
   // and returns forces indexed by particle ID.
   auto calculateForces = [&](DataLayoutOption dataLayout,
                              int threadCount) {
-    omp_set_num_threads(threadCount);
+    autopas_set_num_threads(threadCount);
 
     auto container = ContainerSelector<Molecule>::generateContainer(
         ContainerOption::octree,
@@ -103,6 +99,7 @@ TEST_F(OctreeTest, testParallelTraversalForces) {
         functor{cutoff};
 
     functor.setParticleProperties(24.0, 1.0);
+    functor.setVecPattern(VectorizationPatternOption::p1xVec);
 
     // Insert identical owned particles.
     for (size_t i = 0; i < positions.size(); ++i) {
@@ -136,6 +133,7 @@ TEST_F(OctreeTest, testParallelTraversalForces) {
 
     // Execute interactions.
     functor.initTraversal();
+    container->rebuildNeighborLists(traversal.get());
     container->computeInteractions(traversal.get());
     functor.endTraversal(false);
 
