@@ -51,6 +51,11 @@ void ForceCalculationTest::testLJ(double particleSpacing, double cutoff, autopas
   }
 }
 
+/**
+ * Four particles on a square with spacing sigma = 1, where the LJ potential is zero but the force is repulsive (24).
+ * The cutoff of 1.1 excludes the diagonal pairs, so each particle is pushed away from its two edge neighbors.
+ * AoS data layout.
+ */
 TEST_F(ForceCalculationTest, testLJwithU0AoS) {
   double spacing = 1;
   double cutoff = 1.1;
@@ -61,6 +66,9 @@ TEST_F(ForceCalculationTest, testLJwithU0AoS) {
   testLJ(spacing, cutoff, autopas::DataLayoutOption::aos, expectedForces, tolerance);
 }
 
+/**
+ * Same as testLJwithU0AoS, but with the SoA data layout.
+ */
 TEST_F(ForceCalculationTest, testLJwithU0SoA) {
   double spacing = 1;
   double cutoff = 1.1;
@@ -71,6 +79,11 @@ TEST_F(ForceCalculationTest, testLJwithU0SoA) {
   testLJ(spacing, cutoff, autopas::DataLayoutOption::soa, expectedForces, tolerance);
 }
 
+/**
+ * Four particles on a square with spacing 2^(1/6) * sigma, the minimum of the LJ potential, where the force vanishes.
+ * The cutoff of 1.3 excludes the diagonal pairs, so all forces must be zero.
+ * AoS data layout.
+ */
 TEST_F(ForceCalculationTest, testLJwithF0AoS) {
   double spacing = std::pow(2, 1.0 / 6);
   double cutoff = 1.3;
@@ -81,6 +94,9 @@ TEST_F(ForceCalculationTest, testLJwithF0AoS) {
   testLJ(spacing, cutoff, autopas::DataLayoutOption::aos, expectedForces, tolerance);
 }
 
+/**
+ * Same as testLJwithF0AoS, but with the SoA data layout.
+ */
 TEST_F(ForceCalculationTest, testLJwithF0SoA) {
   double spacing = std::pow(2, 1.0 / 6);
   double cutoff = 1.3;
