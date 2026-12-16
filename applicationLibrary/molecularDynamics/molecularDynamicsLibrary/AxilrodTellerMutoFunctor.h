@@ -814,6 +814,9 @@ class AxilrodTellerMutoFunctor
           std::accumulate(_aosThreadDataFLOPs.begin(), _aosThreadDataFLOPs.end(), 0ul,
                           [](size_t sum, const auto &data) { return sum + data.numKernelCallsNoN3; });
 
+      if (numTripletsCount == 0) {
+        return 0.0;
+      }
       return (static_cast<double>(numKernelCallsNoN3Acc) + static_cast<double>(numKernelCallsN3Acc)) /
              (static_cast<double>(numTripletsCount));
     } else {
@@ -893,7 +896,7 @@ class AxilrodTellerMutoFunctor
       SoAFloatPrecision fyAccI = 0.0;
       SoAFloatPrecision fzAccI = 0.0;
 
-      for (size_t j = 0; j < soa2Size; ++j) {
+      for (size_t j = 0; j + 1 < soa2Size; ++j) {
         const auto ownedStateJ = ownedStatePtr2[j];
         if (ownedStateJ == autopas::OwnershipState::dummy) {
           continue;
@@ -920,7 +923,7 @@ class AxilrodTellerMutoFunctor
         SoAFloatPrecision fyAccJ = 0.0;
         SoAFloatPrecision fzAccJ = 0.0;
 
-#pragma omp simd reduction (+:fxAccI, fyAccI, fzAccI, fxAccJ, fyAccJ, fzAccJ, potentialEnergySum, virialSumX, virialSumY, virialSumZ)
+#pragma omp simd reduction (+:fxAccI, fyAccI, fzAccI, fxAccJ, fyAccJ, fzAccJ, potentialEnergySum, virialSumX, virialSumY, virialSumZ, numDistanceCalculationSum, numKernelCallsN3Sum, numKernelCallsNoN3Sum, numGlobalCalcsN3Sum, numGlobalCalcsNoN3Sum)
         for (size_t k = j + 1; k < soa2Size; ++k) {
           const auto ownedStateK = ownedStatePtr2[k];
           if (ownedStateK == autopas::OwnershipState::dummy) {
@@ -946,11 +949,6 @@ class AxilrodTellerMutoFunctor
             continue;
           }
 
-          SoAFloatPrecision nu = const_nu;
-          if constexpr (useMixing) {
-            nu = _PPLibrary->getMixingNu(typeptr1[i], typeptr2[j], typeptr2[k]);
-          }
-
           const auto IJDotJK = distXIJ * distXJK + distYIJ * distYJK + distZIJ * distZJK;
           const auto distSquaredKI = 2.0 * IJDotJK + distSquaredIJ + distSquaredJK;
 
@@ -962,13 +960,18 @@ class AxilrodTellerMutoFunctor
             continue;
           }
 
+          SoAFloatPrecision nu = const_nu;
+          if constexpr (useMixing) {
+            nu = _PPLibrary->getMixingNu(typeptr1[i], typeptr2[j], typeptr2[k]);
+          }
+
           if constexpr (not newton3) {
             // Compute all forces without Newton3
             SoAFloatPrecision forceIX, forceIY, forceIZ;
             SoAFloatPrecision factor, allDotProducts, allDistsSquared;
-            SoAKernelNoN3Refactored(distXIJ, distYIJ, distZIJ, distXJK, distYJK, distZJK, distSquaredIJ, distSquaredJK,
-                                    distSquaredKI, IJDotJK, nu, forceIX, forceIY, forceIZ, factor, allDotProducts,
-                                    allDistsSquared);
+            SoAKernelNoN3(distXIJ, distYIJ, distZIJ, distXJK, distYJK, distZJK, distSquaredIJ, distSquaredJK,
+                          distSquaredKI, IJDotJK, nu, forceIX, forceIY, forceIZ, factor, allDotProducts,
+                          allDistsSquared);
 
             fxAccI += forceIX;
             fyAccI += forceIY;
@@ -1075,7 +1078,7 @@ class AxilrodTellerMutoFunctor
       SoAFloatPrecision fzAccI = 0.0;
 
       // Step 2: Iterate over unique pairs in the neighbor list
-      for (size_t k = 0; k < soa1Size; ++k) {
+      for (size_t k = 0; k + 1 < soa1Size; ++k) {
         const auto ownedStateK = ownedStatePtr1[k];
         if (ownedStateK == autopas::OwnershipState::dummy) {
           continue;
@@ -1103,7 +1106,7 @@ class AxilrodTellerMutoFunctor
         SoAFloatPrecision fyAccK = 0.0;
         SoAFloatPrecision fzAccK = 0.0;
 
-#pragma omp simd reduction (+:fxAccK, fyAccK, fzAccK, fxAccI, fyAccI, fzAccI, potentialEnergySum, virialSumX, virialSumY, virialSumZ)
+#pragma omp simd reduction (+:fxAccK, fyAccK, fzAccK, fxAccI, fyAccI, fzAccI, potentialEnergySum, virialSumX, virialSumY, virialSumZ, numDistanceCalculationSum, numKernelCallsN3Sum, numGlobalCalcsN3Sum)
         for (size_t j = k + 1; j < soa1Size; ++j) {
           const auto ownedStateJ = ownedStatePtr1[j];
           if (ownedStateJ == autopas::OwnershipState::dummy) {
@@ -1336,8 +1339,8 @@ class AxilrodTellerMutoFunctor
         SoAFloatPrecision fYAccK = 0.;
         SoAFloatPrecision fZAccK = 0.;
 
-#pragma omp simd reduction (+: fXAccJ, fYAccJ, fZAccJ, fXAccK, fYAccK, fZAccK, potentialEnergySum, virialSumX, virialSumY, virialSumZ)
-        for (unsigned int i = 0; i < soa1Size; ++i) {
+#pragma omp simd reduction (+: fXAccJ, fYAccJ, fZAccJ, fXAccK, fYAccK, fZAccK, potentialEnergySum, virialSumX, virialSumY, virialSumZ, numDistanceCalculationSum, numKernelCallsN3Sum, numKernelCallsNoN3Sum, numGlobalCalcsN3Sum, numGlobalCalcsNoN3Sum)
+        for (size_t i = 0; i < soa1Size; ++i) {
           const auto ownedStateI = ownedStatePtr1[i];
           if (ownedStateI == autopas::OwnershipState::dummy) {
             continue;
@@ -1378,9 +1381,9 @@ class AxilrodTellerMutoFunctor
           if constexpr (not newton3) {
             SoAFloatPrecision forceIX, forceIY, forceIZ;
             SoAFloatPrecision factor, allDotProducts, allDistsSquared;
-            SoAKernelNoN3Refactored(distXIJ, distYIJ, distZIJ, distXJK, distYJK, distZJK, distSquaredIJ, distSquaredJK,
-                                    distSquaredKI, IJDotJK, nu, forceIX, forceIY, forceIZ, factor, allDotProducts,
-                                    allDistsSquared);
+            SoAKernelNoN3(distXIJ, distYIJ, distZIJ, distXJK, distYJK, distZJK, distSquaredIJ, distSquaredJK,
+                          distSquaredKI, IJDotJK, nu, forceIX, forceIY, forceIZ, factor, allDotProducts,
+                          allDistsSquared);
             fxptr1[i] += forceIX;
             fyptr1[i] += forceIY;
             fzptr1[i] += forceIZ;
@@ -1496,7 +1499,10 @@ class AxilrodTellerMutoFunctor
     autopas::utils::ExceptionHandler::exception("AxilrodTellerMutoFunctor::SoAFunctorVerletImpl() is not implemented.");
   }
 
-  __attribute__((always_inline)) inline void SoAKernelNoN3Refactored(
+  /**
+   * Inline helper to compute force components for particle I (without Newton3) using precomputed IJDotJK.
+   */
+  __attribute__((always_inline)) inline void SoAKernelNoN3(
       const SoAFloatPrecision &distXIJ, const SoAFloatPrecision &distYIJ, const SoAFloatPrecision &distZIJ,
       const SoAFloatPrecision &distXJK, const SoAFloatPrecision &distYJK, const SoAFloatPrecision &distZJK,
       const SoAFloatPrecision &distSquaredIJ, const SoAFloatPrecision &distSquaredJK,
@@ -1580,43 +1586,8 @@ class AxilrodTellerMutoFunctor
   }
 
   /**
-   * Inline helper to compute force components for particle I.
-   * Returns tuple of (forceIX, forceIY, forceIZ, factor, allDotProducts, allDistsSquared)
-   */
-  __attribute__((always_inline)) inline void SoAKernelNoN3(
-      const SoAFloatPrecision &distXIJ, const SoAFloatPrecision &distYIJ, const SoAFloatPrecision &distZIJ,
-      const SoAFloatPrecision &distXJK, const SoAFloatPrecision &distYJK, const SoAFloatPrecision &distZJK,
-      const SoAFloatPrecision &distXKI, const SoAFloatPrecision &distYKI, const SoAFloatPrecision &distZKI,
-      const SoAFloatPrecision &distSquaredIJ, const SoAFloatPrecision &distSquaredJK,
-      const SoAFloatPrecision &distSquaredKI, const SoAFloatPrecision &nu, SoAFloatPrecision &forceIX,
-      SoAFloatPrecision &forceIY, SoAFloatPrecision &forceIZ, SoAFloatPrecision &factor,
-      SoAFloatPrecision &allDotProducts, SoAFloatPrecision &allDistsSquared) const {
-    // Calculate prefactor
-    allDistsSquared = distSquaredIJ * distSquaredJK * distSquaredKI;
-    const SoAFloatPrecision allDistsTo5 = allDistsSquared * allDistsSquared * std::sqrt(allDistsSquared);
-    factor = 3.0 * nu / allDistsTo5;
-
-    // Dot products
-    const SoAFloatPrecision IJDotKI = distXIJ * distXKI + distYIJ * distYKI + distZIJ * distZKI;
-    const SoAFloatPrecision IJDotJK = distXIJ * distXJK + distYIJ * distYJK + distZIJ * distZJK;
-    const SoAFloatPrecision JKDotKI = distXJK * distXKI + distYJK * distYKI + distZJK * distZKI;
-    allDotProducts = IJDotKI * IJDotJK * JKDotKI;
-
-    // Force I components
-    const SoAFloatPrecision factorIDirectionJK = factor * IJDotKI * (IJDotJK - JKDotKI);
-    const SoAFloatPrecision factorIDirectionIJ =
-        factor * (IJDotJK * JKDotKI - distSquaredJK * distSquaredKI + 5.0 * allDotProducts / distSquaredIJ);
-    const SoAFloatPrecision factorIDirectionKI =
-        factor * (-IJDotJK * JKDotKI + distSquaredIJ * distSquaredJK - 5.0 * allDotProducts / distSquaredKI);
-
-    forceIX = distXJK * factorIDirectionJK + distXIJ * factorIDirectionIJ + distXKI * factorIDirectionKI;
-    forceIY = distYJK * factorIDirectionJK + distYIJ * factorIDirectionIJ + distYKI * factorIDirectionKI;
-    forceIZ = distZJK * factorIDirectionJK + distZIJ * factorIDirectionIJ + distZKI * factorIDirectionKI;
-  }
-
-  /**
-   * Inline helper to compute force components for particle I.
-   * Returns tuple of (forceIX, forceIY, forceIZ, factor, allDotProducts, allDistsSquared)
+   * Inline helper to compute force components for particles I and J (with Newton3) using precomputed distXKI
+   * (used by SoAFunctorSingle where pairwise distance vectors are stored in a lookup table).
    */
   __attribute__((always_inline)) inline auto SoAKernelN3(
       const SoAFloatPrecision &distXIJ, const SoAFloatPrecision &distYIJ, const SoAFloatPrecision &distZIJ,

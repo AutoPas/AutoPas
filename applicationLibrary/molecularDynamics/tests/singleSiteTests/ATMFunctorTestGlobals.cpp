@@ -410,9 +410,112 @@ TYPED_TEST_P(ATMFunctorTestGlobals, testATMFunctorGlobalsThrowBad) {
   EXPECT_NO_THROW(functor.endTraversal(true));
 }
 
+// Tests that SoAFunctorSingle's fallback path (soaSize > maxLUTParticles) produces forces and globals consistent with
+// the LUT path.
+TYPED_TEST_P(ATMFunctorTestGlobals, testSoASingleFallbackPath) {
+  using FuncType = TypeParam;
+
+  constexpr size_t numDistantParticles = 1023;  // 7 active + 1023 distant = 1030 > maxLUTParticles (1024)
+
+  std::vector<Molecule> activeParticles = {
+      // Cluster 1 at beginning of SoA (owned, owned, halo, dummy)
+      Molecule({0.0, 0.0, 0.0}, {0., 0., 0.}, 0, 0),
+      Molecule({0.5, 0.1, 0.0}, {0., 0., 0.}, 1, 0),
+      Molecule({0.1, 0.6, 0.2}, {0., 0., 0.}, 2, 0),
+      Molecule({0.2, 0.2, 0.2}, {0., 0., 0.}, 3, 0),
+      // Cluster 2 at end of SoA (owned, halo, owned)
+      Molecule({100.0, 0.0, 0.0}, {0., 0., 0.}, 4, 0),
+      Molecule({100.3, 0.4, 0.0}, {0., 0., 0.}, 5, 0),
+      Molecule({100.1, 0.2, 0.5}, {0., 0., 0.}, 6, 0),
+  };
+  activeParticles[0].setOwnershipState(autopas::OwnershipState::owned);
+  activeParticles[1].setOwnershipState(autopas::OwnershipState::owned);
+  activeParticles[2].setOwnershipState(autopas::OwnershipState::halo);
+  activeParticles[3].setOwnershipState(autopas::OwnershipState::dummy);
+  activeParticles[4].setOwnershipState(autopas::OwnershipState::owned);
+  activeParticles[5].setOwnershipState(autopas::OwnershipState::halo);
+  activeParticles[6].setOwnershipState(autopas::OwnershipState::owned);
+
+  for (bool newton3 : {false, true}) {
+    FMCell lutCell;
+    for (const auto &p : activeParticles) {
+      lutCell.addParticle(p);
+    }
+
+    FMCell fallbackCell;
+    // Place Cluster 1 at indices 0..3
+    for (size_t idx = 0; idx < 4; ++idx) {
+      fallbackCell.addParticle(activeParticles[idx]);
+    }
+    // Place distant non-interacting particles spaced by 2 * cutoff in the middle
+    for (size_t idx = 0; idx < numDistantParticles; ++idx) {
+      Molecule distant({200.0 + static_cast<double>(idx) * 2.0 * this->cutoff, 0.0, 0.0}, {0., 0., 0.}, 7 + idx, 0);
+      distant.setOwnershipState(autopas::OwnershipState::owned);
+      fallbackCell.addParticle(distant);
+    }
+    // Place Cluster 2 at the very end of the SoA to test upper loop bounds
+    for (size_t idx = 4; idx < activeParticles.size(); ++idx) {
+      fallbackCell.addParticle(activeParticles[idx]);
+    }
+
+    FuncType lutFunctor(this->cutoff);
+    lutFunctor.setParticleProperties(this->nu);
+    lutFunctor.SoALoader(lutCell, lutCell._particleSoABuffer, 0, false);
+    lutFunctor.initTraversal();
+    lutFunctor.SoAFunctorSingle(lutCell._particleSoABuffer, newton3);
+    lutFunctor.endTraversal(newton3);
+    lutFunctor.SoAExtractor(lutCell, lutCell._particleSoABuffer, 0);
+
+    FuncType fallbackFunctor(this->cutoff);
+    fallbackFunctor.setParticleProperties(this->nu);
+    fallbackFunctor.SoALoader(fallbackCell, fallbackCell._particleSoABuffer, 0, false);
+    fallbackFunctor.initTraversal();
+    fallbackFunctor.SoAFunctorSingle(fallbackCell._particleSoABuffer, newton3);
+    fallbackFunctor.endTraversal(newton3);
+    fallbackFunctor.SoAExtractor(fallbackCell, fallbackCell._particleSoABuffer, 0);
+
+    // Sanity check that triplets actually interacted
+    EXPECT_NE(lutFunctor.getPotentialEnergy(), 0.0);
+    EXPECT_NE(lutFunctor.getVirial(), 0.0);
+
+    // Compare globals
+    EXPECT_NEAR(fallbackFunctor.getPotentialEnergy(), lutFunctor.getPotentialEnergy(), this->absDelta)
+        << "newton3: " << newton3;
+    EXPECT_NEAR(fallbackFunctor.getVirial(), lutFunctor.getVirial(), this->absDelta) << "newton3: " << newton3;
+
+    // Compare forces on Cluster 1 (indices 0..3)
+    for (size_t idx = 0; idx < 4; ++idx) {
+      const auto &lutForce = lutCell._particles[idx].getF();
+      const auto &fallbackForce = fallbackCell._particles[idx].getF();
+      for (size_t d = 0; d < 3; ++d) {
+        EXPECT_NEAR(fallbackForce[d], lutForce[d], this->absDelta)
+            << "Cluster 1 particle " << idx << ", dim " << d << ", newton3: " << newton3;
+      }
+    }
+
+    // Verify distant particles experience zero force
+    for (size_t idx = 4; idx < 4 + numDistantParticles; ++idx) {
+      const auto &fallbackForce = fallbackCell._particles[idx].getF();
+      for (size_t d = 0; d < 3; ++d) {
+        EXPECT_DOUBLE_EQ(fallbackForce[d], 0.0) << "Distant particle " << idx << ", dim " << d;
+      }
+    }
+
+    // Compare forces on Cluster 2 (indices 4..6 in lutCell, last 3 in fallbackCell)
+    for (size_t offset = 0; offset < 3; ++offset) {
+      const auto &lutForce = lutCell._particles[4 + offset].getF();
+      const auto &fallbackForce = fallbackCell._particles[4 + numDistantParticles + offset].getF();
+      for (size_t d = 0; d < 3; ++d) {
+        EXPECT_NEAR(fallbackForce[d], lutForce[d], this->absDelta)
+            << "Cluster 2 particle " << offset << ", dim " << d << ", newton3: " << newton3;
+      }
+    }
+  }
+}
+
 REGISTER_TYPED_TEST_SUITE_P(ATMFunctorTestGlobals, testAoSATMFunctorGlobals, testATMFunctorGlobalsThrowBad,
                             testAoSATMFunctorGlobalsOpenMPParallel, testSoAATMFunctorGlobals,
-                            testGlobalsWithPeriodicBCs);
+                            testGlobalsWithPeriodicBCs, testSoASingleFallbackPath);
 
 using MyTypes = ::testing::Types<ATMFunNoMixGlob
 #ifdef __AVX__
