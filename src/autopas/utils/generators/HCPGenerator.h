@@ -11,6 +11,7 @@
 #include <cmath>
 
 #include "autopas/utils/ParticleTypeTrait.h"
+#include "autopas/utils/logging/Logger.h"
 
 /**
  * Generator for a hexagonally closest packed particle grid.
@@ -54,6 +55,8 @@ inline CenteredLayout computeCenteredLayout(const std::array<double, 3> &boxMin,
                                             const double spacing) {
   CenteredLayout layout;
   if (spacing <= 0.0) {
+    AutoPasLog(WARN, "HCPGenerator::computeCenteredLayout: Non-positive spacing ({}). Returning empty layout.",
+               spacing);
     return layout;
   }
 
@@ -120,6 +123,7 @@ inline CenteredLayout computeCenteredLayout(const std::array<double, 3> &boxMin,
 inline size_t getNumberOfParticles(const std::array<double, 3> &boxMin, const std::array<double, 3> &boxMax,
                                    const double spacing = 1.0, const bool centeredAlignment = false) {
   if (spacing <= 0.0) {
+    AutoPasLog(WARN, "HCPGenerator::getNumberOfParticles: Non-positive spacing ({}). Returning 0.", spacing);
     return 0;
   }
 
@@ -188,6 +192,7 @@ void fillWithParticles(Container &container, const std::array<double, 3> &boxMin
                            typename utils::ParticleTypeTrait<Container>::value(),
                        const double spacing = 1., const bool centeredAlignment = false) {
   if (spacing <= 0.0) {
+    AutoPasLog(WARN, "HCPGenerator::fillWithParticles: Non-positive spacing ({}). No particles generated.", spacing);
     return;
   }
 

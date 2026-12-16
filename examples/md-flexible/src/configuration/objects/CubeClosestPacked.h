@@ -43,8 +43,8 @@ class CubeClosestPacked : public Object {
   }
 
   /**
-   * Constructor based on a given density. Spacing is automatically optimized (s >= s0) so total density is as close
-   * to target as possible without compressing particles.
+   * Constructor based on a given density. Spacing is automatically optimized so the total particle count/density is as
+   * close to the target as possible.
    * @param velocity
    * @param typeId
    * @param boxLength
@@ -63,9 +63,12 @@ class CubeClosestPacked : public Object {
         static_cast<double>(CubeClosestPacked::getParticlesTotal()) / (boxLength[0] * boxLength[1] * boxLength[2]);
     _density = newDensity;
     if (std::abs(newDensity - density) > 1e-10) {
-      std::cout << "CubeClosestPacked: The requested density of " << density
-                << " could not be achieved with the given box length. Actual density: " << newDensity << "."
-                << std::endl;
+      const double relativeErrorPercent = (density > 0.0) ? (std::abs(newDensity - density) / density * 100.0) : 0.0;
+      std::ostringstream msg;
+      msg << "CubeClosestPacked: The requested density of " << density
+          << " could not be achieved with the given box length. Actual density: " << newDensity << " (off by "
+          << std::fixed << std::setprecision(2) << relativeErrorPercent << "%).";
+      std::cout << msg.str() << std::endl;
     }
   }
 
