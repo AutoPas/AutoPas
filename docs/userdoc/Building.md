@@ -8,11 +8,11 @@
 
 Optional:
 * For `tuningLogToSQL`: `libsqlite3`
-* For rule based tuning and fuzzy tuning: `pkg-config`. By default, rule based tuning and fuzzy tuning are disabled but can be enabled via the CMake 
-(see [below](#rules-based-tuning-fuzzy-tuning))
+* For rule based tuning and fuzzy tuning: `pkg-config`. By default, rule based tuning and fuzzy tuning are disabled but can be enabled via CMake
+(see [below](#enabling-rules-based-tuning-and-fuzzy-tuning)).
 
 There are a few more dependencies, however you don't need to install them because they come bundled with AutoPas.
-See [libs/](/libs) for a complete list.
+See [libs/](https://github.com/AutoPas/AutoPas/tree/master/libs) for a complete list.
 
 By default, AutoPas prefers a version provided by a parent project or installed on your system over the bundled copy.
 To always use the bundled copy of one library, set `<LIBNAME>_ForceBundled=ON`, or set `AUTOPAS_FORCE_ALL_BUNDLED=ON` to do so for all of them.
@@ -45,7 +45,7 @@ cmake --build . --target md-flexible --parallel 12
 ```
 
 ### Building the Stand-Alone Tools
-The stand-alone tools in [tools/](/tools), namely `ruleChecker` and `tuningLogToSQL`, are not built by default.
+The stand-alone tools in [tools/](https://github.com/AutoPas/AutoPas/tree/master/tools), namely `ruleChecker` and `tuningLogToSQL`, are not built by default.
 They can be enabled via the CMake option:
 ```bash
 cmake -DAUTOPAS_BUILD_TOOLS=ON ..
@@ -53,8 +53,6 @@ cmake -DAUTOPAS_BUILD_TOOLS=ON ..
 Note that `ruleChecker` additionally requires `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON` and `tuningLogToSQL` requires `libsqlite3`.
 
 ### Enabling Rules-Based Tuning and Fuzzy Tuning
-<a id="rules-based-tuning-fuzzy-tuning"></a>
-
 
 Two of the possible tuning strategies of AutoPas, rules-based tuning and fuzzy-tuning, require the dependency `antlr4cpp`. This
 is bundled with AutoPas, but can take some time to compile, if not already installed. 

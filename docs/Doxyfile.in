@@ -58,4 +58,6 @@ GENERATE_XML           = YES
 USE_MATHJAX            = YES # default NO - Needed for latex equation rendering. Used e.g. in AxilrodTellerMutoFunctor.h
 
 EXCLUDE                = @PROJECT_SOURCE_DIR@/src/autopas/tuning/tuningStrategy/ruleBasedTuning/parser_generated/  \
-                         @PROJECT_SOURCE_DIR@/src/autopas/tuning/tuningStrategy/fuzzyTuning/parser_generated/
+                         @PROJECT_SOURCE_DIR@/src/autopas/tuning/tuningStrategy/fuzzyTuning/parser_generated/ \
+                         @PROJECT_SOURCE_DIR@/docs/index.md \
+                         @PROJECT_SOURCE_DIR@/docs/api/

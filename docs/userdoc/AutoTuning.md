@@ -36,7 +36,7 @@ Tuning strategies can also use live information (`LiveInfo`) about the current s
 Note that the Antlr grammars and generated parsering logic for Rule-Based and Fuzzy Tuning are not actively maintained.
 We recommend reading the instructions in [CONTRIBUTING.md](https://github.com/AutoPas/AutoPas/blob/master/.github/CONTRIBUTING.md#rule-based-tuning-and-antlr) on how to regenerate the parsing logic and grammars.
 Example rule sets for both strategies are given in `examples/md-flexible/input/`; however, note that these too are not actively maintained.
-Both strategies require enabling `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON` at CMake configure time (see [Building AutoPas](Building.md#rules-based-tuning-fuzzy-tuning)).
+Both strategies require enabling `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON` at CMake configure time (see [Building AutoPas](Building.md#enabling-rules-based-tuning-and-fuzzy-tuning)).
 
 Multiple strategies can be activated at the same time.
 They are all applied in every decision process in the order they are specified in the vector of `TuningStrategyOption`s passed to AutoPas.
