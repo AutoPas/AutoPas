@@ -32,8 +32,8 @@ Particles in AutoPas have the property `ParticleBase::_ownershipState`, which in
   Especially deletion should always be done through methods of the main interface to avoid confusing internal counters.
 
 ## Related Files and Folders
-- `src/autopas/options/IteratorBehavior.h`
-- `src/autopas/LogicHandler.h`
-- `src/autopas/utils/markParticleAsDeleted.h`
-- `src/autopas/particles/OwnershipState.h`
-- `src/autopas/particles/ParticleBase.h`
+- [`src/autopas/options/IteratorBehavior.h`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/options/IteratorBehavior.h)
+- [`src/autopas/LogicHandler.h`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/LogicHandler.h)
+- [`src/autopas/utils/markParticleAsDeleted.h`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/utils/markParticleAsDeleted.h)
+- [`src/autopas/particles/OwnershipState.h`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/particles/OwnershipState.h)
+- [`src/autopas/particles/ParticleBase.h`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/particles/ParticleBase.h)

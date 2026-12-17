@@ -99,6 +99,6 @@ This part encompasses everything else, like sampling particle data, computing ma
 For performance reasons, it might be advisable to not do any pairwise or triwise particle measurements here, like, for example, pairwise distances for a radial distribution function.
 Such `O(N^2)` or `O(N^3)` operations are better handled within or as a separate functor in step 2.
 
-## Related Files and Folders
-- `src/autopas/AutoPasDecl.h`
-- `examples/md-flexible/src/Simulation.cpp`
+## See Also
+- [AutoPas (Main Interface)](../api/autopas.md)
+- [`md-flexible` Simulation Loop (`Simulation.cpp`)](https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/src/Simulation.cpp)

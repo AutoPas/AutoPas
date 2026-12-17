@@ -66,7 +66,6 @@ For such simulations, the `TuningManager` orchestrates two separate `AutoTuner` 
 After both `AutoTuner`s have finished tuning, the optimal configurations are determined by aiming for the lowest combined cost per timestep.
 This takes into account that AutoPas must rebuild between functor calls whenever the pairwise and triwise configurations use a different container or cell size factor.
 
-## Related Files and Folders
-- `src/autopas/tuning/TuningManager.h`
-- `src/autopas/tuning/AutoTuner.h`
-- `src/autopas/tuning/tuningStrategy/TuningStrategyInterface.h`
+## See Also
+- [AutoPas (Main Interface)](../api/autopas.md)
+- [Options & Configuration](../api/options.md)
