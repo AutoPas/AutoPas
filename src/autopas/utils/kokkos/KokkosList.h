@@ -150,6 +150,37 @@ class KokkosList {
   }
 
   /**
+   * Removes all particles from the list, but keeps the capacity and the allocated views (like
+   * std::vector::clear()). No memory is freed and no sync is executed: all contents are logically gone, and every
+   * slot is overwritten before it is read again.
+   * @note The device memory may still hold the removed particles' data until it is overwritten. Do not access
+   * indices >= size().
+   */
+  void clear() { _size = 0; }
+
+  /**
+   * Removes all particles from the list and deallocates all views of the active data layout, i.e. the capacity
+   * becomes zero and the previously allocated host and device memory is freed.
+   * @note Only the views of the currently active data layout are deallocated, the other layout is empty anyways.
+   */
+  void reset() {
+    clear();
+    _capacity = 0;
+    switch (_activeDataLayout) {
+      case DataLayoutOption::Value::aos: {
+        _aos.resize(0);
+        return;
+      }
+      case DataLayoutOption::Value::soa: {
+        _soa.resize(0);
+        return;
+      }
+    }
+    utils::ExceptionHandler::exception("KokkosList::reset(): invalid data layout {}",
+                                       static_cast<int>(_activeDataLayout));
+  }
+
+  /**
    * Getter for the number of particles
    * @return number of particles in the list
    */

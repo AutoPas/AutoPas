@@ -53,11 +53,12 @@ public:
   }
 
   void deleteHaloParticles () override {
-    // TODO: implement
+    _haloParticles.clear();
   }
 
   void deleteAllParticles() override {
-    // TODO: implement
+    _haloParticles.clear();
+    _ownedParticles.clear();
   }
 
   size_t getNumberOfParticles(IteratorBehavior behavior = IteratorBehavior::owned) const override {
@@ -65,9 +66,12 @@ public:
     return -1;
   }
 
+  /**
+   * Get the total number of particles saved in the container (owned + halo + dummy).
+   * @return Number of particles saved in the container (owned + halo + dummy).
+   */
   size_t size() const override {
-    // TODO: implement
-    return -1;
+    return _haloParticles.size() + _ownedParticles.size();
   }
 
   void rebuildNeighborLists(TraversalInterface*) override {

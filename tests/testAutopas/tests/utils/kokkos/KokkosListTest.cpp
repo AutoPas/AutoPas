@@ -4,7 +4,7 @@
  * @date 30.10.2026
  *
  * Currently covered methods of KokkosList: operator<useDeviceView>()(index), addParticle(Particle), resize(size),
- * syncAll<Space>(), modifyAll<Space>(), sync<Space, Attribute>(), modify<Space, Attribute>()
+ * syncAll<Space>(), modifyAll<Space>(), sync<Space, Attribute>(), modify<Space, Attribute>(), clear(), reset()
  */
 
 #ifdef AUTOPAS_ENABLE_KOKKOS
@@ -152,6 +152,123 @@ void testDeviceRoundTrip(autopas::DataLayoutOption layout) {
 
   EXPECT_EQ(countDeviceMismatches(list, 0, 2, offset), 0);
   EXPECT_EQ(countDeviceMismatches(list, 2, 3), 0);
+}
+
+/**
+ * Clears a filled list on the host and checks that the capacity and the allocations are kept while the contents are
+ * logically gone. Refills the list afterwards, reusing the existing capacity.
+ * @param layout
+ */
+void testClearHost(autopas::DataLayoutOption layout) {
+  List list{layout, 4};
+  addParticles(list, 0, 3);
+  ASSERT_EQ(list.size(), 3u);
+  ASSERT_EQ(list.getCapacity(), 4u);
+
+  list.clear();
+
+  EXPECT_EQ(list.size(), 0u);
+  EXPECT_EQ(list.getCapacity(), 4u);
+  // clear() must not deallocate anything.
+  expectDeviceExtents(list, 4);
+
+  // The list has to be usable afterwards, reusing the existing capacity.
+  addParticles(list, 0, 2);
+  EXPECT_EQ(list.size(), 2u);
+  EXPECT_EQ(list.getCapacity(), 4u);
+
+  expectOnHost(list, 0);
+  expectOnHost(list, 1);
+}
+
+/**
+ * Clears a list whose device side was modified with stale data. The following addParticle() syncs this stale data to
+ * the host before overwriting the slots it reuses, so no stale data may leak into the list's contents.
+ * @param layout
+ */
+void testClearAfterDeviceModification(autopas::DataLayoutOption layout) {
+  const float offset = 1000.f;
+
+  List list{layout, 0};
+  addParticles(list, 0, 2);
+
+  // The device has to be up to date before it may be marked as modified. Otherwise, DualView::modify() aborts.
+  list.syncAll<DeviceExecSpace>();
+  overwriteOnDevice(list, 2, offset);
+  list.modifyAll<DeviceExecSpace>();
+
+  list.clear();
+
+  addParticles(list, 0, 1);
+  EXPECT_EQ(list.size(), 1u);
+  EXPECT_EQ(list.getCapacity(), 2u);
+
+  // Slot 0 was overwritten, so it must not hold the device's stale data.
+  expectOnHost(list, 0);
+
+  list.syncAll<DeviceExecSpace>();
+
+  expectDeviceStorage(list, 1);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 1), 0);
+}
+
+/**
+ * Resets a filled list and checks that all views of the active data layout are deallocated and the list is usable
+ * afterwards.
+ * @param layout
+ */
+void testResetHost(autopas::DataLayoutOption layout) {
+  List list{layout, 4};
+  addParticles(list, 0, 3);
+  ASSERT_EQ(list.size(), 3u);
+  ASSERT_EQ(list.getCapacity(), 4u);
+
+  list.reset();
+
+  EXPECT_EQ(list.size(), 0u);
+  EXPECT_EQ(list.getCapacity(), 0u);
+  expectDeviceExtents(list, 0);
+
+  // The list has to be usable afterwards, starting with an empty capacity.
+  addParticles(list, 0, 2);
+  EXPECT_EQ(list.size(), 2u);
+  EXPECT_EQ(list.getCapacity(), 2u);
+
+  expectOnHost(list, 0);
+  expectOnHost(list, 1);
+
+  list.syncAll<DeviceExecSpace>();
+
+  expectDeviceStorage(list, 2);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 2), 0);
+}
+
+/**
+ * Resets a list that was filled and synced to the device. Afterwards, the list is refilled and synced to the device
+ * again, which exercises the DualView's growth code path on both sides.
+ * @param layout
+ */
+void testResetDevice(autopas::DataLayoutOption layout) {
+  List list{layout, 2};
+  addParticles(list, 0, 2);
+  list.syncAll<DeviceExecSpace>();
+  ASSERT_EQ(list.size(), 2u);
+
+  list.reset();
+
+  EXPECT_EQ(list.size(), 0u);
+  EXPECT_EQ(list.getCapacity(), 0u);
+  expectDeviceExtents(list, 0);
+
+  addParticles(list, 0, 3);
+  EXPECT_EQ(list.size(), 3u);
+  EXPECT_EQ(list.getCapacity(), 4u);
+
+  list.syncAll<DeviceExecSpace>();
+
+  expectDeviceExtents(list, 4);
+  expectDeviceStorage(list, 3);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 3), 0);
 }
 
 }  // namespace
@@ -543,5 +660,62 @@ TEST_F(KokkosListTest, testAddParticleGrowthAoSDevice) { testAddParticleGrowthDe
 TEST_F(KokkosListTest, testDeviceRoundTripSoA) { testDeviceRoundTrip(autopas::DataLayoutOption::soa); }
 
 TEST_F(KokkosListTest, testDeviceRoundTripAoS) { testDeviceRoundTrip(autopas::DataLayoutOption::aos); }
+
+/**
+ * Tests if clear() on an empty KokkosList keeps the capacity
+ */
+TEST_F(KokkosListTest, testClearEmpty) {
+  List kokkosList{autopas::DataLayoutOption::soa, 8};
+
+  kokkosList.clear();
+
+  EXPECT_EQ(kokkosList.size(), 0u);
+  EXPECT_EQ(kokkosList.getCapacity(), 8u);
+  expectDeviceExtents(kokkosList, 8);
+}
+
+/**
+ * Tests if clear() on a default-constructed KokkosList works
+ */
+TEST_F(KokkosListTest, testClearDefaultConstructed) {
+  List kokkosList{};
+
+  kokkosList.clear();
+
+  EXPECT_EQ(kokkosList.size(), 0u);
+  EXPECT_EQ(kokkosList.getCapacity(), 0u);
+}
+
+/**
+ * Tests if clear() removes all particles on the host while keeping the capacity, for both data layouts
+ */
+TEST_F(KokkosListTest, testClearSoAHost) { testClearHost(autopas::DataLayoutOption::soa); }
+
+TEST_F(KokkosListTest, testClearAoSHost) { testClearHost(autopas::DataLayoutOption::aos); }
+
+/**
+ * Tests if clear() also works when the device holds newer (stale) data, for both data layouts
+ */
+TEST_F(KokkosListTest, testClearAfterDeviceModificationSoA) {
+  testClearAfterDeviceModification(autopas::DataLayoutOption::soa);
+}
+
+TEST_F(KokkosListTest, testClearAfterDeviceModificationAoS) {
+  testClearAfterDeviceModification(autopas::DataLayoutOption::aos);
+}
+
+/**
+ * Tests if reset() removes all particles and deallocates the views on the host, for both data layouts
+ */
+TEST_F(KokkosListTest, testResetSoAHost) { testResetHost(autopas::DataLayoutOption::soa); }
+
+TEST_F(KokkosListTest, testResetAoSHost) { testResetHost(autopas::DataLayoutOption::aos); }
+
+/**
+ * Tests if reset() also works when the views were already synced to the device, for both data layouts
+ */
+TEST_F(KokkosListTest, testResetSoADevice) { testResetDevice(autopas::DataLayoutOption::soa); }
+
+TEST_F(KokkosListTest, testResetAoSDevice) { testResetDevice(autopas::DataLayoutOption::aos); }
 
 #endif
