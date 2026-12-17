@@ -35,7 +35,10 @@ namespace autopas {
  *
  * @note This tuning strategy requires the CMake variable AUTOPAS_ENABLE_PYTHON_BASED_TUNING set to ON
  */
-class PythonBasedTuning : public TuningStrategyInterface {
+// pybind11 declares its types with hidden visibility. A class with a pybind11 member must be hidden too, otherwise GCC
+// warns (-Wattributes). As AutoPas is a static-only library, and no parent project needs this class, there are no
+// downsides of this.
+class __attribute__((visibility("hidden"))) PythonBasedTuning : public TuningStrategyInterface {
  public:
   /**
    * Constructor of PythonBasedTuning.
