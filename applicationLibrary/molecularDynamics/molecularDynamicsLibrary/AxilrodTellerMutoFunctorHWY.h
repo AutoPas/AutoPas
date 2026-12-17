@@ -20,6 +20,7 @@
 #include "autopas/utils/SoA.h"
 #include "autopas/utils/Timer.h"
 #include "autopas/utils/WrapOpenMP.h"
+#include "autopas/utils/optRef.h"
 
 namespace mdLib {
 
@@ -130,9 +131,9 @@ class AxilrodTellerMutoFunctorHWY
    * @param cutoff
    * @param particlePropertiesLibrary
    */
-  explicit AxilrodTellerMutoFunctorHWY(double cutoff,
-                                       std::optional<std::reference_wrapper<ParticlePropertiesLibrary<double, size_t>>>
-                                           particlePropertiesLibrary = std::nullopt)
+  explicit AxilrodTellerMutoFunctorHWY(
+      double cutoff,
+      autopas::utils::optRef<ParticlePropertiesLibrary<double, size_t>> particlePropertiesLibrary = std::nullopt)
       : autopas::TriwiseFunctor<Particle_T, AxilrodTellerMutoFunctorHWY>(cutoff),
         _cutoffSquared{cutoff * cutoff},
         _potentialEnergySum{0.},
@@ -1725,7 +1726,7 @@ class AxilrodTellerMutoFunctorHWY
 
   // optional to hold a reference to the ParticlePropertiesLibrary. If a ParticlePropertiesLibrary is not used the
   // optional is empty.
-  std::optional<std::reference_wrapper<ParticlePropertiesLibrary<double, size_t>>> _PPLibrary;
+  autopas::utils::optRef<ParticlePropertiesLibrary<double, size_t>> _PPLibrary;
 
   // sum of the potential energy, only calculated if calculateGlobals is true
   double _potentialEnergySum;

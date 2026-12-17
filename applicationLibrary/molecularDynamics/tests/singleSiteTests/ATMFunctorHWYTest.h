@@ -92,17 +92,17 @@ class ATMFunctorHWYTest : public AutoPasTestBase, public ::testing::WithParamInt
   void testATMFunctorVSATMFunctorHWYAoS(bool newton3, bool doDeleteSomeParticles);
 
   /**
-   * Checks that two non empty SoAs' particles are equal
-   * @tparam SoAType
+   * Checks that two non empty SoAs particles are equal.
+   * @tparam SoA_T
    * @param soa1
    * @param soa2
    * @return
    */
-  template <class SoAType>
-  static bool SoAParticlesEqual(const autopas::SoA<SoAType> &soa1, const autopas::SoA<SoAType> &soa2);
+  template <class SoA_T>
+  static bool SoAParticlesEqual(const autopas::SoA<SoA_T> &soa1, const autopas::SoA<SoA_T> &soa2);
 
   /**
-   * Check that two non empty AoSs' (=Cells) particles are equal.
+   * Check that two non empty cells particles are equal.
    * @param cell1
    * @param cell2
    * @return
@@ -117,8 +117,9 @@ class ATMFunctorHWYTest : public AutoPasTestBase, public ::testing::WithParamInt
    */
   static bool particleEqual(const Molecule &p1, const Molecule &p2);
 
-  template <class T, class EqualFunc>
-  void assertPairEqual(const T &a1, const T &b1, const T &a2, const T &b2, EqualFunc equal, const std::string &phase) {
+  template <class T, class EqualFunc_T>
+  void assertPairEqual(const T &a1, const T &b1, const T &a2, const T &b2, EqualFunc_T equal,
+                       const std::string &phase) {
     SCOPED_TRACE(phase);
 
     const bool cell1OK = equal(a1, b1);
@@ -130,9 +131,9 @@ class ATMFunctorHWYTest : public AutoPasTestBase, public ::testing::WithParamInt
     ASSERT_TRUE(cell1OK && cell2OK) << "Pair mismatch";
   }
 
-  template <class T, class EqualFunc>
-  void assertTripletEqual(const T &a1, const T &b1, const T &a2, const T &b2, const T &a3, const T &b3, EqualFunc equal,
-                          const std::string &phase) {
+  template <class T, class EqualFunc_T>
+  void assertTripletEqual(const T &a1, const T &b1, const T &a2, const T &b2, const T &a3, const T &b3,
+                          EqualFunc_T equal, const std::string &phase) {
     SCOPED_TRACE(phase);
 
     const bool cell1OK = equal(a1, b1);

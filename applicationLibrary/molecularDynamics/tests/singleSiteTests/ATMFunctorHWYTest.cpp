@@ -18,7 +18,7 @@
 #include "molecularDynamicsLibrary/AxilrodTellerMutoFunctorHWY.h"
 
 /**
- * Is called before each test case
+ * Initializes the particle properties library when the test uses mixing.
  */
 void ATMFunctorHWYTest::SetUp() {
   bool mixing = std::get<0>(GetParam());
@@ -28,7 +28,7 @@ void ATMFunctorHWYTest::SetUp() {
 }
 
 /**
- * Called from SetUp to initialize the particle properties library with common values.
+ * Registers five site types and precomputes their ATM mixing coefficients.
  */
 void ATMFunctorHWYTest::setupPPL() {
   _PPL.addSiteType(0, 1.);
@@ -44,8 +44,11 @@ void ATMFunctorHWYTest::setupPPL() {
   _PPL.calculateMixingCoefficients();
 }
 
-template <class SoAType>
-bool ATMFunctorHWYTest::SoAParticlesEqual(const autopas::SoA<SoAType> &soa1, const autopas::SoA<SoAType> &soa2) {
+/**
+ * Compares nonempty SoA buffers by index, checking IDs exactly and positions and forces within _maxError.
+ */
+template <class SoA_T>
+bool ATMFunctorHWYTest::SoAParticlesEqual(const autopas::SoA<SoA_T> &soa1, const autopas::SoA<SoA_T> &soa2) {
   bool ok = true;
 
   if (!(soa1.size() > 0)) {
@@ -100,6 +103,9 @@ bool ATMFunctorHWYTest::SoAParticlesEqual(const autopas::SoA<SoAType> &soa1, con
   return ok;
 }
 
+/**
+ * Checks particle IDs, positions and forces and returns whether the current test is still free of failures.
+ */
 bool ATMFunctorHWYTest::particleEqual(const Molecule &p1, const Molecule &p2) {
   EXPECT_EQ(p1.getID(), p2.getID());
 
@@ -115,6 +121,9 @@ bool ATMFunctorHWYTest::particleEqual(const Molecule &p1, const Molecule &p2) {
   // clang-format on
 }
 
+/**
+ * Checks that both cells are nonempty and equally sized, then compares their particles in storage order.
+ */
 bool ATMFunctorHWYTest::AoSParticlesEqual(const FMCell &cell1, const FMCell &cell2) {
   EXPECT_GT(cell1.size(), 0);
   EXPECT_EQ(cell1.size(), cell2.size());
@@ -127,6 +136,9 @@ bool ATMFunctorHWYTest::AoSParticlesEqual(const FMCell &cell1, const FMCell &cel
   return ret;
 }
 
+/**
+ * Compares SoAFunctorTriple across three cells, including particle data, potential energy and virial.
+ */
 template <bool mixing>
 void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYThreeCells(bool newton3, bool doDeleteSomeParticles) {
   FMCell cell1HWY;
@@ -250,6 +262,9 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYThreeCells(bool newton3, bo
   EXPECT_NEAR(atmFunctorHWY.getVirial(), atmFunctorNoHWY.getVirial(), _maxError) << "global virial";
 }
 
+/**
+ * Compares SoAFunctorPair across two cells, including particle data, potential energy and virial.
+ */
 template <bool mixing>
 void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYTwoCells(bool newton3, bool doDeleteSomeParticles) {
   FMCell cell1HWY;
@@ -350,6 +365,9 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYTwoCells(bool newton3, bool
   EXPECT_NEAR(atmFunctorHWY.getVirial(), atmFunctorNoHWY.getVirial(), _maxError) << "global virial";
 }
 
+/**
+ * Compares SoAFunctorSingle within one cell, including particle data, potential energy and virial.
+ */
 template <bool mixing>
 void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYOneCell(bool newton3, bool doDeleteSomeParticles) {
   FMCell cellHWY;
@@ -424,6 +442,9 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYOneCell(bool newton3, bool 
   EXPECT_NEAR(atmFunctorHWY.getVirial(), atmFunctorNoHWY.getVirial(), _maxError) << "global virial";
 }
 
+/**
+ * Runs both AoS functors on the same particle triplets and compares forces, potential energy and virial.
+ */
 template <bool mixing>
 void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYAoS(bool newton3, bool doDeleteSomeParticles) {
   FMCell cellHWY;
@@ -495,6 +516,9 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYAoS(bool newton3, bool doDe
   EXPECT_NEAR(atmFunctorHWY.getVirial(), atmFunctorNoHWY.getVirial(), _maxError) << "global virial";
 }
 
+/**
+ * Checks that pair and triple interactions leave neighbor forces unchanged when Newton3 is disabled.
+ */
 TEST(ATMFunctorHWYViewTest, nonNewton3PreservesNeighborForces) {
   mdLib::AxilrodTellerMutoFunctorHWY<Molecule> functor(5.);
   functor.setParticleProperties(1.);
@@ -520,6 +544,9 @@ TEST(ATMFunctorHWYViewTest, nonNewton3PreservesNeighborForces) {
   functor.endTraversal(false);
 }
 
+/**
+ * Checks that all three SoA entry points accept small cells at the active SIMD width.
+ */
 TEST(ATMFunctorHWYViewTest, acceptsSmallCellsAtActiveVectorWidth) {
   mdLib::AxilrodTellerMutoFunctorHWY<Molecule> functor(5.);
   functor.setParticleProperties(1.);
@@ -542,6 +569,9 @@ TEST(ATMFunctorHWYViewTest, acceptsSmallCellsAtActiveVectorWidth) {
   functor.endTraversal(true);
 }
 
+/**
+ * Checks that all three SoA entry points reject partial blocks that overlap particles outside the view.
+ */
 TEST(ATMFunctorHWYViewTest, rejectsInteriorPartialBlocks) {
   const size_t lanes = mdLib::_vecLengthDouble;
   if (lanes == 1) GTEST_SKIP() << "A partial vector requires multiple lanes.";
@@ -557,6 +587,9 @@ TEST(ATMFunctorHWYViewTest, rejectsInteriorPartialBlocks) {
   EXPECT_THROW(functor.SoAFunctorTriple(whole, whole, partial, true), Exception);
 }
 
+/**
+ * Checks the hit rate and FLOP count for active triplets and owned particles with and without Newton3.
+ */
 TEST(ATMFunctorHWYCounterTest, countsActiveTripletsAndOwnedContributions) {
   ParticlePropertiesLibrary<double, size_t> ppl(2.);
   ppl.addSiteType(0, 1.);
@@ -589,6 +622,9 @@ TEST(ATMFunctorHWYCounterTest, countsActiveTripletsAndOwnedContributions) {
   }
 }
 
+/**
+ * Compares the AoS results of the Highway and reference ATM functors.
+ */
 TEST_P(ATMFunctorHWYTest, testATMFunctorVSATMFunctorHWYAoS) {
   const auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
   if (mixing) {
@@ -598,6 +634,9 @@ TEST_P(ATMFunctorHWYTest, testATMFunctorVSATMFunctorHWYAoS) {
   }
 }
 
+/**
+ * Compares the Highway and reference ATM functors for interactions within one aligned SoA cell.
+ */
 TEST_P(ATMFunctorHWYTest, testATMFunctorVSATMFunctorHWYOneCellAlignedAccess) {
   const auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
   if (mixing) {
@@ -607,6 +646,9 @@ TEST_P(ATMFunctorHWYTest, testATMFunctorVSATMFunctorHWYOneCellAlignedAccess) {
   }
 }
 
+/**
+ * Compares the Highway and reference ATM functors for interactions between two aligned SoA cells.
+ */
 TEST_P(ATMFunctorHWYTest, testATMFunctorVSATMFunctorHWYTwoCellsAlignedAccess) {
   const auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
   if (mixing) {
@@ -616,6 +658,9 @@ TEST_P(ATMFunctorHWYTest, testATMFunctorVSATMFunctorHWYTwoCellsAlignedAccess) {
   }
 }
 
+/**
+ * Compares the Highway and reference ATM functors for interactions across three aligned SoA cells.
+ */
 TEST_P(ATMFunctorHWYTest, testATMFunctorVSATMFunctorHWYThreeCellsAlignedAccess) {
   const auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
   if (mixing) {
@@ -626,7 +671,7 @@ TEST_P(ATMFunctorHWYTest, testATMFunctorVSATMFunctorHWYThreeCellsAlignedAccess) 
 }
 
 /**
- * Lambda to generate a readable string out of the parameters of this test.
+ * Builds the test name from the mixing, Newton3 and particle deletion settings.
  */
 static auto toString = [](const auto &info) {
   const auto [mixing, newton3, doDeleteSomeParticle] = info.param;
