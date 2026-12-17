@@ -1,0 +1,142 @@
+/* ==========================================================================
+   AutoPas Custom Theme: Sphinx Book Theme + Warm Stone & Sage-Teal Palette
+   ========================================================================== */
+
+html[data-theme="light"] {
+  --pst-color-primary: #0c5f59;
+  --pst-color-secondary: #094844;
+  --pst-color-link: #0c5f59;
+  --pst-color-link-hover: #083f3b;
+  --pst-color-text-base: #1c1917;
+  --pst-color-text-muted: #524d47;
+  --pst-color-background: #faf7f2;
+  --pst-color-surface: #f4eee8;
+  --pst-color-on-background: #faf7f2;
+  --pst-color-border: #dcd4c7;
+  --pst-color-inline-code: #0a4f4a;
+  --autopas-accent: #0c5f59;
+  --autopas-sig-bg: rgba(12, 95, 89, 0.08);
+  --autopas-sidebar-bg: #f8f4ef;
+  --autopas-card-bg: #fffdf9;
+}
+
+html[data-theme="dark"] {
+  --pst-color-primary: #66a89c;
+  --pst-color-secondary: #85bfb4;
+  --pst-color-link: #70b0a4;
+  --pst-color-link-hover: #91c7bd;
+  --pst-color-text-base: #e7e2da;
+  --pst-color-text-muted: #a8a095;
+  --pst-color-background: #1e1b19;
+  --pst-color-surface: #25211e;
+  --pst-color-on-background: #1c1917;
+  --pst-color-border: #3d3732;
+  --pst-color-inline-code: #8cc2b8;
+  --autopas-accent: #66a89c;
+  --autopas-sig-bg: rgba(102, 168, 156, 0.11);
+  --autopas-sidebar-bg: #25211e;
+  --autopas-card-bg: #25211e;
+}
+
+/* Hide pydata-sphinx-theme's duplicate top header bar (sphinx-book-theme
+   already provides search & controls in the sidebar and article header). */
+#pst-header {
+  display: none !important;
+}
+
+/* Ensure reading canvas and sticky article header adopt the warm bg */
+html,
+body,
+.bd-main,
+.bd-article-container,
+.bd-header-article {
+  background-color: var(--pst-color-background) !important;
+}
+
+/* Match sidebar surface cleanly so dark-mode logo blends seamlessly */
+.bd-sidebar-primary {
+  background-color: var(--autopas-sidebar-bg) !important;
+  border-right: 1px solid var(--pst-color-border);
+  transition: margin-left 0.2s ease, opacity 0.2s ease;
+}
+
+/* Clean desktop collapse when "Toggle primary sidebar" is clicked */
+@media (min-width: 992px) {
+  .bd-sidebar-primary.pst-sidebar-hidden {
+    display: none !important;
+  }
+}
+
+/* Prominent centered AutoPas logo above title */
+.navbar-brand.logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: unset;
+  max-height: unset;
+  gap: 0.6rem;
+  padding: 0.75rem 0.25rem 0.5rem;
+}
+
+.navbar-brand.logo img.logo__image {
+  height: 155px;
+  max-height: 155px;
+  width: auto;
+}
+
+.navbar-brand.logo p.title,
+.navbar-brand.logo .logo__title {
+  font-weight: 700;
+  font-size: 1.3rem;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+/* Editorial typography polish */
+h1, h2, h3 {
+  letter-spacing: -0.015em;
+}
+
+/* Polished Breathe C++ API signature cards */
+dl.cpp.class,
+dl.cpp.struct,
+dl.cpp.enum-class {
+  margin-top: 1.5rem;
+  margin-bottom: 1.75rem;
+}
+
+dl.cpp > dt.sig {
+  border-radius: 8px;
+  padding: 0.65rem 0.95rem !important;
+  border-left: 4px solid var(--autopas-accent);
+  background: var(--autopas-sig-bg);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+dl.cpp.class > dt.sig,
+dl.cpp.struct > dt.sig {
+  border-left-width: 5px;
+  font-weight: 600;
+}
+
+/* Polished code blocks blending cleanly with the warm stone / espresso surfaces */
+div.highlight pre {
+  background-color: var(--pst-color-surface) !important;
+  border: 1px solid var(--pst-color-border);
+  border-radius: 8px;
+}
+
+/* Landing page sphinx-design cards */
+.sd-card {
+  border-radius: 10px !important;
+  border-color: var(--pst-color-border) !important;
+  background-color: var(--autopas-card-bg) !important;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.sd-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--autopas-accent) !important;
+}

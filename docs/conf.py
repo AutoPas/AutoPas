@@ -41,6 +41,7 @@ version, release = _read_autopas_version()
 extensions = [
     "myst_parser",
     "sphinx_copybutton",
+    "sphinx_design",
     "breathe",
 ]
 
@@ -97,13 +98,27 @@ suppress_warnings = ["myst.strikethrough"]
 
 # -- HTML output options -----------------------------------------------------
 
-html_theme = "furo"
-html_title = f"AutoPas {version}"
-html_logo = "graphics/AutoPasLogo_Small.svg"
+html_theme = "sphinx_book_theme"
+html_title = f"AutoPas {version} Documentation"
+html_static_path = ["_static"]
+html_css_files = ["custom.css"]
+html_js_files = ["custom.js"]
 html_favicon = "graphics/AutoPasLogo_Small.png"
 
 html_theme_options = {
-    "source_repository": "https://github.com/AutoPas/AutoPas/",
-    "source_branch": "master",
-    "source_directory": "docs/",
+    "logo": {
+        "text": f"AutoPas {version}",
+        "image_light": "graphics/AutoPasLogo_Small.svg",
+        "image_dark": "graphics/AutoPasLogo_Small_Dark.svg",
+    },
+    "repository_url": "https://github.com/AutoPas/AutoPas",
+    "repository_branch": "master",
+    "path_to_docs": "docs",
+    "use_repository_button": True,
+    "use_issues_button": True,
+    "use_fullscreen_button": True,
+    "show_navbar_depth": 2,
+    "home_page_in_toc": True,
+    "pygments_light_style": "gruvbox-light",
+    "pygments_dark_style": "gruvbox-dark",
 }
