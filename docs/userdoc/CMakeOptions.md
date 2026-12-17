@@ -23,7 +23,7 @@ See [Building AutoPas](Building.md) for detailed explanations of compiler select
 | `AUTOPAS_BUILD_EXAMPLES` | `AUTOPAS_STANDALONE_BUILD` | Build example applications (`md-flexible`, `sph`, `sph-mpi`, etc.). |
 | `AUTOPAS_BUILD_TOOLS` | `OFF` | Build stand-alone tools in `tools/` (`ruleChecker`, `tuningLogToSQL`). |
 | `AUTOPAS_BUILD_TARGET_DOC` | `AUTOPAS_STANDALONE_BUILD` | Add Doxygen documentation targets (`doc_doxygen`, `doc_doxygen_md-flexible`). |
-| `AUTOPAS_BUILD_SPHINX_DOC` | `AUTOPAS_STANDALONE_BUILD` | Add Sphinx HTML documentation target (`doc_sphinx`, requires `sphinx-build` and `docs/requirements.txt`). |
+| `AUTOPAS_BUILD_SPHINX_DOC` | `AUTOPAS_STANDALONE_BUILD` | Add Sphinx HTML documentation target (`doc_sphinx`, requires `sphinx-build`, `doxygen`, and `docs/requirements.txt`). |
 | `AUTOPAS_SPHINX_WERROR` | `OFF` | Treat Sphinx warnings as errors (`-W --keep-going`) when building `doc_sphinx`. |
 | `AUTOPAS_BUILD_MD_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` or `AUTOPAS_BUILD_TESTS` or `AUTOPAS_BUILD_EXAMPLES` | Build `applicationLibrary/molecularDynamics` (LJ / ATM functors and particles). |
 | `AUTOPAS_BUILD_SPH_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` or `AUTOPAS_BUILD_EXAMPLES` | Build `applicationLibrary/sph`. |

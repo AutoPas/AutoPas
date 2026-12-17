@@ -6,7 +6,6 @@ OUTPUT_DIRECTORY       = @CMAKE_CURRENT_BINARY_DIR@/doc_doxygen/
 INPUT                  = @PROJECT_SOURCE_DIR@/@DOXY_MAIN_PAGE@ \
                          @PROJECT_SOURCE_DIR@/src/ \
                          @PROJECT_SOURCE_DIR@/tests/testingHelpers/ \
-                         @PROJECT_SOURCE_DIR@/docs \
                          @PROJECT_SOURCE_DIR@/tools \
                          @PROJECT_SOURCE_DIR@/applicationLibrary/molecularDynamics/molecularDynamicsLibrary \
                          @PROJECT_SOURCE_DIR@/applicationLibrary/sph/SPHLibrary \
@@ -58,6 +57,4 @@ GENERATE_XML           = YES
 USE_MATHJAX            = YES # default NO - Needed for latex equation rendering. Used e.g. in AxilrodTellerMutoFunctor.h
 
 EXCLUDE                = @PROJECT_SOURCE_DIR@/src/autopas/tuning/tuningStrategy/ruleBasedTuning/parser_generated/  \
-                         @PROJECT_SOURCE_DIR@/src/autopas/tuning/tuningStrategy/fuzzyTuning/parser_generated/ \
-                         @PROJECT_SOURCE_DIR@/docs/index.md \
-                         @PROJECT_SOURCE_DIR@/docs/api/
+                         @PROJECT_SOURCE_DIR@/src/autopas/tuning/tuningStrategy/fuzzyTuning/parser_generated/

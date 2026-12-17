@@ -1,11 +1,15 @@
 # Workflow for building, checking, and deploying the Sphinx + Breathe documentation.
 name: Sphinx Documentation
 
-# Trigger on every PR (to catch broken docs/Breathe references) and pushes to master.
+# Trigger on every PR (to catch broken docs/Breathe references), pushes to master, or manual dispatch.
 on:
   push:
     branches: [ master ]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 # Abort outdated runs for the same branch/PR.
 concurrency:
@@ -41,7 +45,7 @@ jobs:
           cmake -S . -B build-sphinx \
             -DAUTOPAS_BUILD_TESTS=OFF \
             -DAUTOPAS_BUILD_EXAMPLES=OFF \
-            -DAUTOPAS_BUILD_TARGET_DOC=ON \
+            -DAUTOPAS_BUILD_TARGET_DOC=OFF \
             -DAUTOPAS_BUILD_SPHINX_DOC=ON \
             -DAUTOPAS_SPHINX_WERROR=ON
 

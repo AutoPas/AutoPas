@@ -157,7 +157,7 @@ def _clean_breathe_doctree(app, doctree) -> None:
     from sphinx import addnodes
 
     for para in list(doctree.findall(nodes.paragraph)):
-        if para.astext().startswith("Subclassed by "):
+        if isinstance(para.parent, addnodes.desc_content) and para.astext().startswith("Subclassed by "):
             para.parent.remove(para)
 
     for sig in doctree.findall(addnodes.desc_signature):
