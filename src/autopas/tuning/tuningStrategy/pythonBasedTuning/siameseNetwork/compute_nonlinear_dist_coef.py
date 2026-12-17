@@ -1,7 +1,11 @@
+# [SCENARIO-CHANGE-TRIGGER] Copied from https://github.com/tum-pbs/VOLSIM/blob/dd4dbaa6e0ccc877a950cca02d8b9ba2bcb2a19b/src/compute_nonlinear_dist_coef.py
+# (MIT license, see volsim/LICENSE). All changes marked with [SCENARIO-CHANGE-TRIGGER].
+
 import numpy as np
 import torch
 from scipy.optimize import curve_fit
 import hashlib, json
+import argparse # [SCENARIO-CHANGE-TRIGGER] added: the data folder is a command line argument
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 
@@ -13,8 +17,9 @@ plt.rcParams['ps.fonttype'] = 42
 
 #torch.manual_seed(2)
 
-
-inputScale = 64
+# [SCENARIO-CHANGE-TRIGGER] changed: 64 -> 0, so no resize in TransformsInference: the grids keep the size written by sequences.py write, as in training.py.
+#inputScale = 64
+inputScale = 0
 
 savePDF = "NonlinearCoefficients"
 writeJSON = True
@@ -23,9 +28,17 @@ plot = False
 corr = Metric("CORR")
 mse = Metric("MSE")
 
+# [SCENARIO-CHANGE-TRIGGER] changed: one data folder from the command line (like --results-dir of randomForest/train.py) instead of data/64_train and data/64_test.
+# It holds all runs, training.py splits them by run. The path is made absolute, so that the keys in distance_coefficients.json match the paths in training.py.
+#dataSets = [
+#    SimulationDataset("Train", ["data/%d_train" % inputScale], dataMode="full", printLevel="sim"),#, overfitCount=2),
+#    SimulationDataset("Test", ["data/%d_test" % inputScale], dataMode="full", printLevel="sim"),#, overfitCount=2),
+#]
+parser = argparse.ArgumentParser(description="Fit the coefficient c of every sequence (Kohl et al. 2023, Eq. 3)")
+parser.add_argument("data_dir", help="Folder written by sequences.py write")
+dataDir = os.path.abspath(parser.parse_args().data_dir)
 dataSets = [
-    SimulationDataset("Train", ["data/%d_train" % inputScale], dataMode="full", printLevel="sim"),#, overfitCount=2),
-    SimulationDataset("Test", ["data/%d_test" % inputScale], dataMode="full", printLevel="sim"),#, overfitCount=2),
+    SimulationDataset("Train", [dataDir], dataMode="full", printLevel="sim"),
 ]
 plotIdxs = [0,1]
 
@@ -45,7 +58,11 @@ dataLoaders = []
 for dataSet in dataSets:
     dataSet.setDataTransform(transforms)
     dataSet.printDatasetInfo()
-    dataLoaders += [DataLoader(dataSet, batch_size=1, shuffle=False, num_workers=4)]
+    # [SCENARIO-CHANGE-TRIGGER] changed: num_workers 4 -> 0 (load in the main process). Since Python 3.14 the default start method on Linux
+    # is forkserver instead of fork, so worker processes re-run this script, which has no if __name__ = "__main__" guard, and crash.
+    # Our grid is small, so loading without workers costs no time.
+    #dataLoaders += [DataLoader(dataSet, batch_size=1, shuffle=False, num_workers=4)]
+    dataLoaders += [DataLoader(dataSet, batch_size=1, shuffle=False, num_workers=0)]
 
 
 
@@ -62,6 +79,10 @@ for f in files:
     if hashStr in f:
         cached = os.path.join(cachePath, f)
         break
+# [SCENARIO-CHANGE-TRIGGER] added: always recompute, never load the cache. The cache file has the same name for every data folder
+# (its hash only depends on savePDF), so a second call with another folder (for example 16x16x16 after 8x8x8) would load the old coefficients
+# and not write distance_coefficients.json into the new folder.
+cached = None
 
 if cached:
     print("Re-using cached coefficients: %s\n" % (hashStr))
