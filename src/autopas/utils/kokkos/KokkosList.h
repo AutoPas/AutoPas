@@ -165,11 +165,15 @@ class KokkosList {
    * Adds the given particle to the list.
    * If the capacity is exceeded, a resize to double the capacity of the list is executed first.
    * Since particles can only be added on the host, this operation syncs the particle data to the Host and marks it as
-   * modified on the Host. Delegates the operation to the currently active data layout
+   * modified on the Host. In the reallocation case, the Host is synced once more before p is copied: p may alias a
+   * particle in the Host storage whose newest data lives on the device, so copying without syncing would insert
+   * outdated values.
+   * Delegates the operation to the currently active data layout
    * @param p Particle object to add to the list
    */
   void addParticle(const Particle_T &p) {
     if (_size == _capacity) {
+      syncAll<HostExecSpace>();
       const Particle_T pCopy = p;
       size_t newCapacity = _capacity == 0 ? 2 : _capacity * 2;
       resize(newCapacity);
