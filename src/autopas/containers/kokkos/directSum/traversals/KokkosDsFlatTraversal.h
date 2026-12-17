@@ -1,5 +1,5 @@
 /**
-* @file KokkosDsFlatTraversal.h
+ * @file KokkosDsFlatTraversal.h
  * @date 31. October 2025
  * @author Luis Gall
  */
@@ -12,24 +12,19 @@ namespace autopas {
 
 template <class Particle_T, class Functor_T, typename ExecutionSpace_T>
 class KokkosDsFlatTraversal : public DsKokkosTraversalInterface<Particle_T, ExecutionSpace_T, Functor_T> {
-  public:
+ public:
+  explicit KokkosDsFlatTraversal(Functor_T &functor, DataLayoutOption dataLayout, bool useNewton3)
+      : DsKokkosTraversalInterface<Particle_T, ExecutionSpace_T, Functor_T>(functor, dataLayout, useNewton3) {}
 
-  explicit KokkosDsFlatTraversal(Functor_T& functor, DataLayoutOption dataLayout, bool useNewton3) : DsKokkosTraversalInterface<Particle_T, ExecutionSpace_T, Functor_T>(functor, dataLayout, useNewton3) {}
+  [[nodiscard]] TraversalOption getTraversalType() const override { return TraversalOption::ds_kokkos_flat; }
 
-  [[nodiscard]] TraversalOption getTraversalType() const override {
-    return TraversalOption::ds_kokkos_flat;
-  }
+  [[nodiscard]] bool isApplicableToDomain() const override { return true; }
 
-  [[nodiscard]] bool isApplicableToDomain() const override {
-    return true;
-  }
-
-protected:
-
+ protected:
   void performTraversal(const utils::kokkos::KokkosList<Particle_T> &listA,
                         const utils::kokkos::KokkosList<Particle_T> &listB) override {
     // TODO: implement
   }
 };
 
-}
+}  // namespace autopas

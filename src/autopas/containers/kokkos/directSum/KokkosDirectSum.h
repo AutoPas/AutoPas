@@ -1,5 +1,5 @@
 /**
-* @file KokkosDirectSum.h
+ * @file KokkosDirectSum.h
  * @date 31 October 2025
  * @author Luis Gall
  */
@@ -9,11 +9,11 @@
 #include <Kokkos_Core.hpp>
 
 #include "autopas/containers/ParticleContainerInterface.h"
+#include "autopas/containers/kokkos/KokkosParticleContainerInterface.h"
 #include "autopas/containers/kokkos/directSum/traversals/DsKokkosTraversalInterface.h"
 #include "autopas/utils/kokkos/KokkosList.h"
 
 namespace autopas {
-
 
 /**
  * This class stores all owned particles in a single list (meaning no cells or spatial decomposition)
@@ -29,17 +29,17 @@ namespace autopas {
  * @tparam Particle_T AoS Particle type that is used with this container
  */
 template <class Particle_T>
-class KokkosDirectSum : public ParticleContainerInterface<Particle_T> {
-public:
-  KokkosDirectSum(DataLayoutOption dataLayout, const std::array<double, 3>& boxMin, const std::array<double, 3>& boxMax, double cutoff, double skin)
-    : ParticleContainerInterface<Particle_T>(skin),
-    _boxMin(boxMin),
-    _boxMax(boxMax),
-    _dataLayout(dataLayout),
-    _ownedParticles(dataLayout, 0),
-    _haloParticles(dataLayout, 0),
-    _cutoff(cutoff)
-  {}
+class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public KokkosParticleContainerInterface {
+ public:
+  KokkosDirectSum(DataLayoutOption dataLayout, const std::array<double, 3> &boxMin, const std::array<double, 3> &boxMax,
+                  double cutoff, double skin)
+      : ParticleContainerInterface<Particle_T>(skin),
+        _boxMin(boxMin),
+        _boxMax(boxMax),
+        _dataLayout(dataLayout),
+        _ownedParticles(dataLayout, 0),
+        _haloParticles(dataLayout, 0),
+        _cutoff(cutoff) {}
 
   [[nodiscard]] ContainerOption getContainerType() const override { return ContainerOption::kokkosDirectSum; }
 
@@ -48,14 +48,12 @@ public:
     _haloParticles.resize(numParticlesHaloEstimate);
   }
 
-  bool updateHaloParticle(const Particle_T& haloParticle) override {
+  bool updateHaloParticle(const Particle_T &haloParticle) override {
     // TODO: implement
     return false;
   }
 
-  void deleteHaloParticles () override {
-    _haloParticles.clear();
-  }
+  void deleteHaloParticles() override { _haloParticles.clear(); }
 
   void deleteAllParticles() override {
     _haloParticles.clear();
@@ -71,15 +69,13 @@ public:
    * Get the total number of particles saved in the container (owned + halo + dummy).
    * @return Number of particles saved in the container (owned + halo + dummy).
    */
-  size_t size() const override {
-    return _haloParticles.size() + _ownedParticles.size();
-  }
+  size_t size() const override { return _haloParticles.size() + _ownedParticles.size(); }
 
-  void rebuildNeighborLists(TraversalInterface*) override {
+  void rebuildNeighborLists(TraversalInterface *) override {
     // No-op since there are no lists to be rebuilt
   }
 
-  void computeInteractions(TraversalInterface* traversal) override {
+  void computeInteractions(TraversalInterface *traversal) override {
     prepareTraversal(*traversal);
     traversal->initTraversal();
     traversal->traverseParticles();
@@ -105,8 +101,8 @@ public:
   [[nodiscard]] const std::array<double, 3> &getBoxMin() const final { return _boxMin; }
 
   /**
- * @copydoc autopas::ParticleContainerInterface::getCutoff()
- */
+   * @copydoc autopas::ParticleContainerInterface::getCutoff()
+   */
   [[nodiscard]] double getCutoff() const final { return _cutoff; }
 
   /**
@@ -117,7 +113,9 @@ public:
   /**
    * @copydoc autopas::ParticleContainerInterface::getInteractionLength()
    */
-  [[nodiscard]] double getInteractionLength() const final { return _cutoff + ParticleContainerInterface<Particle_T>::_skin; }
+  [[nodiscard]] double getInteractionLength() const final {
+    return _cutoff + ParticleContainerInterface<Particle_T>::_skin;
+  }
   /**
    * Returns the verlet Skin length
    * @return _skin
@@ -130,18 +128,24 @@ public:
   }
 
   [[nodiscard]] TraversalSelectorInfo getTraversalSelectorInfo() const override {
-    // TODO: implement
-    return TraversalSelectorInfo{};
+    return TraversalSelectorInfo{
+        // KokkosDs container can be viewed as 3x3x3 grid with all the halo cells being combined
+        {3, 3, 3},
+        _cutoff,
+        this->getBoxMax() - this->getBoxMin(),
+        0};
   }
 
   /**
    * @copydoc autopas::ParticleContainerInterface::begin()
    */
   [[nodiscard]] ContainerIterator<Particle_T, true, false> begin(
-    IteratorBehavior behavior = IteratorBehavior::ownedOrHalo,
-    utils::optRef<typename ContainerIterator<Particle_T, true, false>::ParticleVecType> additionalVectors = std::nullopt) override {
-
+      IteratorBehavior behavior = IteratorBehavior::ownedOrHalo,
+      utils::optRef<typename ContainerIterator<Particle_T, true, false>::ParticleVecType> additionalVectors =
+          std::nullopt) override {
     // TODO: implement
+    // 1. Convert particles to AoS layout
+    // 2. Sync particles to Host
     return {};
   }
 
@@ -152,24 +156,25 @@ public:
       IteratorBehavior behavior = IteratorBehavior::ownedOrHalo,
       utils::optRef<typename ContainerIterator<Particle_T, false, false>::ParticleVecType> additionalVectors =
           std::nullopt) const override {
-    // TODO: implement
-    return {};
+    utils::ExceptionHandler::exception("const begin() is not supported for the KokkosDirectSum container");
   }
 
   /**
    * @copydoc LinkedCells::forEach()
    */
   template <typename Lambda>
-  void forEach(Lambda forEachLambda, IteratorBehavior behavior) {
-    // TODO: implement
+  void forEach(Lambda, IteratorBehavior) {
+    utils::ExceptionHandler::exception(
+        "forEach() is not supported for the KokkosDirectSum container, use kokkosForEach instead");
   }
 
   /**
    * @copydoc LinkedCells::reduce()
    */
   template <typename Lambda, typename A>
-  void reduce(Lambda reduceLambda, A &result, IteratorBehavior behavior) {
-    // TODO: implement
+  void reduce(Lambda, A &, IteratorBehavior) {
+    utils::ExceptionHandler::exception(
+        "forEach() is not supported for the KokkosDirectSum container, use kokkosReduce instead");
   }
 
   /**
@@ -179,7 +184,6 @@ public:
       const std::array<double, 3> &lowerCorner, const std::array<double, 3> &higherCorner, IteratorBehavior behavior,
       utils::optRef<typename ContainerIterator<Particle_T, true, true>::ParticleVecType> additionalVectors =
           std::nullopt) override {
-
     // TODO: implement
     return {};
   }
@@ -191,18 +195,16 @@ public:
       const std::array<double, 3> &lowerCorner, const std::array<double, 3> &higherCorner, IteratorBehavior behavior,
       utils::optRef<typename ContainerIterator<Particle_T, false, true>::ParticleVecType> additionalVectors =
           std::nullopt) const override {
-
-    // TODO: implement
-    return {};
+    utils::ExceptionHandler::exception("const getRegionIterator() is not supported for the KokkosDirectSum container");
   }
 
   /**
    * @copydoc LinkedCells::forEachInRegion()
    */
   template <typename Lambda>
-  void forEachInRegion(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
-                       const std::array<double, 3> &higherCorner, IteratorBehavior behavior) {
-    // TODO: implement
+  void forEachInRegion(Lambda, const std::array<double, 3> &, const std::array<double, 3> &, IteratorBehavior) {
+    utils::ExceptionHandler::exception(
+        "forEachInRegion() is not supported for the KokkosDirectSum container, use kokkosForEachInRegion instead");
   }
 
   /**
@@ -211,13 +213,14 @@ public:
   template <typename Lambda, typename A>
   void reduceInRegion(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
                       const std::array<double, 3> &higherCorner, IteratorBehavior behavior) {
-    // TODO: implement
+    utils::ExceptionHandler::exception(
+        "reduceInRegion() is not supported for the KokkosDirectSum container, use kokkosReduceInRegion instead");
   }
 
   std::tuple<const Particle_T *, size_t, size_t> getParticle(size_t cellIndex, size_t particleIndex,
-                                                           IteratorBehavior iteratorBehavior,
-                                                           const std::array<double, 3> &boxMin,
-                                                           const std::array<double, 3> &boxMax) const override {
+                                                             IteratorBehavior iteratorBehavior,
+                                                             const std::array<double, 3> &boxMin,
+                                                             const std::array<double, 3> &boxMax) const override {
     // TODO: implement
     return {};
   }
@@ -229,8 +232,8 @@ public:
   }
 
   /**
- * @copydoc autopas::ParticleContainerInterface::deleteParticle()
- */
+   * @copydoc autopas::ParticleContainerInterface::deleteParticle()
+   */
   void deleteParticle(Particle_T &particle) override {
     // TODO: implement
   }
@@ -239,19 +242,27 @@ public:
     // TODO: implement
   }
 
-protected:
-  void addParticleImpl(const Particle_T& particle) override {
+  void initiateContainerLayoutConversion() override {
+    // This is called once the ContainerIterator finishes the iteration (begin or getRegionIterator) when isValid() is
+    // false Consequently, the initial data layout has to be restored
+    if (_dataLayout != DataLayoutOption::aos) {
+      // TODO: implement
+      // Convert to owned and halo to _dataLayout
+    }
+  };
+
+ protected:
+  void addParticleImpl(const Particle_T &particle) override {
     std::lock_guard<AutoPasLock> guard{ownedLock};
     _ownedParticles.addParticle(particle);
   }
 
-  void addHaloParticleImpl(const Particle_T& particle) override {
+  void addHaloParticleImpl(const Particle_T &particle) override {
     std::lock_guard<AutoPasLock> guard{haloLock};
     _haloParticles.addParticle(particle);
   }
 
-private:
-
+ private:
   /**
    * Container specific implementation for getParticle. See ParticleContainerInterface::getParticle().
    *
@@ -300,7 +311,7 @@ private:
    */
   template <typename Traversal>
   void prepareTraversal(Traversal &traversal) {
-    auto* kokkosDsTraversal = dynamic_cast<DsKokkosTraversalInterfaceBase<Particle_T> *>(&traversal);
+    auto *kokkosDsTraversal = dynamic_cast<DsKokkosTraversalInterfaceBase<Particle_T> *>(&traversal);
 
     if (kokkosDsTraversal) {
       kokkosDsTraversal->setOwnedParticles(_ownedParticles);
@@ -315,11 +326,11 @@ private:
   mutable AutoPasLock ownedLock{};
   mutable AutoPasLock haloLock{};
 
-  DataLayoutOption _dataLayout {DataLayoutOption::soa};
-  utils::kokkos::KokkosList<Particle_T> _ownedParticles {};
-  utils::kokkos::KokkosList<Particle_T> _haloParticles {};
-  std::array<double, 3> _boxMin {};
-  std::array<double, 3> _boxMax {};
-  double _cutoff {};
+  DataLayoutOption _dataLayout{DataLayoutOption::soa};
+  utils::kokkos::KokkosList<Particle_T> _ownedParticles{};
+  utils::kokkos::KokkosList<Particle_T> _haloParticles{};
+  std::array<double, 3> _boxMin{};
+  std::array<double, 3> _boxMax{};
+  double _cutoff{};
 };
-}
+}  // namespace autopas

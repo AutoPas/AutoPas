@@ -26,7 +26,7 @@
 namespace autopas {
 
 // forward declaration
-template <class Particle_T, bool modifiable, bool regionIter>
+template <class Particle_T, bool modifiable, bool regionIter, bool containerKokkos = false>
 class ContainerIterator;
 
 /**

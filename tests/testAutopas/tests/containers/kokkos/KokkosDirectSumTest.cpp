@@ -16,13 +16,13 @@
 
 #include <array>
 
-#include "testAutopas/tests/utils/kokkos/KokkosTestParticle.h"
-#include "testAutopas/tests/utils/kokkos/KokkosTestUtils.h"
 #include "autopas/containers/TraversalInterface.h"
 #include "autopas/containers/kokkos/directSum/KokkosDirectSum.h"
 #include "autopas/containers/kokkos/directSum/traversals/KokkosDsFlatTraversal.h"
 #include "autopas/iterators/ContainerIterator.h"
 #include "autopas/utils/ExceptionHandler.h"
+#include "testAutopas/tests/utils/kokkos/KokkosTestParticle.h"
+#include "testAutopas/tests/utils/kokkos/KokkosTestUtils.h"
 
 using kokkosTestUtils::TestParticleFP32;
 
@@ -41,8 +41,7 @@ class MinimalTestFunctor {
    * @return needed attributes
    */
   constexpr static std::array<typename Particle_T::AttributeNames, 3> getNeededAttr() {
-    return {Particle_T::AttributeNames::posX, Particle_T::AttributeNames::posY,
-            Particle_T::AttributeNames::posZ};
+    return {Particle_T::AttributeNames::posX, Particle_T::AttributeNames::posY, Particle_T::AttributeNames::posZ};
   }
 
   /**
@@ -50,8 +49,7 @@ class MinimalTestFunctor {
    * @return computed attributes
    */
   constexpr static std::array<typename Particle_T::AttributeNames, 3> getComputedAttr() {
-    return {Particle_T::AttributeNames::forceX, Particle_T::AttributeNames::forceY,
-            Particle_T::AttributeNames::forceZ};
+    return {Particle_T::AttributeNames::forceX, Particle_T::AttributeNames::forceY, Particle_T::AttributeNames::forceZ};
   }
 };
 
@@ -113,7 +111,8 @@ TEST_F(KokkosDirectSumTest, testComputeInteractionsWiring) {
     // checkInBox is disabled because the box helpers require position and box to have the same
     // element type, which Kokkos particles (Kokkos::Array<float, 3> positions) do not fulfill.
     container.addParticle<false>(TestParticleFP32({{1., 1., 1.}}, {{0., 0., 0.}}, 0));
-    container.addHaloParticle<false>(TestParticleFP32({{-1., 1., 1.}}, {{0., 0., 0.}}, 1, autopas::OwnershipState::halo));
+    container.addHaloParticle<false>(
+        TestParticleFP32({{-1., 1., 1.}}, {{0., 0., 0.}}, 1, autopas::OwnershipState::halo));
 
     ASSERT_EQ(container.size(), 2u);
 
@@ -136,8 +135,7 @@ TEST_F(KokkosDirectSumTest, testComputeInteractionsIncompatibleTraversalThrows) 
   auto container = makeContainer(autopas::DataLayoutOption::soa);
   IncompatibleTraversal traversal;
 
-  EXPECT_THROW(container.computeInteractions(&traversal),
-               autopas::utils::ExceptionHandler::AutoPasException);
+  EXPECT_THROW(container.computeInteractions(&traversal), autopas::utils::ExceptionHandler::AutoPasException);
 }
 
 /**

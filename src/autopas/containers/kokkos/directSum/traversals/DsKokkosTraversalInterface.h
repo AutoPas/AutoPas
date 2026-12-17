@@ -1,8 +1,8 @@
 /**
-* @file DsKokkosTraversalInterface.h
-* @date 05.11.2025
-* @author Luis Gall
-*/
+ * @file DsKokkosTraversalInterface.h
+ * @date 05.11.2025
+ * @author Luis Gall
+ */
 
 #pragma once
 
@@ -53,7 +53,7 @@ class DsKokkosTraversalInterface : public TraversalInterface,
                                    public DsKokkosTraversalInterfaceBase<Particle_T>,
                                    public KokkosTraversalInterface<ExecutionSpace_T, Functor_T> {
  public:
-  explicit DsKokkosTraversalInterface(Functor_T& functor, DataLayoutOption dataLayout, bool newton3)
+  explicit DsKokkosTraversalInterface(Functor_T &functor, DataLayoutOption dataLayout, bool newton3)
       : TraversalInterface(dataLayout, newton3), _functor(functor) {}
 
   void traverseParticles() final {
@@ -72,9 +72,7 @@ class DsKokkosTraversalInterface : public TraversalInterface,
     this->syncComputed(*_ownedParticles);
   }
 
-  void endTraversal() override {
-    this->modifyComputed(*_ownedParticles);
-  }
+  void endTraversal() override { this->modifyComputed(*_ownedParticles); }
 
   void setOwnedParticles(utils::kokkos::KokkosList<Particle_T> &particles) override { _ownedParticles = &particles; }
 
@@ -105,21 +103,21 @@ class DsKokkosTraversalInterface : public TraversalInterface,
    */
   [[nodiscard]] bool hasHaloParticles() const { return _haloParticles != nullptr; }
 
-protected:
-
-  virtual void performTraversal(const utils::kokkos::KokkosList<Particle_T> &listA, const utils::kokkos::KokkosList<Particle_T> &listB) = 0;
+ protected:
+  virtual void performTraversal(const utils::kokkos::KokkosList<Particle_T> &listA,
+                                const utils::kokkos::KokkosList<Particle_T> &listB) = 0;
 
   /**
-  * Non-owning pointer to the list of owned particles provided by the container.
+   * Non-owning pointer to the list of owned particles provided by the container.
    */
-  utils::kokkos::KokkosList<Particle_T>* _ownedParticles{nullptr};
+  utils::kokkos::KokkosList<Particle_T> *_ownedParticles{nullptr};
 
   /**
    * Non-owning pointer to the list of halo particles provided by the container.
    */
-  utils::kokkos::KokkosList<Particle_T>* _haloParticles{nullptr};
+  utils::kokkos::KokkosList<Particle_T> *_haloParticles{nullptr};
 
-  Functor_T& _functor;
+  Functor_T &_functor;
 };
 
 }  // namespace autopas

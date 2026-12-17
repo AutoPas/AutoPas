@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "autopas/containers/ParticleContainerInterface.h"
+#include "autopas/containers/kokkos/KokkosParticleContainerInterface.h"
 #include "autopas/options/IteratorBehavior.h"
 #include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/WrapOpenMP.h"
@@ -92,7 +93,7 @@ template <bool regionIter, class Particle_T, class Arr>
  * @tparam modifiable If false, this is a const iterator.
  * @tparam regionIter If false, avoid any region checks and iterate the whole container.
  */
-template <class Particle_T, bool modifiable, bool regionIter>
+template <class Particle_T, bool modifiable, bool regionIter, bool containerKokkos>
 class ContainerIterator {
   template <class T>
   friend void internal::deleteParticle(T &);
@@ -297,7 +298,19 @@ class ContainerIterator {
    * Check whether the iterator currently points to a valid particle.
    * @return returns whether the iterator is valid
    */
-  [[nodiscard]] bool isValid() const { return _currentParticle != nullptr; }
+  [[nodiscard]] bool isValid() const {
+    if constexpr (containerKokkos) {
+      if (_currentParticle != nullptr) {
+        return true;
+      } else {
+        // Iteration is about to stop, Kokkos-based containers can initiate conversion to intended data layout
+        auto *kokkosContainer = dynamic_cast<KokkosParticleContainerInterface *>(_container);
+        kokkosContainer->initiateContainerLayoutConversion();
+        return false;
+      }
+    }
+    return _currentParticle != nullptr;
+  }
 
   /**
    * Checks if the current iterator has a given validity.

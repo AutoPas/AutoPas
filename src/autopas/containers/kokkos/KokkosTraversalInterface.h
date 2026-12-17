@@ -1,8 +1,8 @@
 /**
-* @file KokkosTraversalInterface.h
-* @author Luis Gall
-* @date 16.12.2026
-*/
+ * @file KokkosTraversalInterface.h
+ * @author Luis Gall
+ * @date 16.12.2026
+ */
 
 #pragma once
 
@@ -30,7 +30,8 @@ class KokkosTraversalInterface {
   void syncNeeded(auto &particles) const {
     [&]<std::size_t... I>(std::index_sequence<I...>) {
       (particles.template sync<ExecutionSpace_T, Functor_T::getNeededAttr()[I]>(), ...);
-    }(std::make_index_sequence<Functor_T::getNeededAttr().size()>{});
+    }
+    (std::make_index_sequence<Functor_T::getNeededAttr().size()>{});
   }
 
   /**
@@ -43,7 +44,8 @@ class KokkosTraversalInterface {
   void syncComputed(auto &particles) const {
     [&]<std::size_t... I>(std::index_sequence<I...>) {
       (particles.template sync<ExecutionSpace_T, Functor_T::getComputedAttr()[I]>(), ...);
-    }(std::make_index_sequence<Functor_T::getComputedAttr().size()>{});
+    }
+    (std::make_index_sequence<Functor_T::getComputedAttr().size()>{});
   }
 
   /**
@@ -53,8 +55,9 @@ class KokkosTraversalInterface {
   void modifyComputed(auto &particles) const {
     [&]<std::size_t... I>(std::index_sequence<I...>) {
       (particles.template modify<ExecutionSpace_T, Functor_T::getComputedAttr()[I]>(), ...);
-    }(std::make_index_sequence<Functor_T::getComputedAttr().size()>{});
+    }
+    (std::make_index_sequence<Functor_T::getComputedAttr().size()>{});
   }
 };
 
-}
+}  // namespace autopas
