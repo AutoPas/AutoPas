@@ -128,15 +128,51 @@ html_theme_options = {
 }
 
 
-def _strip_breathe_subclassed_by(app, doctree) -> None:
-    """Remove Breathe's noisy 'Subclassed by ...' CRTP instantiation lists."""
+def _extract_itanium_parts(mangled_id: str) -> list[str]:
+    """Decode length-prefixed identifiers from a Sphinx C++ _CPPv*N...E anchor ID."""
+    match = re.match(r"^_CPPv\d+N(.+)E$", mangled_id)
+    if not match:
+        return []
+    body = match.group(1)
+    parts: list[str] = []
+    pos = 0
+    while pos < len(body):
+        len_match = re.match(r"(\d+)", body[pos:])
+        if not len_match:
+            break
+        length = int(len_match.group(1))
+        start = pos + len_match.end()
+        parts.append(body[start : start + length])
+        pos = start + length
+    return parts
+
+
+def _clean_breathe_doctree(app, doctree) -> None:
+    """Clean up Breathe-generated doctrees for readability.
+
+    1. Remove noisy 'Subclassed by ...' CRTP instantiation lists.
+    2. Disambiguate inner 'Value' enum TOC labels (e.g. ContainerOption::Value -> ContainerOption).
+    """
     from docutils import nodes
+    from sphinx import addnodes
 
     for para in list(doctree.findall(nodes.paragraph)):
         if para.astext().startswith("Subclassed by "):
             para.parent.remove(para)
 
+    for sig in doctree.findall(addnodes.desc_signature):
+        if sig.get("_toc_name") == "Value":
+            parts = [p for part in (sig.get("_toc_parts") or ()) for p in str(part).split("::")]
+            if len(parts) >= 2 and parts[-1] == "Value":
+                sig["_toc_name"] = parts[-2]
+            else:
+                for sid in sig.get("ids", ()):
+                    id_parts = _extract_itanium_parts(sid)
+                    if len(id_parts) >= 2 and id_parts[-1] == "Value":
+                        sig["_toc_name"] = id_parts[-2]
+                        break
+
 
 def setup(app) -> None:
-    """Register Sphinx event hooks."""
-    app.connect("doctree-read", _strip_breathe_subclassed_by)
+    """Register Sphinx event hooks (priority < 500 runs before TocTreeCollector)."""
+    app.connect("doctree-read", _clean_breathe_doctree, priority=100)
