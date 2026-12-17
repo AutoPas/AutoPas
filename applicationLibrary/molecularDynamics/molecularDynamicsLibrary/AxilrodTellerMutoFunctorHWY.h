@@ -96,7 +96,7 @@ namespace mdLib {
  * https://github.com/AutoPas/AutoPas/commit/2ccd4f57333e219f237e64e21b00b7a34ecca5fe
  * @tparam Particle_T The type of particle.
  * @tparam useMixing Switch for the functor to be used with multiple particle types.
- * If set to false, _epsilon and _sigma need to be set and the constructor with PPL can be omitted.
+ * If set to false, omit the PPL and set _nu via setParticleProperties().
  * @tparam useNewton3 Switch for the functor to support newton3 on, off or both. See FunctorN3Modes for possible values.
  * @tparam calculateGlobals Defines whether the global values are to be calculated (energy, virial).
  * @tparam countFLOPs counts FLOPs and hitrate
@@ -399,7 +399,7 @@ class AxilrodTellerMutoFunctorHWY
       throw autopas::utils::ExceptionHandler::AutoPasException(
           "Already postprocessed, endTraversal(bool newton3) was called twice without calling initTraversal().");
     }
-    if (calculateGlobals) {
+    if constexpr (calculateGlobals) {
       // Accumulate potential energy and virial values.
       for (const auto &data : _aosThreadDataGlobals) {
         _potentialEnergySum += data.potentialEnergySum;
@@ -426,7 +426,7 @@ class AxilrodTellerMutoFunctorHWY
    * @return the potential Energy
    */
   double getPotentialEnergy() {
-    if (not calculateGlobals) {
+    if constexpr (not calculateGlobals) {
       throw autopas::utils::ExceptionHandler::AutoPasException(
           "Trying to get potential energy even though calculateGlobals is false. If you want this functor to calculate "
           "global "
@@ -444,7 +444,7 @@ class AxilrodTellerMutoFunctorHWY
    * @return
    */
   double getVirial() {
-    if (not calculateGlobals) {
+    if constexpr (not calculateGlobals) {
       throw autopas::utils::ExceptionHandler::AutoPasException(
           "Trying to get virial even though calculateGlobals is false. If you want this functor to calculate global "
           "values, please specify calculateGlobals to be true.");
@@ -660,7 +660,7 @@ class AxilrodTellerMutoFunctorHWY
       _aosThreadDataFLOPs[threadnum].numKernelCallsN3 += numKernelCallsN3Sum;
       _aosThreadDataFLOPs[threadnum].globalFLOPs += globalFLOPs;
     }
-    if (calculateGlobals) {
+    if constexpr (calculateGlobals) {
       _aosThreadDataGlobals[threadnum].potentialEnergySum += highway::ReduceSum(tag_double, potentialEnergySum);
       _aosThreadDataGlobals[threadnum].virialSum[0] += highway::ReduceSum(tag_double, virialSumX);
       _aosThreadDataGlobals[threadnum].virialSum[1] += highway::ReduceSum(tag_double, virialSumY);
@@ -865,7 +865,7 @@ class AxilrodTellerMutoFunctorHWY
       _aosThreadDataFLOPs[threadnum].numKernelCallsN3 += numKernelCallsN3Sum;
       _aosThreadDataFLOPs[threadnum].globalFLOPs += globalFLOPs;
     }
-    if (calculateGlobals) {
+    if constexpr (calculateGlobals) {
       _aosThreadDataGlobals[threadnum].potentialEnergySum += highway::ReduceSum(tag_double, potentialEnergySum);
 
       _aosThreadDataGlobals[threadnum].virialSum[0] += highway::ReduceSum(tag_double, virialSumX);
@@ -1032,7 +1032,7 @@ class AxilrodTellerMutoFunctorHWY
       _aosThreadDataFLOPs[threadnum].numKernelCallsN3 += numKernelCallsN3Sum;
       _aosThreadDataFLOPs[threadnum].globalFLOPs += globalFLOPs;
     }
-    if (calculateGlobals) {
+    if constexpr (calculateGlobals) {
       _aosThreadDataGlobals[threadnum].potentialEnergySum += highway::ReduceSum(tag_double, potentialEnergySum);
 
       _aosThreadDataGlobals[threadnum].virialSum[0] += highway::ReduceSum(tag_double, virialSumX);
@@ -1487,7 +1487,7 @@ class AxilrodTellerMutoFunctorHWY
 
     // Lower-triangle index
     template <bool LowerTriangle>
-    HWY_INLINE const size_t triIndex(const size_t i, const size_t j) const {
+    HWY_INLINE size_t triIndex(const size_t i, const size_t j) const {
       static_assert(LowerTriangle, "triIndex only valid for LowerTriangle=true");
       assert(i > j);
       return i * (i - 1) / 2 + j;
@@ -1495,29 +1495,18 @@ class AxilrodTellerMutoFunctorHWY
 
     // Full-matrix index
     template <bool LowerTriangle>
-    HWY_INLINE const size_t fullIndex(const size_t i, const size_t j) const {
+    HWY_INLINE size_t fullIndex(const size_t i, const size_t j) const {
       static_assert(not LowerTriangle, "fullIndex only valid for LowerTriangle=false");
       return j + i * _nColsPadded;
     }
 
     template <bool LowerTriangle>
-    HWY_INLINE const size_t index(const size_t i, const size_t j) const {
+    HWY_INLINE size_t index(const size_t i, const size_t j) const {
       if constexpr (LowerTriangle) {
         return triIndex<true>(i, j);
       } else {
         return fullIndex<false>(i, j);
       }
-    }
-
-    template <bool LowerTriangle>
-    HWY_INLINE void set(const size_t i, const size_t j, const SoAFloatPrecision dx, const SoAFloatPrecision dy,
-                        const SoAFloatPrecision dz, const SoAFloatPrecision dist2, const SoAFloatPrecision invr5) {
-      const size_t idx = index(i, j);
-      _dx[idx] = dx;
-      _dy[idx] = dy;
-      _dz[idx] = dz;
-      _squared[idx] = dist2;
-      _invR5[idx] = invr5;
     }
 
     template <bool LowerTriangle>

@@ -11,9 +11,9 @@
 #include "commonTypedefs.h"
 #include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
 
-using ATMFunctorAVXTestingTuple = std::tuple<bool /*mixing*/, bool /*newton3*/, bool /*doDeleteSomeParticles*/>;
+using ATMFunctorHWYTestingTuple = std::tuple<bool /*mixing*/, bool /*newton3*/, bool /*doDeleteSomeParticles*/>;
 
-class ATMFunctorHWYTest : public AutoPasTestBase, public ::testing::WithParamInterface<ATMFunctorAVXTestingTuple> {
+class ATMFunctorHWYTest : public AutoPasTestBase, public ::testing::WithParamInterface<ATMFunctorHWYTestingTuple> {
  public:
   ATMFunctorHWYTest() : AutoPasTestBase() {}
 
