@@ -24,11 +24,11 @@ Learn the simulation loop, custom particles & functors (`PairwiseFunctor` / `Tri
 :::
 
 :::{grid-item-card} C++ API Reference
-:link: api/index
+:link: api/autopas
 :link-type: doc
 :shadow: sm
 
-Browse the public C++20 interface (`AutoPas`, `Configuration`, built-in LJ/ATM functors, options, and particle types) generated via Breathe.
+Browse the public C++20 interface (`AutoPas`, `ParticleBase`, `PairwiseFunctor` / `TriwiseFunctor`, options, and bundled MD kernels).
 :::
 
 :::{grid-item-card} Internals & Development
@@ -79,7 +79,11 @@ userdoc/Testing
 :caption: API Reference
 :hidden:
 
-api/index
-Full C++ API Reference (Doxygen) <https://autopas.github.io/doxygen_documentation/git-master/>
-md-flexible API Reference (Doxygen) <https://autopas.github.io/doxygen_documentation_md-flexible/git-master/>
+api/autopas
+api/particles
+api/functors
+api/options
+api/md_library
+Full Internal API (Doxygen) <https://autopas.github.io/doxygen_documentation/git-master/>
+md-flexible API (Doxygen) <https://autopas.github.io/doxygen_documentation_md-flexible/git-master/>
 ```

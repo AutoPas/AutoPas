@@ -1,4 +1,4 @@
-# Main Interface (`autopas::AutoPas`)
+# AutoPas (Main Interface)
 
 Include `autopas/AutoPas.h` (or `autopas/AutoPasDecl.h` + `autopas/AutoPasImpl.h` when using explicit template instantiations).
 
@@ -12,20 +12,18 @@ Include `autopas/AutoPas.h` (or `autopas/AutoPasDecl.h` + `autopas/AutoPasImpl.h
 | **Iteration & Reduction** | `begin()`, `end()`, `forEach()`, `reduce()`, `getRegionIterator()`, `forEachInRegion()`, `reduceInRegion()` |
 | **Domain & Verlet Setup** | `setBoxMin()`, `setBoxMax()`, `setCutoff()`, `setVerletSkin()`, `setVerletRebuildFrequency()`, `setAllowedCellSizeFactors()` |
 | **Auto-Tuning Parameters** | `setTuningInterval()`, `setNumSamples()`, `setEarlyStoppingFactor()`, `setSelectorStrategy()`, `setUseLOESSSmoothening()` |
-| **Algorithmic Search Space** | `setAllowedContainers()`, `setAllowedTraversals()`, `setAllowedDataLayouts()`, `setAllowedNewton3Options()`, `setAllowedVecPatterns()`, `setAllowedInteractionTypeOptions()`, `getCurrentConfigs()` |
-| **Strategies, Energy, MPI & Sorting** | `setTuningStrategyOption()`, `setTuningMetricOption()`, `setEnergySensorOption()`, `setMPICommunicator()`, `setAoSSortingThreshold()`, `setSoASortingThreshold()` |
+| **Algorithmic Search Space** | `setAllowedContainers()`, `setAllowedTraversals()`, `setAllowedDataLayouts()`, `setAllowedNewton3Options()`, `setAllowedVecPatterns()`, `getCurrentConfigs()` |
+| **Strategies, Energy & MPI** | `setTuningStrategyOption()`, `setTuningMetricOption()`, `setEnergySensorOption()`, `setMPICommunicator()`, `setAoSSortingThreshold()`, `setSoASortingThreshold()` |
 
 ---
 
-## `autopas::AutoPas`
+## Class Reference
 
 ```{doxygenclass} autopas::AutoPas
 :members:
 ```
 
 ## Supporting Types
-
-### `autopas::DeleteParticleResult`
 
 ```{doxygenstruct} autopas::DeleteParticleResult
 :members:
