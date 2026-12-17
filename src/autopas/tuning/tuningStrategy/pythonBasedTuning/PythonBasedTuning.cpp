@@ -10,7 +10,9 @@
 #include <pybind11/embed.h>
 #include <pybind11/stl.h>
 
+#include <algorithm>
 #include <nlohmann/json.hpp>
+#include <set>
 #include <sstream>
 #endif
 
@@ -23,9 +25,8 @@ namespace autopas {
 namespace py = pybind11;
 #endif
 
-PythonBasedTuning::PythonBasedTuning(const std::set<Configuration> &searchSpace, const std::string &modelFileName,
-                                     InteractionTypeOption interactionType)
-    : _configurations(searchSpace), _modelFileName(modelFileName), _interactionType(interactionType) {
+PythonBasedTuning::PythonBasedTuning(const std::string &modelFileName, InteractionTypeOption interactionType)
+    : _modelFileName(modelFileName), _interactionType(interactionType) {
 #ifdef AUTOPAS_ENABLE_PYTHON_BASED_TUNING
   _pythonInterpreter = utils::PythonInterpreter::getSharedInterpreter();
   try {
@@ -107,7 +108,7 @@ std::string PythonBasedTuning::getPredictionFromPython() {
     pythonPredictionTimer.start();
 #endif
     // Convert live info to JSON string
-    const nlohmann::json liveInfoJson = _currentLiveInfo;  // todo make this a reference
+    const nlohmann::json liveInfoJson = _currentLiveInfo;
     // Call the Python function and get the result
     const py::object result = _pythonBasedTuningPyObj.attr("predict")(liveInfoJson.dump());
 #if SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_TRACE
@@ -147,7 +148,14 @@ void PythonBasedTuning::updateConfigQueue(std::vector<Configuration> &configQueu
       }
       Configuration config;
       configStream >> config;
-      predictedConfigs.push_back(config);
+      // Only test configurations that the queue allows, e.g. ones in the search space that were not rejected.
+      if (std::ranges::find(configQueue, config) != configQueue.end()) {
+        predictedConfigs.push_back(config);
+      }
+    }
+    if (predictedConfigs.empty()) {
+      AutoPasLog(WARN, "None of the predicted configurations are in the configuration queue, leaving it unchanged.");
+      return;
     }
 
     // The queue is tested from the back, so the most promising configuration goes last.

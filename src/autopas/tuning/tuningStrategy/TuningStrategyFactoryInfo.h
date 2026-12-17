@@ -64,6 +64,7 @@ struct TuningStrategyFactoryInfo {
    * The name and path of the file where the model is stored for python-based tuning.
    */
   std::string modelFileName{"model.pkl"};
+
   // MPI Tuning Options
   /**
    * If MPIParallelizedStrategy is in the list of strategies this should be set to true to notify other strategies

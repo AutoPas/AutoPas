@@ -12,7 +12,6 @@
 
 #include <map>
 #include <memory>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -30,8 +29,9 @@ namespace autopas {
  * model, trained with randomForest/train.py using the Python scikit-learn library. For how to use a different model,
  * see docs/userdoc/PythonBasedMachineLearningTuning.md.
  *
- * The predicted configurations are all tested in the tuning phase, most promising first. predict.py returns up to
- * NUM_PREDICTIONS of them. If the model predicts none, the configuration queue is left unchanged.
+ * The predicted configurations that are in the configuration queue are all tested in the tuning phase, most promising
+ * first. predict.py returns up to NUM_PREDICTIONS of them. If the model predicts none that are in the queue, the
+ * configuration queue is left unchanged.
  *
  * @note This tuning strategy requires the CMake variable AUTOPAS_ENABLE_PYTHON_BASED_TUNING set to ON
  */
@@ -42,12 +42,10 @@ class __attribute__((visibility("hidden"))) PythonBasedTuning : public TuningStr
  public:
   /**
    * Constructor of PythonBasedTuning.
-   * @param searchSpace Set of configurations to be considered.
    * @param modelFileName Name of the file containing the models.
    * @param interactionType The interaction type (used to select the appropriate pairwise/triwise model).
    */
-  PythonBasedTuning(const std::set<Configuration> &searchSpace, const std::string &modelFileName,
-                    InteractionTypeOption interactionType);
+  PythonBasedTuning(const std::string &modelFileName, InteractionTypeOption interactionType);
 
   ~PythonBasedTuning() override;
 
@@ -67,7 +65,8 @@ class __attribute__((visibility("hidden"))) PythonBasedTuning : public TuningStr
    */
   std::string getPredictionFromPython();
   /**
-   * Update the configuration queue based on the prediction.
+   * Update the configuration queue based on the prediction. Predicted configurations that are not in the queue are
+   * dropped.
    * @param configQueue Configuration queue to be updated.
    * @param prediction Prediction from the Python script: a JSON list of configurations, most promising first.
    */
@@ -77,10 +76,6 @@ class __attribute__((visibility("hidden"))) PythonBasedTuning : public TuningStr
    * Live Information for the current iteration used to make predictions.
    */
   std::map<std::string, double> _currentLiveInfo;
-  /**
-   * Set of configurations to be considered.
-   */
-  std::set<Configuration> _configurations;
   /**
    * Name of the file containing the model.
    */
