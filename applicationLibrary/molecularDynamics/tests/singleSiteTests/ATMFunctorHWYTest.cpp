@@ -176,7 +176,6 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYThreeCells(bool newton3, bo
     if constexpr (mixing) {
       particle.setTypeId(particle.getID() % 5);
     }
-    particle.setTypeId(particle.getID() % 5);
   }
   for (auto &particle : cell3HWY) {
     if (doDeleteSomeParticles) {
@@ -187,7 +186,6 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYThreeCells(bool newton3, bo
     if constexpr (mixing) {
       particle.setTypeId(particle.getID() % 5);
     }
-    particle.setTypeId(particle.getID() % 5);
   }
 
   // copy cells
@@ -248,9 +246,9 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYThreeCells(bool newton3, bo
   atmFunctorHWY.SoAExtractor(cell1HWY, cell1HWY._particleSoABuffer, 0);
   atmFunctorHWY.SoAExtractor(cell2HWY, cell2HWY._particleSoABuffer, 0);
   atmFunctorHWY.SoAExtractor(cell3HWY, cell3HWY._particleSoABuffer, 0);
-  atmFunctorHWY.SoAExtractor(cell1NoHWY, cell1NoHWY._particleSoABuffer, 0);
-  atmFunctorHWY.SoAExtractor(cell2NoHWY, cell2NoHWY._particleSoABuffer, 0);
-  atmFunctorHWY.SoAExtractor(cell3NoHWY, cell3NoHWY._particleSoABuffer, 0);
+  atmFunctorNoHWY.SoAExtractor(cell1NoHWY, cell1NoHWY._particleSoABuffer, 0);
+  atmFunctorNoHWY.SoAExtractor(cell2NoHWY, cell2NoHWY._particleSoABuffer, 0);
+  atmFunctorNoHWY.SoAExtractor(cell3NoHWY, cell3NoHWY._particleSoABuffer, 0);
 
   ASSERT_NO_FATAL_FAILURE(assertTripletEqual(cell1HWY, cell1NoHWY, cell2HWY, cell2NoHWY, cell3HWY, cell3NoHWY,
                                              AoSParticlesEqual, "after extracting."));
@@ -297,7 +295,6 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYTwoCells(bool newton3, bool
     if constexpr (mixing) {
       particle.setTypeId(particle.getID() % 5);
     }
-    particle.setTypeId(particle.getID() % 5);
   }
 
   // copy cells
@@ -352,8 +349,8 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYTwoCells(bool newton3, bool
 
   atmFunctorHWY.SoAExtractor(cell1HWY, cell1HWY._particleSoABuffer, 0);
   atmFunctorHWY.SoAExtractor(cell2HWY, cell2HWY._particleSoABuffer, 0);
-  atmFunctorHWY.SoAExtractor(cell1NoHWY, cell1NoHWY._particleSoABuffer, 0);
-  atmFunctorHWY.SoAExtractor(cell2NoHWY, cell2NoHWY._particleSoABuffer, 0);
+  atmFunctorNoHWY.SoAExtractor(cell1NoHWY, cell1NoHWY._particleSoABuffer, 0);
+  atmFunctorNoHWY.SoAExtractor(cell2NoHWY, cell2NoHWY._particleSoABuffer, 0);
 
   ASSERT_NO_FATAL_FAILURE(
       assertPairEqual(cell1HWY, cell1NoHWY, cell2HWY, cell2NoHWY, AoSParticlesEqual, "after extracting."));
@@ -431,7 +428,7 @@ void ATMFunctorHWYTest::testATMFunctorVSATMFunctorHWYOneCell(bool newton3, bool 
       << "Cells not equal after applying functor.";
 
   atmFunctorHWY.SoAExtractor(cellHWY, cellHWY._particleSoABuffer, 0);
-  atmFunctorHWY.SoAExtractor(cellNoHWY, cellNoHWY._particleSoABuffer, 0);
+  atmFunctorNoHWY.SoAExtractor(cellNoHWY, cellNoHWY._particleSoABuffer, 0);
 
   ASSERT_TRUE(AoSParticlesEqual(cellHWY, cellNoHWY)) << "Cells 1 not equal after extracting.";
 

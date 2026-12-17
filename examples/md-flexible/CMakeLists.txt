@@ -52,7 +52,7 @@ if (MD_FLEXIBLE_MODE_lower MATCHES "multisite")
         message(WARNING "Axilrod-Teller-Muto functor has not been implemented for Multi-Site Molecules")
     endif()
     if (MD_FLEXIBLE_FUNCTOR_ATM_HWY)
-        message(WARNING "Axilrod-Teller-Muto functor has not been implemented for Multi-Site Molecules")
+        message(WARNING "Highway Axilrod-Teller-Muto functor has not been implemented for Multi-Site Molecules")
     endif()
 endif()
 
