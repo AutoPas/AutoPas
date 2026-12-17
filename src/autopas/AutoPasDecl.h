@@ -120,6 +120,9 @@ class AutoPas {
    */
   AutoPas &operator=(AutoPas &&other) noexcept;
 
+  /// @name Lifecycle & Updates
+  /// @{
+
   /**
    * Initialize AutoPas. This will completely reset the container and remove all containing particles!
    *
@@ -161,6 +164,10 @@ class AutoPas {
    * @return A vector of invalid particles that do no longer belong in the current container.
    */
   [[nodiscard]] std::vector<Particle_T> updateContainer();
+
+  /// @}
+  /// @name Particle Management
+  /// @{
 
   /**
    * Reserve memory for a given number of particles in the container and logic layers.
@@ -290,6 +297,10 @@ class AutoPas {
    */
   DeleteParticleResult deleteParticle(Particle_T &particle);
 
+  /// @}
+  /// @name Force Evaluation
+  /// @{
+
   /**
    * Function to iterate over all inter-particle interactions in the container
    * This function only handles short-range interactions.
@@ -298,6 +309,10 @@ class AutoPas {
    */
   template <class Functor>
   bool computeInteractions(Functor *f);
+
+  /// @}
+  /// @name Iteration & Reduction
+  /// @{
 
   /**
    * Iterate over all particles by using
@@ -573,6 +588,10 @@ class AutoPas {
     });
   }
 
+  /// @}
+  /// @name Domain, Cutoff & Verlet Configuration
+  /// @{
+
   /**
    * Function to iterate over all pairs of particles in the container.
    * This function only handles short-range interactions.
@@ -706,6 +725,10 @@ class AutoPas {
    * @param verletClusterSize
    */
   void setVerletClusterSize(unsigned int verletClusterSize) { _logicHandlerInfo.verletClusterSize = verletClusterSize; }
+
+  /// @}
+  /// @name Auto-Tuning Parameters
+  /// @{
 
   /**
    * Get tuning interval.
@@ -855,6 +878,10 @@ class AutoPas {
   void setSelectorStrategy(SelectorStrategyOption selectorStrategy) {
     _autoTunerInfo.selectorStrategy = selectorStrategy;
   }
+
+  /// @}
+  /// @name Algorithmic Search Space
+  /// @{
 
   /**
    * Get the list of allowed load estimation algorithms.
@@ -1041,6 +1068,10 @@ class AutoPas {
     return currentConfigs;
   }
 
+  /// @}
+  /// @name Tuning Strategies, Energy, MPI, Logging & Sorting
+  /// @{
+
   /**
    * Getter for the tuning strategy option.
    * @return
@@ -1198,6 +1229,8 @@ class AutoPas {
   void setUseSortingThresholdBenchmark(bool useSortingThresholdBenchmark) {
     _logicHandlerInfo.useSortingThresholdBenchmark = useSortingThresholdBenchmark;
   }
+
+  /// @}
 
  private:
   autopas::ParticleContainerInterface<Particle_T> &getContainer();

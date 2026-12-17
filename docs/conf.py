@@ -33,7 +33,7 @@ def _read_autopas_version() -> tuple[str, str]:
 
 project = "AutoPas"
 author = "AutoPas Developers"
-copyright = "AutoPas Developers"
+copyright = "Chair of Scientific Computing in Computer Science, TUM"
 version, release = _read_autopas_version()
 
 # -- General configuration ---------------------------------------------------
@@ -66,6 +66,10 @@ breathe_projects = {
     "AutoPas": str(_resolve_doxygen_xml_dir()),
 }
 breathe_default_project = "AutoPas"
+
+# Populate the right-hand "On this page" TOC with Breathe C++ classes/enums/methods
+toc_object_entries = True
+toc_object_entries_show_parents = "hide"
 
 source_suffix = {
     ".md": "markdown",
