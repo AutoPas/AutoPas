@@ -359,12 +359,15 @@ std::unique_ptr<TraversalInterface> TraversalSelector::generatePairwiseTraversal
     // KokkosDirectSum
     case TraversalOption::ds_kokkos_flat: {
       // TODO: implement
+      break;
     }
     case TraversalOption::ds_kokkos_teams: {
       // TODO: implement
+      break;
     }
     case TraversalOption::ds_kokkos_chunks: {
       // TODO: implement
+      break;
     }
 #endif
     default: {

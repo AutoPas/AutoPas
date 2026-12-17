@@ -40,10 +40,11 @@ public:
     _cutoff(cutoff)
   {}
 
-  [[nodiscard]] ContainerOption getContainerType() const override { return ContainerOption::kokkosDirectSum;; }
+  [[nodiscard]] ContainerOption getContainerType() const override { return ContainerOption::kokkosDirectSum; }
 
   void reserve(size_t numParticles, size_t numParticlesHaloEstimate) override {
-    // TODO: implement
+    _ownedParticles.resize(numParticles);
+    _haloParticles.resize(numParticlesHaloEstimate);
   }
 
   bool updateHaloParticle(const Particle_T& haloParticle) override {
@@ -232,11 +233,13 @@ public:
 
 protected:
   void addParticleImpl(const Particle_T& particle) override {
-    // TODO: implement
+    std::lock_guard<AutoPasLock> guard{ownedLock};
+    _ownedParticles.addParticle(particle);
   }
 
   void addHaloParticleImpl(const Particle_T& particle) override {
-    // TODO: implement
+    std::lock_guard<AutoPasLock> guard{haloLock};
+    _haloParticles.addParticle(particle);
   }
 
 private:
@@ -282,7 +285,7 @@ private:
   }
 
   /**
-   * Checks if a given traversal is allowed for DirectSum and sets it up for the force interactions.
+   * Checks if a given traversal is allowed for KokkosDirectSum and sets it up for the force interactions.
    * @tparam Traversal Traversal type. E.g. pairwise, triwise
    * @param traversal
    */
@@ -290,6 +293,9 @@ private:
   void prepareTraversal(Traversal &traversal) {
     // TODO: implement
   }
+
+  mutable AutoPasLock ownedLock{};
+  mutable AutoPasLock haloLock{};
 
   DataLayoutOption _dataLayout {DataLayoutOption::soa};
   utils::kokkos::KokkosList<Particle_T> _ownedParticles {};
