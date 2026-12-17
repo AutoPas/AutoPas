@@ -57,7 +57,7 @@ html[data-theme="dark"] {
   display: none !important;
 }
 
-/* Ensure reading canvas and sticky article header adopt the warm bg */
+/* Ensure reading canvas and sticky article header adopt the page background */
 html,
 body,
 .bd-main,
@@ -231,7 +231,7 @@ dl.cpp.enumerator > dd:empty {
   display: none;
 }
 
-/* Warm multi-tone syntax highlighting inside C++ API signatures */
+/* Multi-tone syntax highlighting inside C++ API signatures */
 dl.cpp > dt.sig .k,
 dl.cpp > dt.sig .kt {
   color: var(--autopas-keyword);
@@ -291,7 +291,7 @@ dl.cpp dd dl.field-list > dd {
   padding-left: 0.75rem !important;
 }
 
-/* Compact, calm @note / @warning callouts inside Breathe API docs (tied to AutoPas logo blue) */
+/* Compact, calm @note / @warning callouts inside Breathe API docs */
 dl.cpp dd .admonition {
   margin: 0.55rem 0 !important;
   padding: 0.45rem 0.75rem !important;
@@ -351,7 +351,7 @@ p.breathe-sectiondef-title {
   color: var(--pst-color-primary);
 }
 
-/* Polished code blocks blending cleanly with the warm stone / espresso surfaces */
+/* Polished code blocks blending cleanly with the neutral light / dark surfaces */
 div.highlight pre {
   background-color: var(--pst-color-surface) !important;
   border: 1px solid var(--pst-color-border);

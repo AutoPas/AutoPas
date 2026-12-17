@@ -1,6 +1,6 @@
-sphinx>=8.0
-sphinx-book-theme>=1.1
-sphinx-design>=0.6
-myst-parser>=4.0
-sphinx-copybutton>=0.5
-breathe>=4.35
+sphinx>=8.0,<10
+sphinx-book-theme>=1.1,<2
+sphinx-design>=0.6,<1
+myst-parser>=4.0,<6
+sphinx-copybutton>=0.5,<1
+breathe>=4.35,<6

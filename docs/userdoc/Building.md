@@ -134,7 +134,7 @@ Applications that embed AutoPas and want the old behavior can set `-DAUTOPAS_TAR
 
 ## Building Documentation
 
-AutoPas provides CMake targets for both the Doxygen API reference (`doc_doxygen`) and the Sphinx HTML documentation (`doc_sphinx`):
+AutoPas provides CMake targets for both the full internal Doxygen reference (`doc_doxygen`, requires `doxygen` and Graphviz `dot`) and the Sphinx + Breathe HTML documentation (`doc_sphinx`, requires `doxygen` and `docs/requirements.txt`, no Graphviz needed):
 
 ```bash
 # Install Sphinx dependencies (recommended inside a Python virtual environment)
@@ -147,7 +147,7 @@ cmake -DAUTOPAS_BUILD_SPHINX_DOC=ON ..
 cmake --build . --target doc_sphinx
 ```
 
-If `sphinx-build` is not on your `PATH`, pass `-DSPHINX_EXECUTABLE=/path/to/sphinx-build` to CMake. You can also run Sphinx directly without CMake:
+If `sphinx-build` is not on your `PATH`, pass `-DSPHINX_EXECUTABLE=/path/to/sphinx-build` to CMake. Once Doxygen XML has been generated via `cmake --build build --target doc_doxygen_xml`, you can also iterate on prose/styling directly without CMake:
 
 ```bash
 sphinx-build -b html docs build/doc_sphinx

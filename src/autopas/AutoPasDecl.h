@@ -593,8 +593,7 @@ class AutoPas {
   /// @{
 
   /**
-   * Function to iterate over all pairs of particles in the container.
-   * This function only handles short-range interactions.
+   * Get the Verlet skin width.
    * @return _verletSkin
    */
   double getVerletSkin() { return _logicHandlerInfo.verletSkin; };
