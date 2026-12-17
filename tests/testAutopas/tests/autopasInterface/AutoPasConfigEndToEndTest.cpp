@@ -374,14 +374,14 @@ bool AutoPasConfigEndToEndTest::isExpectedSkip(const autopas::Configuration &con
     const std::set<autopas::TraversalOption> c04Traversals{autopas::TraversalOption::lc_c04,
                                                            autopas::TraversalOption::lc_c04_HCP,
                                                            autopas::TraversalOption::lc_c04_combined_SoA};
-    const auto c04SmallCells =
-        generateAllValidConfigurations(autopas::InteractionTypeOption::all, allContainers, c04Traversals,
-                                       allLoadEstimators, allDataLayouts, allContainerLayouts, allNewton3Options, {0.5});
+    const auto c04SmallCells = generateAllValidConfigurations(autopas::InteractionTypeOption::all, allContainers,
+                                                              c04Traversals, allLoadEstimators, allDataLayouts,
+                                                              allContainerLayouts, allNewton3Options, {0.5});
 
     // lc_c04 is not applicable with any cell size factor if some dimension is shorter than two interaction lengths.
-    const auto c04ThinBoxes = generateAllValidConfigurations(autopas::InteractionTypeOption::all, allContainers,
-                                                             {autopas::TraversalOption::lc_c04}, allLoadEstimators,
-                                                             allDataLayouts, allContainerLayouts, allNewton3Options, {1.0, 1.5});
+    const auto c04ThinBoxes = generateAllValidConfigurations(
+        autopas::InteractionTypeOption::all, allContainers, {autopas::TraversalOption::lc_c04}, allLoadEstimators,
+        allDataLayouts, allContainerLayouts, allNewton3Options, {1.0, 1.5});
 
     std::map<Scenario, std::set<autopas::Configuration>> expectedSkips;
     for (const auto &[interactionType, testParams] : params) {

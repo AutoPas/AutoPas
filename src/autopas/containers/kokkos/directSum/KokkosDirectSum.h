@@ -300,7 +300,7 @@ private:
    */
   template <typename Traversal>
   void prepareTraversal(Traversal &traversal) {
-    auto* kokkosDsTraversal = dynamic_cast<DsKokkosTraversalInterface<Particle_T> *>(&traversal);
+    auto* kokkosDsTraversal = dynamic_cast<DsKokkosTraversalInterfaceBase<Particle_T> *>(&traversal);
 
     if (kokkosDsTraversal) {
       kokkosDsTraversal->setOwnedParticles(_ownedParticles);
