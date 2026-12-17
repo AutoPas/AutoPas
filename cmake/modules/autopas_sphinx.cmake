@@ -28,8 +28,26 @@ if (SPHINX_EXECUTABLE)
     set(SPHINX_ENV_VARS "")
     set(SPHINX_DEPENDS "")
     if (TARGET doc_doxygen)
-        list(APPEND SPHINX_ENV_VARS "AUTOPAS_DOXYGEN_XML_DIR=${CMAKE_CURRENT_BINARY_DIR}/doc_doxygen/xml")
-        list(APPEND SPHINX_DEPENDS doc_doxygen)
+        # Generate a lightweight XML-only Doxyfile inheriting the main Doxyfile so doc_sphinx
+        # stays fast (~2s) without running Graphviz or building standalone Doxygen HTML.
+        set(DOXYGEN_XML_OUT "${CMAKE_CURRENT_BINARY_DIR}/Doxyfile_xml")
+        set(DOXYGEN_XML_DIR "${CMAKE_CURRENT_BINARY_DIR}/doc_doxygen_xml")
+        file(WRITE "${DOXYGEN_XML_OUT}"
+                "@INCLUDE = \"${CMAKE_CURRENT_BINARY_DIR}/Doxyfile\"\n"
+                "OUTPUT_DIRECTORY = \"${DOXYGEN_XML_DIR}\"\n"
+                "GENERATE_HTML = NO\n"
+                "HAVE_DOT = NO\n"
+                "GENERATE_XML = YES\n"
+        )
+        add_custom_target(
+                doc_doxygen_xml
+                COMMAND ${DOXYGEN_EXECUTABLE} "${DOXYGEN_XML_OUT}"
+                WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+                COMMENT "Generating Doxygen XML for Sphinx/Breathe"
+                VERBATIM
+        )
+        list(APPEND SPHINX_ENV_VARS "AUTOPAS_DOXYGEN_XML_DIR=${DOXYGEN_XML_DIR}/xml")
+        list(APPEND SPHINX_DEPENDS doc_doxygen_xml)
     endif ()
 
     add_custom_target(

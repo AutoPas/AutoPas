@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -40,7 +41,30 @@ version, release = _read_autopas_version()
 extensions = [
     "myst_parser",
     "sphinx_copybutton",
+    "breathe",
 ]
+
+# -- Breathe (Doxygen XML -> Sphinx C++ API) ---------------------------------
+
+
+def _resolve_doxygen_xml_dir() -> Path:
+    """Resolve the Doxygen XML directory from env var or common CMake build paths."""
+    env_dir = os.environ.get("AUTOPAS_DOXYGEN_XML_DIR")
+    if env_dir:
+        return Path(env_dir)
+    for candidate in (
+        ROOT_DIR / "build" / "doc_doxygen_xml" / "xml",
+        ROOT_DIR / "build" / "doc_doxygen" / "xml",
+    ):
+        if candidate.is_dir():
+            return candidate
+    return ROOT_DIR / "build" / "doc_doxygen_xml" / "xml"
+
+
+breathe_projects = {
+    "AutoPas": str(_resolve_doxygen_xml_dir()),
+}
+breathe_default_project = "AutoPas"
 
 source_suffix = {
     ".md": "markdown",

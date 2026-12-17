@@ -33,9 +33,10 @@ userdoc/Testing
 ```
 
 ```{toctree}
-:maxdepth: 1
+:maxdepth: 2
 :caption: API Reference
 
-C++ API Reference (Doxygen) <https://autopas.github.io/doxygen_documentation/git-master/>
+api/index
+Full C++ API Reference (Doxygen) <https://autopas.github.io/doxygen_documentation/git-master/>
 md-flexible API Reference (Doxygen) <https://autopas.github.io/doxygen_documentation_md-flexible/git-master/>
 ```
