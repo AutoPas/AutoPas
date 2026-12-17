@@ -1,52 +1,54 @@
 /* ==========================================================================
-   AutoPas Custom Theme: Sphinx Book Theme + Warm Stone & Sage-Teal Palette
+   AutoPas Custom Theme: Sphinx Book Theme + Soft Neutral & Pastel Ocean Blue
    ========================================================================== */
 
 html[data-theme="light"] {
-  --pst-color-primary: #0c5f59;
-  --pst-color-secondary: #094844;
-  --pst-color-link: #0c5f59;
-  --pst-color-link-hover: #083f3b;
-  --pst-color-text-base: #1c1917;
-  --pst-color-text-muted: #524d47;
-  --pst-color-background: #fef9f5;
-  --pst-color-surface: #f7f1eb;
-  --pst-color-on-background: #faf7f2;
-  --pst-color-border: #dcd4c7;
-  --pst-color-inline-code: #0a4f4a;
-  --pst-color-info: #005a9e;
-  --pst-color-info-bg: rgba(0, 90, 158, 0.06);
-  --autopas-accent: #0d6b64;
-  --autopas-blue: #005a9e;
-  --autopas-keyword: #be421b;
-  --autopas-param: #725233;
-  --autopas-sig-bg: rgba(12, 95, 89, 0.08);
-  --autopas-sidebar-bg: #f8f4f1;
-  --autopas-card-bg: #fffdf9;
+  --pst-color-primary: #0b5e85;
+  --pst-color-secondary: #084766;
+  --pst-color-link: #0b5e85;
+  --pst-color-link-hover: #073d58;
+  --pst-color-text-base: #1f2120;
+  --pst-color-text-muted: #5a5d5b;
+  --pst-color-background: #f9f9f7;
+  --pst-color-surface: #efefec;
+  --pst-color-on-background: #f9f9f7;
+  --pst-color-border: #d9dad6;
+  --pst-color-inline-code: #2c3534;
+  --pst-color-info: #0c6b64;
+  --pst-color-info-bg: rgba(12, 107, 100, 0.06);
+  --autopas-accent: #0b5e85;
+  --autopas-blue: #0c6b64;
+  --autopas-keyword: #b44c2d;
+  --autopas-param: #5c544b;
+  --autopas-sig-bg: rgba(11, 94, 133, 0.07);
+  --autopas-sidebar-bg: #f2f2ef;
+  --autopas-card-bg: #fdfdfc;
+  --autopas-card-border: #d5d7d2;
 }
 
 html[data-theme="dark"] {
-  --pst-color-primary: #66a89c;
-  --pst-color-secondary: #85bfb4;
-  --pst-color-link: #70b0a4;
-  --pst-color-link-hover: #91c7bd;
-  --pst-color-text-base: #e7e2da;
-  --pst-color-text-muted: #bdb5a9;
-  --pst-color-background: #1e1b19;
-  --pst-color-surface: #332d2a;
-  --pst-color-on-background: #1e1b19;
-  --pst-color-border: #3d3732;
-  --pst-color-inline-code: #65b9b3;
-  --pst-color-inline-code-links: #8cc2b8;
-  --pst-color-info: #3a6e98;
-  --pst-color-info-bg: #332d2a;
-  --autopas-accent: #66a89c;
-  --autopas-blue: #3a6e98;
-  --autopas-keyword: #df8b6b;
-  --autopas-param: #d4b483;
-  --autopas-sig-bg: rgba(102, 168, 156, 0.11);
-  --autopas-sidebar-bg: #25201e;
-  --autopas-card-bg: #25211e;
+  --pst-color-primary: #679ec2;
+  --pst-color-secondary: #84b3d1;
+  --pst-color-link: #70a5c8;
+  --pst-color-link-hover: #8fbcd9;
+  --pst-color-text-base: #e3e5e4;
+  --pst-color-text-muted: #a8aeac;
+  --pst-color-background: #1b1d1e;
+  --pst-color-surface: #292c2e;
+  --pst-color-on-background: #1b1d1e;
+  --pst-color-border: #393d40;
+  --pst-color-inline-code: #cfd6d5;
+  --pst-color-inline-code-links: #84b3d1;
+  --pst-color-info: #6ca398;
+  --pst-color-info-bg: #25282a;
+  --autopas-accent: #679ec2;
+  --autopas-blue: #6ca398;
+  --autopas-keyword: #d8937c;
+  --autopas-param: #ccb58e;
+  --autopas-sig-bg: #25282a;
+  --autopas-sidebar-bg: #222526;
+  --autopas-card-bg: #272b2e;
+  --autopas-card-border: #464c52;
 }
 
 /* Hide pydata-sphinx-theme's duplicate top header bar (sphinx-book-theme
@@ -86,9 +88,53 @@ body,
   scrollbar-color: var(--pst-color-border) transparent;
 }
 
-/* Harmonize inline code tokens with our warm palette (replaces default pink) */
+/* Harmonize inline code tokens cleanly (subtle tint, no glowing borders) */
 code.literal {
   color: var(--pst-color-inline-code);
+  border-color: transparent !important;
+  padding: 0.1rem 0.3rem;
+}
+
+/* Strip code boxes inside headings, tables, and toctrees so they stay clean & scannable */
+h1 code.literal,
+h2 code.literal,
+h3 code.literal,
+h4 code.literal,
+table code.literal,
+.toctree-wrapper code.literal {
+  background-color: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  color: inherit;
+}
+
+table code.literal {
+  color: var(--pst-color-inline-code);
+  font-size: 0.86em;
+}
+
+/* Clean, readable tables */
+table.table {
+  font-size: 0.9rem;
+  border-collapse: collapse;
+}
+
+table.table th {
+  border-bottom: 2px solid var(--pst-color-border) !important;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pst-color-text-muted);
+}
+
+table.table td {
+  vertical-align: top;
+  padding: 0.55rem 0.75rem !important;
+  line-height: 1.55;
+}
+
+table.table td:first-child {
+  white-space: nowrap;
 }
 
 /* Clean desktop collapse when "Toggle primary sidebar" is clicked */
@@ -151,6 +197,7 @@ dl.cpp.enum-class > dt.sig {
 
 dl.cpp.function > dt.sig,
 dl.cpp.type > dt.sig,
+dl.cpp.enum > dt.sig,
 dl.cpp.var > dt.sig {
   border-radius: 6px;
   padding: 0.45rem 0.8rem !important;
@@ -159,6 +206,29 @@ dl.cpp.var > dt.sig {
   font-size: 0.85rem;
   line-height: 1.48;
   overflow-x: auto;
+}
+
+/* Compact spacing for enum values (especially undocumented enumerators like AttributeNames) */
+dl.cpp.enumerator {
+  margin: 0.12rem 0 !important;
+  padding: 0 !important;
+  border: none !important;
+}
+
+dl.cpp.enumerator > dt.sig {
+  margin: 0 !important;
+  padding: 0.12rem 0.45rem !important;
+  font-size: 0.84rem;
+  line-height: 1.35;
+}
+
+dl.cpp.enumerator > dd {
+  margin: 0.15rem 0 0.55rem 1.25rem !important;
+  font-size: 0.86rem;
+}
+
+dl.cpp.enumerator > dd:empty {
+  display: none;
 }
 
 /* Warm multi-tone syntax highlighting inside C++ API signatures */
@@ -288,15 +358,27 @@ div.highlight pre {
   border-radius: 8px;
 }
 
-/* Landing page sphinx-design cards */
+/* Landing & index page sphinx-design cards */
 .sd-card {
   border-radius: 10px !important;
-  border-color: var(--pst-color-border) !important;
+  border: 1px solid var(--autopas-card-border) !important;
   background-color: var(--autopas-card-bg) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
   transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.sd-card .sd-card-title {
+  color: var(--pst-color-primary) !important;
+  font-weight: 700;
+}
+
+.sd-card code.literal {
+  background-color: rgba(128, 128, 128, 0.14) !important;
+  font-size: 0.86em;
 }
 
 .sd-card:hover {
   transform: translateY(-2px);
   border-color: var(--autopas-accent) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16) !important;
 }

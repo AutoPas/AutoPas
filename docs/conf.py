@@ -126,3 +126,17 @@ html_theme_options = {
     "pygments_light_style": "gruvbox-light",
     "pygments_dark_style": "gruvbox-dark",
 }
+
+
+def _strip_breathe_subclassed_by(app, doctree) -> None:
+    """Remove Breathe's noisy 'Subclassed by ...' CRTP instantiation lists."""
+    from docutils import nodes
+
+    for para in list(doctree.findall(nodes.paragraph)):
+        if para.astext().startswith("Subclassed by "):
+            para.parent.remove(para)
+
+
+def setup(app) -> None:
+    """Register Sphinx event hooks."""
+    app.connect("doctree-read", _strip_breathe_subclassed_by)

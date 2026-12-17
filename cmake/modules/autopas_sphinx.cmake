@@ -28,15 +28,30 @@ if (SPHINX_EXECUTABLE)
     set(SPHINX_ENV_VARS "")
     set(SPHINX_DEPENDS "")
     if (TARGET doc_doxygen)
-        # Generate a lightweight XML-only Doxyfile inheriting the main Doxyfile so doc_sphinx
-        # stays fast (~2s) without running Graphviz or building standalone Doxygen HTML.
+        # Generate a lightweight XML-only Doxyfile scoped to AutoPas's public API headers
+        # so doc_sphinx builds in ~1s and Breathe only sees public inheritance relations
+        # (leaving full internal docs & Graphviz diagrams to doc_doxygen).
         set(DOXYGEN_XML_OUT "${CMAKE_CURRENT_BINARY_DIR}/Doxyfile_xml")
         set(DOXYGEN_XML_DIR "${CMAKE_CURRENT_BINARY_DIR}/doc_doxygen_xml")
         file(WRITE "${DOXYGEN_XML_OUT}"
                 "@INCLUDE = \"${CMAKE_CURRENT_BINARY_DIR}/Doxyfile\"\n"
                 "OUTPUT_DIRECTORY = \"${DOXYGEN_XML_DIR}\"\n"
+                "INPUT = \"${CMAKE_CURRENT_SOURCE_DIR}/src/autopas/AutoPasDecl.h\" \\\n"
+                "        \"${CMAKE_CURRENT_SOURCE_DIR}/src/autopas/particles/ParticleBase.h\" \\\n"
+                "        \"${CMAKE_CURRENT_SOURCE_DIR}/src/autopas/particles/OwnershipState.h\" \\\n"
+                "        \"${CMAKE_CURRENT_SOURCE_DIR}/src/autopas/baseFunctors/Functor.h\" \\\n"
+                "        \"${CMAKE_CURRENT_SOURCE_DIR}/src/autopas/baseFunctors/PairwiseFunctor.h\" \\\n"
+                "        \"${CMAKE_CURRENT_SOURCE_DIR}/src/autopas/baseFunctors/TriwiseFunctor.h\" \\\n"
+                "        \"${CMAKE_CURRENT_SOURCE_DIR}/src/autopas/options/\" \\\n"
+                "        \"${CMAKE_CURRENT_SOURCE_DIR}/src/autopas/tuning/Configuration.h\" \\\n"
+                "        \"${CMAKE_CURRENT_SOURCE_DIR}/applicationLibrary/molecularDynamics/molecularDynamicsLibrary/MoleculeLJ.h\" \\\n"
+                "        \"${CMAKE_CURRENT_SOURCE_DIR}/applicationLibrary/molecularDynamics/molecularDynamicsLibrary/LJFunctor.h\" \\\n"
+                "        \"${CMAKE_CURRENT_SOURCE_DIR}/applicationLibrary/molecularDynamics/molecularDynamicsLibrary/LJFunctorHWY.h\" \\\n"
+                "        \"${CMAKE_CURRENT_SOURCE_DIR}/applicationLibrary/molecularDynamics/molecularDynamicsLibrary/AxilrodTellerMutoFunctor.h\"\n"
                 "GENERATE_HTML = NO\n"
                 "HAVE_DOT = NO\n"
+                "TEMPLATE_RELATIONS = NO\n"
+                "USE_MDFILE_AS_MAINPAGE =\n"
                 "GENERATE_XML = YES\n"
         )
         add_custom_target(
