@@ -88,18 +88,18 @@ class KokkosList {
   /**
    * Marks one attribute as modified in the given space. Delegates the operation to the currently active data layout.
    * The AoS can only be marked as a whole, hence the attribute is ignored for AoS.
-   * @tparam Space
+   * @tparam Space_T
    * @tparam Attribute
    */
-  template <typename Space, typename Particle_T::AttributeNames Attribute>
+  template <typename Space_T, typename Particle_T::AttributeNames Attribute>
   void modify() {
     switch (_activeDataLayout) {
       case DataLayoutOption::Value::aos: {
-        _aos.template modify<Space>();
+        _aos.template modify<Space_T>();
         return;
       }
       case DataLayoutOption::Value::soa: {
-        _soa.template modify<Space, Attribute>();
+        _soa.template modify<Space_T, Attribute>();
         return;
       }
     }
@@ -110,18 +110,18 @@ class KokkosList {
   /**
    * Syncs one attribute to the given space. Delegates the operation to the currently active data layout.
    * The AoS can only be synced as a whole, hence the attribute is ignored for AoS.
-   * @tparam Space
+   * @tparam Space_T
    * @tparam Attribute
    */
-  template <typename Space, typename Particle_T::AttributeNames Attribute>
+  template <typename Space_T, typename Particle_T::AttributeNames Attribute>
   void sync() {
     switch (_activeDataLayout) {
       case DataLayoutOption::Value::aos: {
-        _aos.template sync<Space>();
+        _aos.template sync<Space_T>();
         return;
       }
       case DataLayoutOption::Value::soa: {
-        _soa.template sync<Space, Attribute>();
+        _soa.template sync<Space_T, Attribute>();
         return;
       }
     }
@@ -130,23 +130,46 @@ class KokkosList {
   }
 
   /**
-   * Syncs all attributes to the given space.
-   * @tparam Space
+   * Syncs all attributes to the given space. Delegates the operation to the currently active data layout.
+   * The inactive data layout is not synced, as it is neither allocated nor written by any operation of this class.
+   * @tparam Space_T
    */
-  template <typename Space>
+  template <typename Space_T>
   void syncAll() {
-    _aos.template sync<Space>();
-    _soa.template syncAll<Space>();
+    switch (_activeDataLayout) {
+      case DataLayoutOption::Value::aos: {
+        _aos.template sync<Space_T>();
+        return;
+      }
+      case DataLayoutOption::Value::soa: {
+        _soa.template syncAll<Space_T>();
+        return;
+      }
+    }
+    utils::ExceptionHandler::exception("KokkosList::syncAll(): invalid data layout {}",
+                                       static_cast<int>(_activeDataLayout));
   }
 
   /**
-   * Marks all attributes as modified in the given space.
-   * @tparam Space
+   * Marks all attributes as modified in the given space. Delegates the operation to the currently active data layout.
+   * The inactive data layout is not modified, as it is neither allocated nor written by any operation of this class.
+   * Otherwise, its DualView would carry a modified flag that no sync can ever clear.
+   * @tparam Space_T
    */
-  template <typename Space>
+  template <typename Space_T>
   void modifyAll() {
-    _aos.template modify<Space>();
-    _soa.template modifyAll<Space>();
+    switch (_activeDataLayout) {
+      case DataLayoutOption::Value::aos: {
+        _aos.template modify<Space_T>();
+        return;
+      }
+      case DataLayoutOption::Value::soa: {
+        _soa.template modifyAll<Space_T>();
+        return;
+      }
+    }
+    utils::ExceptionHandler::exception("KokkosList::modifyAll(): invalid data layout {}",
+                                       static_cast<int>(_activeDataLayout));
   }
 
   /**
@@ -196,11 +219,15 @@ class KokkosList {
    * Adds the given particle to the list.
    * If the capacity is exceeded, a resize to double the capacity of the list is executed first.
    * Since particles can only be added on the host, this operation syncs the particle data to the Host and marks it as
-   * modified on the Host. Delegates the operation to the currently active data layout
+   * modified on the Host. In the reallocation case, the Host is synced once more before p is copied: p may alias a
+   * particle in the Host storage whose newest data lives on the device, so copying without syncing would insert
+   * outdated values.
+   * Delegates the operation to the currently active data layout
    * @param p Particle object to add to the list
    */
   void addParticle(const Particle_T &p) {
     if (_size == _capacity) {
+      syncAll<HostExecSpace>();
       const Particle_T pCopy = p;
       size_t newCapacity = _capacity == 0 ? 2 : _capacity * 2;
       resize(newCapacity);

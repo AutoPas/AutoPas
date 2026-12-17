@@ -271,6 +271,119 @@ void testResetDevice(autopas::DataLayoutOption layout) {
   EXPECT_EQ(countDeviceMismatches(list, 0, 3), 0);
 }
 
+/**
+ * Verifies that syncAll() and modifyAll() only touch the currently active data layout. The inactive layout is never
+ * allocated nor written by any operation of KokkosList, so it has to stay unflagged: marking it as modified would leave
+ * a stale flag that no sync can ever clear, which would break any future layout conversion.
+ * @param layout
+ */
+void testSyncAndModifyAllOnlyActiveLayout(autopas::DataLayoutOption layout) {
+  if constexpr (hostAndDeviceShareMemory) {
+    GTEST_SKIP() << "Host and device share memory, so DualView sync flags are no-ops.";
+  }
+
+  List list{layout, 0};
+  addParticles(list, 0, 3);
+
+  // addParticle() internally calls syncAll<Host>() and modifyAll<Host>(), which must only affect the active layout.
+  // Otherwise, the inactive layout would carry a modified flag although it was never written.
+  if (layout == autopas::DataLayoutOption::soa) {
+    EXPECT_EQ(list.getAoS().getView().extent(0), 0);
+    EXPECT_FALSE(list.getAoS().getView().need_sync_device());
+    EXPECT_FALSE(list.getAoS().getView().need_sync_host());
+  } else {
+    EXPECT_EQ(list.getSoA().template getView<Attr::id>().extent(0), 0);
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_device());
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_host());
+  }
+
+  list.syncAll<DeviceExecSpace>();
+
+  // The active layout is synced correctly ...
+  expectDeviceStorage(list, 3);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 3), 0);
+
+  // ... while the inactive layout still carries no sync flags.
+  if (layout == autopas::DataLayoutOption::soa) {
+    EXPECT_FALSE(list.getAoS().getView().need_sync_device());
+    EXPECT_FALSE(list.getAoS().getView().need_sync_host());
+  } else {
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_device());
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_host());
+  }
+}
+
+/**
+ * Adds a particle by reference from the list's own AoS host storage while the list has to reallocate
+ * (_size == _capacity). The aliased particle is copied before resize() reallocates the storage, so its values survive.
+ * @param deviceNewest If true, all particles are first overwritten on the device. The host storage - and therefore p -
+ *                     is then outdated, so addParticle() has to sync the device data to the host before creating the
+ *                     copy. Otherwise, the outdated values would be inserted for the new particle.
+ */
+void testAddParticleAliasingAoSOnResize(bool deviceNewest) {
+  const float offset = 1000.f;
+  const float storedOffset = deviceNewest ? offset : 0.f;
+
+  List list{autopas::DataLayoutOption::aos, 2};
+  addParticles(list, 0, 2);
+  ASSERT_EQ(list.size(), 2u);
+  ASSERT_EQ(list.getCapacity(), 2u);
+
+  if (deviceNewest) {
+    // The device has to be up to date before it may be marked as modified. Otherwise, DualView::modify() aborts.
+    list.syncAll<DeviceExecSpace>();
+    overwriteOnDevice(list, 2, offset);
+    list.modifyAll<DeviceExecSpace>();
+
+    if constexpr (!hostAndDeviceShareMemory) {
+      // The precondition of this test case: the aliased particle is outdated on the host.
+      ASSERT_TRUE(list.getAoS().getView().need_sync_host());
+    }
+  }
+
+  // p aliases _aos host storage, which resize() reallocates before copying p into slot 2.
+  list.addParticle(list.getAoS().getView().view_host()(0));
+
+  EXPECT_EQ(list.size(), 3u);
+  EXPECT_EQ(list.getCapacity(), 4u);
+
+  expectOnHost(list, 0, storedOffset);
+  expectOnHost(list, 1, storedOffset);
+
+  const auto expected = expectedAt(0, storedOffset);
+  EXPECT_EQ((list.operator()<Attr::id, false>(2)), expected.id);
+  EXPECT_EQ((list.operator()<Attr::posX, false>(2)), expected.x);
+  EXPECT_EQ((list.operator()<Attr::posY, false>(2)), expected.y);
+  EXPECT_EQ((list.operator()<Attr::posZ, false>(2)), expected.z);
+  EXPECT_EQ((list.operator()<Attr::velX, false>(2)), expected.vx);
+  EXPECT_EQ((list.operator()<Attr::velY, false>(2)), expected.vy);
+  EXPECT_EQ((list.operator()<Attr::velZ, false>(2)), expected.vz);
+  EXPECT_EQ((list.operator()<Attr::forceX, false>(2)), expected.fx);
+  EXPECT_EQ((list.operator()<Attr::forceY, false>(2)), expected.fy);
+  EXPECT_EQ((list.operator()<Attr::forceZ, false>(2)), expected.fz);
+  EXPECT_EQ((list.operator()<Attr::ownershipState, false>(2)), expected.state);
+
+  // The inserted particle is a copy of the aliased particle, so it has to hold the values of particle 0 on the device.
+  list.syncAll<DeviceExecSpace>();
+  expectDeviceStorage(list, 2, storedOffset);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 2, storedOffset), 0);
+
+  const auto deviceParticles =
+      Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, list.getAoS().getView().view_device());
+  const auto expectedInserted = expectedAt(0, storedOffset);
+  EXPECT_EQ(deviceParticles(2).operator()<Attr::id>(), expectedInserted.id);
+  EXPECT_EQ(deviceParticles(2).operator()<Attr::posX>(), expectedInserted.x);
+  EXPECT_EQ(deviceParticles(2).operator()<Attr::posY>(), expectedInserted.y);
+  EXPECT_EQ(deviceParticles(2).operator()<Attr::posZ>(), expectedInserted.z);
+  EXPECT_EQ(deviceParticles(2).operator()<Attr::velX>(), expectedInserted.vx);
+  EXPECT_EQ(deviceParticles(2).operator()<Attr::velY>(), expectedInserted.vy);
+  EXPECT_EQ(deviceParticles(2).operator()<Attr::velZ>(), expectedInserted.vz);
+  EXPECT_EQ(deviceParticles(2).operator()<Attr::forceX>(), expectedInserted.fx);
+  EXPECT_EQ(deviceParticles(2).operator()<Attr::forceY>(), expectedInserted.fy);
+  EXPECT_EQ(deviceParticles(2).operator()<Attr::forceZ>(), expectedInserted.fz);
+  EXPECT_EQ(deviceParticles(2).operator()<Attr::ownershipState>(), expectedInserted.state);
+}
+
 }  // namespace
 
 /**
@@ -608,34 +721,14 @@ TEST_F(KokkosListTest, testAddParticleDefaultConstructedDevice) {
  * Tests that adding a particle by reference from the list's own AoS storage works even when addParticle() has to
  * reallocate (_size == _capacity).
  */
-TEST_F(KokkosListTest, testAddParticleAliasingAoSOnResize) {
-  List list{autopas::DataLayoutOption::aos, 2};
-  addParticles(list, 0, 2);
-  ASSERT_EQ(list.size(), 2u);
-  ASSERT_EQ(list.getCapacity(), 2u);
+TEST_F(KokkosListTest, testAddParticleAliasingAoSOnResize) { testAddParticleAliasingAoSOnResize(false); }
 
-  // p aliases _aos host storage, which resize() reallocates before copying p into slot 2.
-  list.addParticle(list.getAoS().getView().view_host()(0));
-
-  EXPECT_EQ(list.size(), 3u);
-  EXPECT_EQ(list.getCapacity(), 4u);
-
-  expectOnHost(list, 0);
-  expectOnHost(list, 1);
-
-  const auto expected = expectedAt(0);
-  EXPECT_EQ((list.operator()<Attr::id, false>(2)), expected.id);
-  EXPECT_EQ((list.operator()<Attr::posX, false>(2)), expected.x);
-  EXPECT_EQ((list.operator()<Attr::posY, false>(2)), expected.y);
-  EXPECT_EQ((list.operator()<Attr::posZ, false>(2)), expected.z);
-  EXPECT_EQ((list.operator()<Attr::velX, false>(2)), expected.vx);
-  EXPECT_EQ((list.operator()<Attr::velY, false>(2)), expected.vy);
-  EXPECT_EQ((list.operator()<Attr::velZ, false>(2)), expected.vz);
-  EXPECT_EQ((list.operator()<Attr::forceX, false>(2)), expected.fx);
-  EXPECT_EQ((list.operator()<Attr::forceY, false>(2)), expected.fy);
-  EXPECT_EQ((list.operator()<Attr::forceZ, false>(2)), expected.fz);
-  EXPECT_EQ((list.operator()<Attr::ownershipState, false>(2)), expected.state);
-}
+/**
+ * Same as testAddParticleAliasingAoSOnResize, but the device contains the most recent data. The host storage - which
+ * the added particle aliases - is outdated, so addParticle() has to sync the device data to the host before copying
+ * the particle. Otherwise, the outdated values would be inserted.
+ */
+TEST_F(KokkosListTest, testAddParticleAliasingAoSOnResizeDeviceNewest) { testAddParticleAliasingAoSOnResize(true); }
 
 /* The following tests are described in the respective test functions in separate comments */
 
@@ -660,6 +753,14 @@ TEST_F(KokkosListTest, testAddParticleGrowthAoSDevice) { testAddParticleGrowthDe
 TEST_F(KokkosListTest, testDeviceRoundTripSoA) { testDeviceRoundTrip(autopas::DataLayoutOption::soa); }
 
 TEST_F(KokkosListTest, testDeviceRoundTripAoS) { testDeviceRoundTrip(autopas::DataLayoutOption::aos); }
+
+TEST_F(KokkosListTest, testSyncAndModifyAllOnlyActiveLayoutSoA) {
+  testSyncAndModifyAllOnlyActiveLayout(autopas::DataLayoutOption::soa);
+}
+
+TEST_F(KokkosListTest, testSyncAndModifyAllOnlyActiveLayoutAoS) {
+  testSyncAndModifyAllOnlyActiveLayout(autopas::DataLayoutOption::aos);
+}
 
 /**
  * Tests if clear() on an empty KokkosList keeps the capacity
