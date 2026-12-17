@@ -131,8 +131,8 @@ html_theme_options = {
     "show_navbar_depth": 2,
     "home_page_in_toc": True,
     "primary_sidebar_end": ["sidebar-version.html"],
-    "pygments_light_style": "gruvbox-light",
-    "pygments_dark_style": "gruvbox-dark",
+    "pygments_light_style": "friendly",
+    "pygments_dark_style": "nord",
 }
 
 
