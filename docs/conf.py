@@ -94,8 +94,14 @@ myst_enable_extensions = [
     "colon_fence",
     "deflist",
     "strikethrough",
+    "substitution",
     "tasklist",
 ]
+myst_substitutions = {
+    "version": version,
+    "release": release,
+    "version_badge": f"{{bdg-primary}}`v{release}`",
+}
 # MyST warns when strikethrough is used because LaTeX output does not support it;
 # our Sphinx build targets HTML.
 suppress_warnings = ["myst.strikethrough"]
@@ -104,6 +110,7 @@ suppress_warnings = ["myst.strikethrough"]
 
 html_theme = "sphinx_book_theme"
 html_title = f"AutoPas {version} Documentation"
+templates_path = ["_templates"]
 html_static_path = ["_static"]
 html_css_files = ["custom.css"]
 html_js_files = ["custom.js"]
@@ -111,7 +118,7 @@ html_favicon = "graphics/AutoPasLogo_Small.png"
 
 html_theme_options = {
     "logo": {
-        "text": f"AutoPas {version}",
+        "text": "AutoPas",
         "image_light": "graphics/AutoPasLogo_Small.svg",
         "image_dark": "graphics/AutoPasLogo_Small_Dark.svg",
     },
@@ -123,6 +130,7 @@ html_theme_options = {
     "use_fullscreen_button": True,
     "show_navbar_depth": 2,
     "home_page_in_toc": True,
+    "primary_sidebar_end": ["sidebar-version.html"],
     "pygments_light_style": "gruvbox-light",
     "pygments_dark_style": "gruvbox-dark",
 }

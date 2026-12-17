@@ -1,6 +1,6 @@
 # AutoPas Documentation
 
-{bdg-primary}`C++20` {bdg-secondary}`OpenMP` {bdg-secondary}`MPI` {bdg-info}`2-Body & 3-Body` {bdg-light}`BSD-2-Clause`
+{{ version_badge }} {bdg-secondary}`C++20` {bdg-secondary}`OpenMP` {bdg-secondary}`MPI` {bdg-info}`2-Body & 3-Body` {bdg-light}`BSD-2-Clause`
 
 **AutoPas** is an open-source C++20 node-level library for **automated algorithm selection** in short-range particle simulations. It decouples particle containers, parallel traversals, data layouts (AoS/SoA), Newton's third law optimizations, and portable SIMD force kernels behind a uniform interface — continuously selecting optimal algorithms at runtime for **runtime or energy efficiency**.
 
