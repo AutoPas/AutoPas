@@ -23,6 +23,13 @@ class KokkosDsFlatTraversal : public DsKokkosTraversalInterface<Particle_T, Exec
   [[nodiscard]] bool isApplicableToDomain() const override {
     return true;
   }
+
+protected:
+
+  void performTraversal(const utils::kokkos::KokkosList<Particle_T> &listA,
+                        const utils::kokkos::KokkosList<Particle_T> &listB) override {
+    // TODO: implement
+  }
 };
 
 }

@@ -80,7 +80,7 @@ public:
   }
 
   void computeInteractions(TraversalInterface* traversal) override {
-    prepareTraversal(traversal);
+    prepareTraversal(*traversal);
     traversal->initTraversal();
     traversal->traverseParticles();
     traversal->endTraversal();
@@ -308,7 +308,7 @@ private:
     } else {
       utils::ExceptionHandler::exception(
           "The selected traversal is not compatible with the KokkosDirectSum container. TraversalID: {}",
-          traversal->getTraversalType());
+          traversal.getTraversalType());
     }
   }
 

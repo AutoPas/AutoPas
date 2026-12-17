@@ -69,6 +69,7 @@ class DsKokkosTraversalInterface : public TraversalInterface,
     }
     this->syncNeeded(*_ownedParticles);
     this->syncNeeded(*_haloParticles);
+    this->syncComputed(*_ownedParticles);
   }
 
   void endTraversal() override {
