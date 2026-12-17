@@ -81,6 +81,12 @@ class OctreeNodeWrapper : public ParticleCell<Particle_T> {
   void appendAllLeaves(std::vector<OctreeLeafNode<Particle_T> *> &leaves) { _pointer->appendAllLeaves(leaves); }
 
   /**
+ * Get the current structure version of the enclosed octree.
+ * @return the structure version
+ */
+  [[nodiscard]] size_t getStructureVersion() const { return _structureVersion; }
+
+  /**
    * Adds a Particle to the cell.
    * @param p the particle to be added
    */
@@ -91,6 +97,7 @@ class OctreeNodeWrapper : public ParticleCell<Particle_T> {
     if (ret) _pointer = std::move(ret);
 
     ++_enclosedParticleCount;
+    ++_structureVersion;
   }
 
   /**
@@ -160,6 +167,7 @@ class OctreeNodeWrapper : public ParticleCell<Particle_T> {
     std::lock_guard<AutoPasLock> lock(_lock);
     _pointer->clearChildren(_pointer);
     _enclosedParticleCount = 0;
+    ++_structureVersion;
   }
 
   /**
@@ -359,5 +367,11 @@ class OctreeNodeWrapper : public ParticleCell<Particle_T> {
    * this node.
    */
   long _enclosedParticleCount{0L};
+
+  /**
+  * Incremented whenever the tree structure may change (insert can split leaves, clear collapses the tree).
+  * Used to invalidate cached neighbor lists in the leaves.
+  */
+  size_t _structureVersion{0};
 };
 }  // namespace autopas

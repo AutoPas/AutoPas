@@ -8,6 +8,8 @@
 #pragma once
 
 #include <optional>
+#include <limits>
+#include <vector>
 
 #include "autopas/cells/FullParticleCell.h"
 #include "autopas/containers/octree/OctreeInnerNode.h"
@@ -200,10 +202,36 @@ class OctreeLeafNode : public OctreeNodeInterface<Particle_T>, public FullPartic
    */
   void setID(int id) { this->_id = id; }
 
+  /**
+ * Get the neighboring leaves of this leaf from a cache. The cache is recomputed via getNeighborLeaves() if the
+ * structure of the tree changed since it was filled.
+ * @param treeVersion The current structure version of the tree this leaf belongs to
+ * (OctreeNodeWrapper::getStructureVersion()).
+ * @return A reference to the cached list of unique neighboring leaves
+ */
+  const std::vector<OctreeLeafNode<Particle_T> *> &getCachedNeighborLeaves(size_t treeVersion) {
+    if (_neighborCacheVersion != treeVersion) {
+      const auto neighborSet = this->getNeighborLeaves();
+      _neighborCache.assign(neighborSet.begin(), neighborSet.end());
+      _neighborCacheVersion = treeVersion;
+    }
+    return _neighborCache;
+  }
+
  private:
   /**
    * The ID assigned to this node (-1 if unassigned)
    */
   int _id{-1};
+
+  /**
+ * Cached list of neighboring leaves (see getCachedNeighborLeaves()).
+ */
+  std::vector<OctreeLeafNode<Particle_T> *> _neighborCache{};
+
+  /**
+   * Structure version of the tree for which _neighborCache was computed. max() means the cache was never filled.
+   */
+  size_t _neighborCacheVersion{std::numeric_limits<size_t>::max()};
 };
 }  // namespace autopas

@@ -97,7 +97,8 @@ class OTC01Traversal : public CellTraversal<OctreeLeafNode<Particle_T>>,
       _cellFunctor.processCell(*leaf);
 
       // Process connection to all neighbors in this octree
-      auto uniqueNeighboringLeaves = leaf->getNeighborLeaves();
+      const auto ownedVersion = this->getOwned()->getStructureVersion();
+      const auto &uniqueNeighboringLeaves = leaf->getCachedNeighborLeaves(ownedVersion);
       for (OctreeLeafNode<Particle_T> *neighborLeaf : uniqueNeighboringLeaves) {
         _cellFunctor.processCellPair(*leaf, *neighborLeaf);
       }

@@ -871,3 +871,56 @@ TEST_F(OctreeTest, testLeafIDs) {
 
   ASSERT_THAT(ids, ::testing::UnorderedElementsAreArray(expected));
 }
+
+/**
+ * Checks that the cached neighbor lists of the leaves equal freshly computed ones, also after the tree structure
+ * changed (some leaves split while their neighbors survive, and after clear + refill).
+ */
+TEST_F(OctreeTest, testCachedNeighborLeaves) {
+  using namespace autopas;
+
+  const std::array<double, 3> boxMin{0., 0., 0.};
+  const std::array<double, 3> boxMax{10., 10., 10.};
+  constexpr unsigned int treeSplitThreshold = 4;
+  constexpr double interactionLength = 1.;
+  OctreeNodeWrapper<ParticleFP64> wrapper(boxMin, boxMax, treeSplitThreshold, interactionLength, 1.);
+
+  srand(42);
+  auto addRandomParticles = [&](int n, const std::array<double, 3> &min, const std::array<double, 3> &max) {
+    for (int i = 0; i < n; ++i) {
+      wrapper.addParticle(getRandomlyDistributedParticle(min, max));
+    }
+  };
+
+  // Compares the cache of every leaf with a fresh neighbor search. Returns the number of leaves.
+  auto checkAllLeaves = [&]() {
+    std::vector<OctreeLeafNode<ParticleFP64> *> leaves;
+    wrapper.appendAllLeaves(leaves);
+    const auto version = wrapper.getStructureVersion();
+    for (auto *leaf : leaves) {
+      const auto fresh = leaf->getNeighborLeaves();
+      const std::vector<OctreeLeafNode<ParticleFP64> *> expected(fresh.begin(), fresh.end());
+      EXPECT_EQ(leaf->getCachedNeighborLeaves(version), expected);
+      // A second call with the same version must return the same list (now from the cache).
+      EXPECT_EQ(leaf->getCachedNeighborLeaves(version), expected);
+    }
+    return leaves.size();
+  };
+
+  // 1. Coarse tree over the whole box, fill all caches.
+  addRandomParticles(100, boxMin, boxMax);
+  const auto numLeavesBefore = checkAllLeaves();
+
+  // 2. Insert particles only into one corner, so only the leaves there split. The leaves elsewhere survive, but the
+  //    caches of those next to the corner now point to leaves that no longer exist.
+  const auto versionBefore = wrapper.getStructureVersion();
+  addRandomParticles(300, boxMin, {3., 3., 3.});
+  EXPECT_NE(wrapper.getStructureVersion(), versionBefore);
+  const auto numLeavesAfter = checkAllLeaves();
+  EXPECT_GT(numLeavesAfter, numLeavesBefore) << "Test setup: inserting particles should have split leaves.";
+
+  // 3. Clear and refill, like the rebuild in Octree::updateContainer().
+  wrapper.clear();
+  addRandomParticles(500, boxMin, boxMax);
+  checkAllLeaves();
+}

@@ -103,7 +103,8 @@ class OTC18Traversal : public CellTraversal<OctreeLeafNode<Particle_T>>,
       _cellFunctor.processCell(*leaf);
 
       // Process connection to all neighbors
-      auto uniqueNeighboringLeaves = leaf->getNeighborLeaves();
+      const auto ownedVersion = this->getOwned()->getStructureVersion();
+      const auto &uniqueNeighboringLeaves = leaf->getCachedNeighborLeaves(ownedVersion);
       for (OctreeLeafNode<Particle_T> *neighborLeaf : uniqueNeighboringLeaves) {
         if (leaf->getID() < neighborLeaf->getID()) {
           // Execute the cell functor
