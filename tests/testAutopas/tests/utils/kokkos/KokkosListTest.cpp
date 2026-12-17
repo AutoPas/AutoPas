@@ -155,6 +155,48 @@ void testDeviceRoundTrip(autopas::DataLayoutOption layout) {
 }
 
 /**
+ * Verifies that syncAll() and modifyAll() only touch the currently active data layout. The inactive layout is never
+ * allocated nor written by any operation of KokkosList, so it has to stay unflagged: marking it as modified would leave
+ * a stale flag that no sync can ever clear, which would break any future layout conversion.
+ * @param layout
+ */
+void testSyncAndModifyAllOnlyActiveLayout(autopas::DataLayoutOption layout) {
+  if constexpr (hostAndDeviceShareMemory) {
+    GTEST_SKIP() << "Host and device share memory, so DualView sync flags are no-ops.";
+  }
+
+  List list{layout, 0};
+  addParticles(list, 0, 3);
+
+  // addParticle() internally calls syncAll<Host>() and modifyAll<Host>(), which must only affect the active layout.
+  // Otherwise, the inactive layout would carry a modified flag although it was never written.
+  if (layout == autopas::DataLayoutOption::soa) {
+    EXPECT_EQ(list.getAoS().getView().extent(0), 0);
+    EXPECT_FALSE(list.getAoS().getView().need_sync_device());
+    EXPECT_FALSE(list.getAoS().getView().need_sync_host());
+  } else {
+    EXPECT_EQ(list.getSoA().template getView<Attr::id>().extent(0), 0);
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_device());
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_host());
+  }
+
+  list.syncAll<DeviceExecSpace>();
+
+  // The active layout is synced correctly ...
+  expectDeviceStorage(list, 3);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 3), 0);
+
+  // ... while the inactive layout still carries no sync flags.
+  if (layout == autopas::DataLayoutOption::soa) {
+    EXPECT_FALSE(list.getAoS().getView().need_sync_device());
+    EXPECT_FALSE(list.getAoS().getView().need_sync_host());
+  } else {
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_device());
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_host());
+  }
+}
+
+/**
  * Adds a particle by reference from the list's own AoS host storage while the list has to reallocate
  * (_size == _capacity). The aliased particle is copied before resize() reallocates the storage, so its values survive.
  * @param deviceNewest If true, all particles are first overwritten on the device. The host storage - and therefore p -
@@ -594,5 +636,13 @@ TEST_F(KokkosListTest, testAddParticleGrowthAoSDevice) { testAddParticleGrowthDe
 TEST_F(KokkosListTest, testDeviceRoundTripSoA) { testDeviceRoundTrip(autopas::DataLayoutOption::soa); }
 
 TEST_F(KokkosListTest, testDeviceRoundTripAoS) { testDeviceRoundTrip(autopas::DataLayoutOption::aos); }
+
+TEST_F(KokkosListTest, testSyncAndModifyAllOnlyActiveLayoutSoA) {
+  testSyncAndModifyAllOnlyActiveLayout(autopas::DataLayoutOption::soa);
+}
+
+TEST_F(KokkosListTest, testSyncAndModifyAllOnlyActiveLayoutAoS) {
+  testSyncAndModifyAllOnlyActiveLayout(autopas::DataLayoutOption::aos);
+}
 
 #endif
