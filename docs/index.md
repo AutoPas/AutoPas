@@ -1,10 +1,50 @@
 # AutoPas Documentation
 
-Welcome to the AutoPas documentation. AutoPas is an open-source C++20 node-level library for **automated algorithm selection** in short-range particle simulations, supporting both **two-body (pairwise)** and **three-body (triwise)** interactions.
+{bdg-primary}`C++20` {bdg-secondary}`OpenMP` {bdg-secondary}`MPI` {bdg-info}`2-Body & 3-Body` {bdg-light}`BSD-2-Clause`
+
+**AutoPas** is an open-source C++20 node-level library for **automated algorithm selection** in short-range particle simulations. It decouples particle containers, parallel traversals, data layouts (AoS/SoA), Newton's third law optimizations, and portable SIMD force kernels behind a uniform interface — continuously selecting optimal algorithms at runtime for **runtime or energy efficiency**.
+
+::::{grid} 1 1 2 2
+:gutter: 3
+
+:::{grid-item-card} Getting Started
+:link: userdoc/Quickstart
+:link-type: doc
+:shadow: sm
+
+Integrate AutoPas via CMake (`FetchContent` or `add_subdirectory`), configure build flags, and run your first 2-body + 3-body C++20 simulation.
+:::
+
+:::{grid-item-card} User Guides
+:link: userdoc/SimulationLoop
+:link-type: doc
+:shadow: sm
+
+Learn the simulation loop, custom particles & functors (`PairwiseFunctor` / `TriwiseFunctor`), online auto-tuning, iterators, and CSV logging.
+:::
+
+:::{grid-item-card} C++ API Reference
+:link: api/index
+:link-type: doc
+:shadow: sm
+
+Browse the public C++20 interface (`AutoPas`, `Configuration`, built-in LJ/ATM functors, options, and particle types) generated via Breathe.
+:::
+
+:::{grid-item-card} Internals & Development
+:link: userdoc/ContainerInterfaceModel
+:link-type: doc
+:shadow: sm
+
+Dive into AutoPas's container update model, dynamic rebuilding, particle ownership states, and GoogleTest / MPI testing workflows.
+:::
+
+::::
 
 ```{toctree}
 :maxdepth: 2
 :caption: Getting Started
+:hidden:
 
 userdoc/Quickstart
 userdoc/Building
@@ -15,6 +55,7 @@ md-flexible Example <https://github.com/AutoPas/AutoPas/blob/master/examples/md-
 ```{toctree}
 :maxdepth: 2
 :caption: User Guides
+:hidden:
 
 userdoc/SimulationLoop
 userdoc/CustomApplications
@@ -26,6 +67,7 @@ userdoc/Logging
 ```{toctree}
 :maxdepth: 2
 :caption: Internals & Development
+:hidden:
 
 userdoc/ContainerInterfaceModel
 userdoc/ParticleOwnershipModel
@@ -35,6 +77,7 @@ userdoc/Testing
 ```{toctree}
 :maxdepth: 2
 :caption: API Reference
+:hidden:
 
 api/index
 Full C++ API Reference (Doxygen) <https://autopas.github.io/doxygen_documentation/git-master/>
