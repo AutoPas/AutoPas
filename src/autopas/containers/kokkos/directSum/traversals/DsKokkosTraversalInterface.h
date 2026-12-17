@@ -14,11 +14,11 @@
 
 namespace autopas {
 
-template <class Functor_T, class Particle_T>
+template <class Particle_T>
 class DsKokkosTraversalInterface : public TraversalInterface {
 public:
-  explicit DsKokkosTraversalInterface(Functor_T& functor, DataLayoutOption dataLayout, bool newton3)
-      : TraversalInterface(dataLayout, newton3), _functor(functor) {}
+  explicit DsKokkosTraversalInterface(DataLayoutOption dataLayout, bool newton3)
+      : TraversalInterface(dataLayout, newton3) {}
 
   void traverseParticles() override {
     // TODO: implement
@@ -72,7 +72,6 @@ public:
   [[nodiscard]] bool hasHaloParticles() const { return _haloParticles != nullptr; }
 
 protected:
-  Functor_T& _functor;
 
   /**
   * Non-owning pointer to the list of owned particles provided by the container.

@@ -9,6 +9,7 @@
 #include <Kokkos_Core.hpp>
 
 #include "autopas/containers/ParticleContainerInterface.h"
+#include "autopas/containers/kokkos/directSum/traversals/DsKokkosTraversalInterface.h"
 #include "autopas/utils/kokkos/KokkosList.h"
 
 namespace autopas {
@@ -62,7 +63,7 @@ public:
   }
 
   size_t getNumberOfParticles(IteratorBehavior behavior = IteratorBehavior::owned) const override {
-    // TODO: implement
+    // TODO: implement loop over all particles to check which satisfy the behavior
     return -1;
   }
 
@@ -79,7 +80,10 @@ public:
   }
 
   void computeInteractions(TraversalInterface* traversal) override {
-    // TODO: implement
+    prepareTraversal(traversal);
+    traversal->initTraversal();
+    traversal->traverseParticles();
+    traversal->endTraversal();
   }
 
   void setAoSSortingThresholds(std::shared_ptr<const SortingThresholdInfoInterface> aosSortingThresholds) override {
@@ -290,12 +294,22 @@ private:
 
   /**
    * Checks if a given traversal is allowed for KokkosDirectSum and sets it up for the force interactions.
+   * This includes passing the Kokkos Lists for owned and halo particles to the traversal.
    * @tparam Traversal Traversal type. E.g. pairwise, triwise
    * @param traversal
    */
   template <typename Traversal>
   void prepareTraversal(Traversal &traversal) {
-    // TODO: implement
+    auto* kokkosDsTraversal = dynamic_cast<DsKokkosTraversalInterface<Particle_T> *>(&traversal);
+
+    if (kokkosDsTraversal) {
+      kokkosDsTraversal->setOwnedParticles(_ownedParticles);
+      kokkosDsTraversal->setHaloParticles(_haloParticles);
+    } else {
+      utils::ExceptionHandler::exception(
+          "The selected traversal is not compatible with the KokkosDirectSum container. TraversalID: {}",
+          traversal->getTraversalType());
+    }
   }
 
   mutable AutoPasLock ownedLock{};
