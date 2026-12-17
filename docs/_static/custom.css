@@ -1,0 +1,410 @@
+/* ==========================================================================
+   AutoPas Custom Theme: Sphinx Book Theme + Soft Neutral & Pastel Ocean Blue
+   ========================================================================== */
+
+html[data-theme="light"] {
+  --pst-color-primary: #0b5e85;
+  --pst-color-secondary: #084766;
+  --pst-color-link: #0b5e85;
+  --pst-color-link-hover: #073d58;
+  --pst-color-text-base: #1f2120;
+  --pst-color-text-muted: #5a5d5b;
+  --pst-color-background: #f9f9f7;
+  --pst-color-surface: #efefec;
+  --pst-color-on-background: #f9f9f7;
+  --pst-color-border: #d9dad6;
+  --pst-color-inline-code: #2c3534;
+  --pst-color-info: #0c6b64;
+  --pst-color-info-bg: rgba(12, 107, 100, 0.06);
+  --autopas-accent: #0b5e85;
+  --autopas-blue: #0c6b64;
+  --autopas-keyword: #b44c2d;
+  --autopas-param: #5c544b;
+  --autopas-sig-bg: rgba(11, 94, 133, 0.07);
+  --autopas-sidebar-bg: #f2f2ef;
+  --autopas-card-bg: #fdfdfc;
+  --autopas-card-border: #d5d7d2;
+}
+
+html[data-theme="dark"] {
+  --pst-color-primary: #679ec2;
+  --pst-color-secondary: #84b3d1;
+  --pst-color-link: #70a5c8;
+  --pst-color-link-hover: #8fbcd9;
+  --pst-color-text-base: #e3e5e4;
+  --pst-color-text-muted: #a8aeac;
+  --pst-color-background: #1b1d1e;
+  --pst-color-surface: #292c2e;
+  --pst-color-on-background: #1b1d1e;
+  --pst-color-border: #393d40;
+  --pst-color-inline-code: #cfd6d5;
+  --pst-color-inline-code-links: #84b3d1;
+  --pst-color-info: #6ca398;
+  --pst-color-info-bg: #25282a;
+  --autopas-accent: #679ec2;
+  --autopas-blue: #6ca398;
+  --autopas-keyword: #d8937c;
+  --autopas-param: #ccb58e;
+  --autopas-sig-bg: #25282a;
+  --autopas-sidebar-bg: #222526;
+  --autopas-card-bg: #272b2e;
+  --autopas-card-border: #464c52;
+}
+
+/* Hide pydata-sphinx-theme's duplicate top header bar (sphinx-book-theme
+   already provides search & controls in the sidebar and article header). */
+#pst-header {
+  display: none !important;
+}
+
+/* Ensure reading canvas and sticky article header adopt the page background */
+html,
+body,
+.bd-main,
+.bd-article-container,
+.bd-header-article {
+  background-color: var(--pst-color-background) !important;
+}
+
+/* Give C++ signatures and wide tables generous breathing room on wide monitors */
+.bd-page-width {
+  max-width: 100rem;
+}
+
+.bd-main .bd-content .bd-article-container {
+  max-width: 72rem;
+}
+
+/* Match sidebar surface cleanly so dark-mode logo blends seamlessly */
+.bd-sidebar-primary {
+  background-color: var(--autopas-sidebar-bg) !important;
+  border-right: 1px solid var(--pst-color-border);
+  transition: margin-left 0.2s ease, opacity 0.2s ease;
+}
+
+.bd-sidebar-primary,
+.bd-sidebar-secondary {
+  scrollbar-width: thin;
+  scrollbar-color: var(--pst-color-border) transparent;
+}
+
+/* Harmonize inline code tokens cleanly (subtle tint, no glowing borders) */
+code.literal {
+  color: var(--pst-color-inline-code);
+  border-color: transparent !important;
+  padding: 0.1rem 0.3rem;
+}
+
+/* Strip code boxes inside headings, tables, and toctrees so they stay clean & scannable */
+h1 code.literal,
+h2 code.literal,
+h3 code.literal,
+h4 code.literal,
+table code.literal,
+.toctree-wrapper code.literal {
+  background-color: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  color: inherit;
+}
+
+table code.literal {
+  color: var(--pst-color-inline-code);
+  font-size: 0.86em;
+}
+
+/* Clean, readable tables */
+table.table {
+  font-size: 0.9rem;
+  border-collapse: collapse;
+}
+
+table.table th {
+  border-bottom: 2px solid var(--pst-color-border) !important;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pst-color-text-muted);
+}
+
+table.table td {
+  vertical-align: top;
+  padding: 0.55rem 0.75rem !important;
+  line-height: 1.55;
+}
+
+table.table td:first-child {
+  white-space: nowrap;
+}
+
+/* Clean desktop collapse when "Toggle primary sidebar" is clicked */
+@media (min-width: 992px) {
+  .bd-sidebar-primary {
+    width: 17rem;       /* ~256px; try 15rem–17rem to taste */
+    flex-basis: 17rem;
+  }
+
+  .bd-sidebar-primary.pst-sidebar-hidden {
+    display: none !important;
+  }
+}
+
+/* Prominent centered AutoPas logo above title */
+.navbar-brand.logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: unset;
+  max-height: unset;
+  gap: 0.6rem;
+  padding: 0.75rem 0.25rem 0.5rem;
+}
+
+.navbar-brand.logo img.logo__image {
+  height: 155px;
+  max-height: 155px;
+  width: auto;
+}
+
+.navbar-brand.logo p.title,
+.navbar-brand.logo .logo__title {
+  font-weight: 700;
+  font-size: 3.0rem;
+  letter-spacing: -0.015em;
+  margin: -0.3em;
+}
+
+/* Editorial typography polish */
+h1, h2, h3 {
+  letter-spacing: -0.015em;
+}
+
+/* Polished Breathe C++ API signature cards & @name section group headings */
+dl.cpp.class,
+dl.cpp.struct,
+dl.cpp.enum-class {
+  margin-top: 1.5rem;
+  margin-bottom: 1.75rem;
+}
+
+dl.cpp.class > dt.sig,
+dl.cpp.struct > dt.sig,
+dl.cpp.enum-class > dt.sig {
+  border-radius: 8px;
+  padding: 0.75rem 1rem !important;
+  border-left: 5px solid var(--autopas-accent);
+  background: var(--autopas-sig-bg);
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+dl.cpp.function > dt.sig,
+dl.cpp.type > dt.sig,
+dl.cpp.enum > dt.sig,
+dl.cpp.var > dt.sig {
+  border-radius: 6px;
+  padding: 0.45rem 0.8rem !important;
+  border-left: 3px solid var(--autopas-accent);
+  background: var(--pst-color-surface);
+  font-size: 0.85rem;
+  line-height: 1.48;
+  overflow-x: auto;
+}
+
+/* Compact spacing for enum values (especially undocumented enumerators like AttributeNames) */
+dl.cpp.enumerator {
+  margin: 0.12rem 0 !important;
+  padding: 0 !important;
+  border: none !important;
+}
+
+dl.cpp.enumerator > dt.sig {
+  margin: 0 !important;
+  padding: 0.12rem 0.45rem !important;
+  font-size: 0.84rem;
+  line-height: 1.35;
+}
+
+dl.cpp.enumerator > dd {
+  margin: 0.15rem 0 0.55rem 1.25rem !important;
+  font-size: 0.86rem;
+}
+
+dl.cpp.enumerator > dd:empty {
+  display: none;
+}
+
+/* Multi-tone syntax highlighting inside C++ API signatures */
+dl.cpp > dt.sig .k,
+dl.cpp > dt.sig .kt {
+  color: var(--autopas-keyword);
+  font-weight: 600;
+}
+
+dl.cpp > dt.sig .sig-name.descname {
+  color: var(--autopas-accent);
+  font-weight: 700;
+}
+
+dl.cpp > dt.sig .sig-param {
+  color: var(--autopas-param);
+}
+
+dl.cpp > dt.sig a.reference {
+  color: var(--autopas-blue);
+}
+
+dl.cpp.function,
+dl.cpp.type,
+dl.cpp.var {
+  margin-bottom: 1.2rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--pst-color-border);
+}
+
+/* Cleaner, lighter body & parameter typography inside C++ API entries */
+dl.cpp dd {
+  font-size: 0.9rem;
+  line-height: 1.52;
+  margin-top: 0.5rem;
+}
+
+dl.cpp dd > p {
+  margin-bottom: 0.55rem;
+}
+
+/* Remove heavy shaded bars from Template Parameters / Parameters / Returns */
+dl.cpp dd dl.field-list {
+  margin: 0.55rem 0 0.25rem;
+}
+
+dl.cpp dd dl.field-list > dt {
+  background: transparent !important;
+  border: none !important;
+  padding: 0.25rem 0 0.1rem !important;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  color: var(--pst-color-text-muted);
+}
+
+dl.cpp dd dl.field-list > dd {
+  margin-bottom: 0.45rem;
+  padding-left: 0.75rem !important;
+}
+
+/* Compact, calm @note / @warning callouts inside Breathe API docs */
+dl.cpp dd .admonition {
+  margin: 0.55rem 0 !important;
+  padding: 0.45rem 0.75rem !important;
+  box-shadow: none !important;
+  border: 1px solid var(--pst-color-border);
+  border-left: 3px solid var(--autopas-blue) !important;
+  border-radius: 6px;
+  background-color: var(--pst-color-info-bg) !important;
+  font-size: 0.85rem;
+}
+
+dl.cpp dd .admonition > .admonition-title {
+  background: transparent !important;
+  padding: 0 0 0.15rem 1.65rem !important;
+  margin: 0 0 0.15rem 0 !important;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--autopas-blue) !important;
+}
+
+dl.cpp dd .admonition > .admonition-title::before,
+dl.cpp dd .admonition > .admonition-title::after {
+  left: 0 !important;
+  top: 0.1rem !important;
+  font-size: 0.85rem;
+}
+
+dl.cpp dd .admonition > p:last-child {
+  margin-bottom: 0 !important;
+}
+
+/* Whisper-quiet right-hand & left-hand TOC (strip noisy pill boxes around method names) */
+.bd-sidebar-secondary code.literal,
+.bd-sidebar-primary code.literal,
+.toc-entry code.literal {
+  background-color: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  font-size: 0.79rem;
+  color: inherit;
+}
+
+.bd-sidebar-secondary .nav-link,
+.toc-entry > .nav-link {
+  padding-top: 0.14rem !important;
+  padding-bottom: 0.14rem !important;
+  font-size: 0.8rem;
+}
+
+p.breathe-sectiondef-title {
+  margin-top: 2.2rem !important;
+  margin-bottom: 0.9rem !important;
+  padding-bottom: 0.3rem;
+  border-bottom: 2px solid var(--autopas-accent);
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--pst-color-primary);
+}
+
+/* Polished code blocks blending cleanly with the neutral light / dark surfaces */
+div.highlight pre {
+  background-color: var(--pst-color-surface) !important;
+  border: 1px solid var(--pst-color-border);
+  border-radius: 8px;
+}
+
+/* Landing & index page sphinx-design cards */
+.sd-card {
+  border-radius: 10px !important;
+  border: 1px solid var(--autopas-card-border) !important;
+  background-color: var(--autopas-card-bg) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.sd-card .sd-card-title {
+  color: var(--pst-color-primary) !important;
+  font-weight: 700;
+}
+
+.sd-card code.literal {
+  background-color: rgba(128, 128, 128, 0.14) !important;
+  font-size: 0.86em;
+}
+
+.sd-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--autopas-accent) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16) !important;
+}
+
+/* Subtle version indicator pinned at the bottom of the left sidebar */
+.autopas-sidebar-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0.25rem 0.2rem;
+  border-top: 1px solid var(--pst-color-border);
+  font-size: 0.78rem;
+  color: var(--pst-color-text-muted);
+}
+
+.autopas-version-tag {
+  font-family: var(--pst-font-family-monospace);
+  font-weight: 600;
+  font-size: 0.76rem;
+  color: var(--pst-color-primary);
+  background-color: var(--autopas-sig-bg);
+  padding: 0.12rem 0.45rem;
+  border-radius: 4px;
+}

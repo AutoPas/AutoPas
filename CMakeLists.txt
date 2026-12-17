@@ -110,6 +110,7 @@ add_subdirectory(applicationLibrary)
 add_subdirectory(examples)
 
 include(autopas_doxygen) # does not really need a target but does need the variable AUTOPAS_BUILD_EXAMPLES.
+include(autopas_sphinx) # optional Sphinx + Breathe documentation target (independent of doc_doxygen / Graphviz).
 
 # write version information
 include(CMakePackageConfigHelpers)

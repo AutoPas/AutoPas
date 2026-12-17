@@ -23,6 +23,8 @@ See [Building AutoPas](Building.md) for detailed explanations of compiler select
 | `AUTOPAS_BUILD_EXAMPLES` | `AUTOPAS_STANDALONE_BUILD` | Build example applications (`md-flexible`, `sph`, `sph-mpi`, etc.). |
 | `AUTOPAS_BUILD_TOOLS` | `OFF` | Build stand-alone tools in `tools/` (`ruleChecker`, `tuningLogToSQL`). |
 | `AUTOPAS_BUILD_TARGET_DOC` | `AUTOPAS_STANDALONE_BUILD` | Add Doxygen documentation targets (`doc_doxygen`, `doc_doxygen_md-flexible`). |
+| `AUTOPAS_BUILD_SPHINX_DOC` | `AUTOPAS_STANDALONE_BUILD` | Add Sphinx HTML documentation target (`doc_sphinx`, requires `sphinx-build`, `doxygen`, and `docs/requirements.txt`). |
+| `AUTOPAS_SPHINX_WERROR` | `OFF` | Treat Sphinx warnings as errors (`-W --keep-going`) when building `doc_sphinx`. |
 | `AUTOPAS_BUILD_MD_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` or `AUTOPAS_BUILD_TESTS` or `AUTOPAS_BUILD_EXAMPLES` | Build `applicationLibrary/molecularDynamics` (LJ / ATM functors and particles). |
 | `AUTOPAS_BUILD_SPH_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` or `AUTOPAS_BUILD_EXAMPLES` | Build `applicationLibrary/sph`. |
 | `AUTOPAS_BUILD_NEIGHBOR_IDENTIFICATION_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` | Build `applicationLibrary/neighborIdentification`. |
@@ -40,7 +42,7 @@ See [Building AutoPas](Building.md) for detailed explanations of compiler select
 | `AUTOPAS_TARGET_ARCH` | `native` *(standalone)* / `""` *(embedded/cross)* | Value for `-march=<arch>` added `PUBLIC` when `AUTOPAS_USE_AUTOVEC=ON` (e.g., `native`, `x86-64-v3`, `sapphirerapids`). Empty leaves `-march` to the toolchain or `CMAKE_CXX_FLAGS`. |
 | `AUTOPAS_ENABLE_FAST_MATH` | `OFF` | Pass `-ffast-math` (GCC/Clang) or relax Intel FP model for extra auto-vectorization. **Warning:** may cause numerical issues or particle loss; use with care. |
 | `AUTOPAS_ENABLE_DYNAMIC_CONTAINERS` | `ON` | Enable dynamic neighbor-list rebuilding based on particle displacement (`verletSkin / 2`). See [Container Interface Model](ContainerInterfaceModel.md#dynamic-rebuilding). |
-| `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING` | `OFF` | Enable `rule-based-tuning` and `fuzzy-tuning` strategies (compiles/links `antlr4cpp`). See [Building AutoPas](Building.md#rules-based-tuning-fuzzy-tuning). |
+| `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING` | `OFF` | Enable `rule-based-tuning` and `fuzzy-tuning` strategies (compiles/links `antlr4cpp`). See [Building AutoPas](Building.md#enabling-rules-based-tuning-and-fuzzy-tuning). |
 | `AUTOPAS_ENABLE_ENERGY_MEASUREMENTS` | `ON` | Enable energy measurement and tuning via PMT (Linux). See [Building AutoPas](Building.md#energy-measurements-and-tuning). |
 | `PMT_BUILD_RAPL` | `ON` *(when energy enabled)* | Build Intel RAPL energy sensor backend (forced `ON` when `AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON`). |
 | `PMT_BUILD_LIKWID` | `OFF` | Build LIKWID energy sensor backend (requires a system LIKWID installation). |
@@ -106,10 +108,3 @@ These options apply when `AUTOPAS_BUILD_EXAMPLES=ON` (see also [`examples/md-fle
 | `AUTOPAS_ENABLE_CLANG_TIDY` | `OFF` | Run `clang-tidy` automatically during compilation. |
 | `AUTOPAS_ENABLE_COVERAGE` | `OFF` | Enable LCOV code coverage target (`make coverage`; requires GCC, `CMAKE_BUILD_TYPE=Debug`, `AUTOPAS_BUILD_TESTS=ON`, and LCOV >= 2.0). |
 | `FORCE_COLORED_OUTPUT` | `OFF` | Force ANSI-colored compiler diagnostics (GCC/Clang). |
-
----
-
-## Related Files and Folders
-- `CMakeLists.txt`
-- `cmake/modules/`
-- `examples/md-flexible/CMakeLists.txt`

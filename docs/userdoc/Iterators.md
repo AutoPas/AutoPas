@@ -165,6 +165,6 @@ autoPas.reduceInRegionParallel([](auto &particle, auto &accumulator) {
 }, result, lowCorner, highCorner, behavior);
 ```
 
-## Related Files and Folders
-- `src/autopas/iterators/ContainerIterator.h`
-- `src/autopas/options/IteratorBehavior.h`
+## See Also
+- [AutoPas (Main Interface)](../api/autopas.md)
+- [Options & Configuration (`IteratorBehavior`)](../api/options.md)

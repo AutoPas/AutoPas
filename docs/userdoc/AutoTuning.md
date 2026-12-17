@@ -33,7 +33,7 @@ Tuning strategies can also use live information (`LiveInfo`) about the current s
 - **Predictive Tuning** (`predictive-tuning`): extrapolates configuration performance from previous tuning phases to focus on candidates near the optimum.
 - **Slow Config Filter** (`slow-config-filter`) & **MPI Divide and Conquer** (`mpi-divide-and-conquer`): dynamically prune poor configurations or distribute the search space across similar MPI ranks.
 
-Note that Rule-Based and Fuzzy Tuning require enabling `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON` at CMake configure time (see [Building AutoPas](Building.md#rules-based-tuning-fuzzy-tuning)).
+Note that Rule-Based and Fuzzy Tuning require enabling `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON` at CMake configure time (see [Building AutoPas](Building.md#enabling-rules-based-tuning-and-fuzzy-tuning)).
 Multiple strategies can be activated at the same time.
 They are all applied in every decision process in the order they are specified in the vector of `TuningStrategyOption`s passed to AutoPas.
 
@@ -66,7 +66,6 @@ For such simulations, the `TuningManager` orchestrates two separate `AutoTuner` 
 After both `AutoTuner`s have finished tuning, the optimal configurations are determined by aiming for the lowest combined cost per timestep.
 This takes into account that AutoPas must rebuild between functor calls whenever the pairwise and triwise configurations use a different container or cell size factor.
 
-## Related Files and Folders
-- `src/autopas/tuning/TuningManager.h`
-- `src/autopas/tuning/AutoTuner.h`
-- `src/autopas/tuning/tuningStrategy/TuningStrategyInterface.h`
+## See Also
+- [AutoPas (Main Interface)](../api/autopas.md)
+- [Options & Configuration](../api/options.md)
