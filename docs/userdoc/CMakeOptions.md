@@ -108,10 +108,3 @@ These options apply when `AUTOPAS_BUILD_EXAMPLES=ON` (see also [`examples/md-fle
 | `AUTOPAS_ENABLE_CLANG_TIDY` | `OFF` | Run `clang-tidy` automatically during compilation. |
 | `AUTOPAS_ENABLE_COVERAGE` | `OFF` | Enable LCOV code coverage target (`make coverage`; requires GCC, `CMAKE_BUILD_TYPE=Debug`, `AUTOPAS_BUILD_TESTS=ON`, and LCOV >= 2.0). |
 | `FORCE_COLORED_OUTPUT` | `OFF` | Force ANSI-colored compiler diagnostics (GCC/Clang). |
-
----
-
-## Related Files and Folders
-- `CMakeLists.txt`
-- `cmake/modules/`
-- `examples/md-flexible/CMakeLists.txt`

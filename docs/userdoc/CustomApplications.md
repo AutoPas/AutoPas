@@ -83,8 +83,7 @@ There exist some caveats that have to be considered when using multiple functors
   Functors marked as relevant should have a near-identical performance profile, otherwise, the sampling of configurations will be distorted.
   It is recommended, to only mark the most expensive functor as relevant.
 
-## Related Files and Folders
-- `src/autopas/particles/ParticleBase.h`
-- `src/autopas/baseFunctors/PairwiseFunctor.h`
-- `src/autopas/baseFunctors/TriwiseFunctor.h`
-- `applicationLibrary/`
+## See Also
+- [Particles API (`ParticleBase` & `OwnershipState`)](../api/particles.md)
+- [Functors API (`Functor`, `PairwiseFunctor`, `TriwiseFunctor`)](../api/functors.md)
+- [Built-in MD Library (`MoleculeLJ`, `LJFunctorHWY`, `AxilrodTellerMutoFunctor`)](../api/md_library.md)

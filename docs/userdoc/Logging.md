@@ -55,6 +55,5 @@ By hit rate, we mean the proportion of evaluated pair (or triplet, for triwise f
 If a functor has not implemented `getNumFLOPs` or `getHitRate`, "Not Implemented" will be outputted instead.
 This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_FLOPS`.
 
-## Related Files and Folders
-- `src/autopas/utils/logging/`
-- `cmake/modules/autopas_logging.cmake`
+## See Also
+- [CMake Options Reference (Logging)](CMakeOptions.md#logging)
