@@ -43,6 +43,9 @@ bool TuningManager::tune(const size_t currentIteration, const LiveInfo &info) {
     if (isStart) {
       ++_tuningPhase;
       _forceRetunePending = false;
+      if (_mpiAlignTuningPhases) {
+        _tuningFinished = false;
+      }
     }
 
     for (const auto &tuner : _autoTuners | std::ranges::views::values) {
@@ -175,9 +178,16 @@ void TuningManager::handleEndOfTuningPhase() {
   }
 
   if (allTunersFinished and (not _tuningFinished)) {
-    // Save the best container results before changing container
-    setOptimalConfigurations();
-    _tuningFinishedLastIteration = true;
+    // With aligned tuning phases, a rank whose AutoTuners had nothing to tune also ends the tuning phase, but has no
+    // evidence to select a configuration from or to log, so we have to skip some of the logic.
+    const bool anyTunerHasEvidence = std::ranges::any_of(_autoTuners | std::views::values, [&](const auto &tuner) {
+      return not tuner->getEvidenceCollection().empty(_tuningPhase);
+    });
+    if (anyTunerHasEvidence) {
+      // Save the best container results before changing container
+      setOptimalConfigurations();
+      _tuningFinishedLastIteration = true;
+    }
     _lastTuningPhaseEnd = _lastTuneCallIteration;
   }
   _tuningFinished = allTunersFinished;

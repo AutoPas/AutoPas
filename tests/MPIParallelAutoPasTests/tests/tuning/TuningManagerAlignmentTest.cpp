@@ -56,7 +56,7 @@ std::vector<autopas::Configuration> allConfigurationsInTestOrder() {
 
 /**
  * Drives a TuningManager with one pairwise AutoTuner for numTuningPhases tuning intervals, like the LogicHandler does
- * in every iteration: tune(), then add a measurement.
+ * in every iteration: tune(), log the tuning result, then add a measurement.
  * @param searchSpace
  * @param alignTuningPhases
  * @param tuningIntervalFromPhaseEnd
@@ -81,6 +81,7 @@ TuningHistory runTuningManager(const std::set<autopas::Configuration> &searchSpa
   TuningHistory history;
   for (size_t iteration = 0; iteration < numTuningPhases * tuningInterval; ++iteration) {
     history.stillTuning.push_back(tuningManager.tune(iteration, info));
+    tuningManager.logTuningResult(/*tuningTime*/ 0, iteration, pairwise);
     tuningManager.addMeasurement(100, 10, /*neighborListRebuilt*/ true, iteration, pairwise);
     history.localTunerTuning.push_back(autoTuner.inTuningPhase());
   }
@@ -160,6 +161,29 @@ TEST_F(TuningManagerAlignmentTest, testTuningPhasesEndTogether) {
   // When the tuning interval is counted from the end of the previous tuning phase, each rank counts from its own end,
   // unless the ends are aligned.
   EXPECT_FALSE(stillTuningIdenticalOnAllRanks(runTuningManager(searchSpace, false, true).stillTuning));
+  EXPECT_TRUE(stillTuningIdenticalOnAllRanks(runTuningManager(searchSpace, true, true).stillTuning));
+}
+
+/**
+ * Regression test: With aligned tuning phases, a rank with a single configuration has nothing to tune, but still has to
+ * take part in every tuning phase of the other ranks, without tuning evidence of its own.
+ */
+TEST_F(TuningManagerAlignmentTest, testRankWithTrivialSearchSpace) {
+  int rank{};
+  int numRanks{};
+  autopas::AutoPas_MPI_Comm_rank(AUTOPAS_MPI_COMM_WORLD, &rank);
+  autopas::AutoPas_MPI_Comm_size(AUTOPAS_MPI_COMM_WORLD, &numRanks);
+  if (numRanks < 2) {
+    GTEST_SKIP() << "Aligning tuning phases needs at least two MPI ranks.";
+  }
+
+  // One configuration on rank 0, two on the others.
+  const auto configurations = allConfigurationsInTestOrder();
+  const std::set<autopas::Configuration> searchSpace(configurations.begin(),
+                                                     configurations.begin() + (rank == 0 ? 1 : 2));
+
+  EXPECT_TRUE(stillTuningIdenticalOnAllRanks(runTuningManager(searchSpace, true).stillTuning));
+  // Rank 0 also has to count the tuning interval from the end of the tuning phases it did not tune in.
   EXPECT_TRUE(stillTuningIdenticalOnAllRanks(runTuningManager(searchSpace, true, true).stillTuning));
 }
 

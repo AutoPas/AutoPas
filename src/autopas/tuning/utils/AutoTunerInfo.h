@@ -30,8 +30,8 @@ struct AutoTunerInfo {
   /**
    * If true, a tuning phase starts tuningInterval iterations after the previous one ended instead of at multiples of
    * tuningInterval. See AutoPas::setTuningIntervalFromPhaseEnd(). If true, and used in a multi-rank simulation, we
-   * recommend setting mpi align tuning phases (TODO Claude fix that to actual function) to true, so that different
-   * ranks beging and end tuning together. We typically recommend keeping this false.
+   * recommend also enabling AutoPas::setMPIAlignTuningPhases(), so that different ranks begin and end tuning together.
+   * We typically recommend keeping this false.
    */
   bool tuningIntervalFromPhaseEnd{false};
   /**
