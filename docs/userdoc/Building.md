@@ -132,6 +132,27 @@ Applications that embed AutoPas and want the old behavior can set `-DAUTOPAS_TAR
 `AUTOPAS_TARGET_ARCH` only has an effect if `AUTOPAS_USE_AUTOVEC=ON` (default).
 `AUTOPAS_USE_AUTOVEC=OFF` disables auto-vectorization (`-fno-tree-vectorize` / `-fno-vectorize` / `-no-vec`) for AutoPas and all code that links against it.
 
+## Building Documentation
+
+AutoPas provides CMake targets for both the Doxygen API reference (`doc_doxygen`) and the Sphinx HTML documentation (`doc_sphinx`):
+
+```bash
+# Install Sphinx dependencies (recommended inside a Python virtual environment)
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r docs/requirements.txt
+
+# Configure and build Sphinx HTML into <build-dir>/doc_sphinx/
+cmake -DAUTOPAS_BUILD_SPHINX_DOC=ON ..
+cmake --build . --target doc_sphinx
+```
+
+If `sphinx-build` is not on your `PATH`, pass `-DSPHINX_EXECUTABLE=/path/to/sphinx-build` to CMake. You can also run Sphinx directly without CMake:
+
+```bash
+sphinx-build -b html docs build/doc_sphinx
+```
+
 ## Profiling Compilation Time 
 
 AutoPas offers easy access to compiler-based compile-time profiling for GCC and Clang via the CMake option `AUTOPAS_COMPILE_TIME_PROFILING`.
