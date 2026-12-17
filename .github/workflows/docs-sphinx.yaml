@@ -1,0 +1,68 @@
+# Workflow for building, checking, and deploying the Sphinx + Breathe documentation.
+name: Sphinx Documentation
+
+# Trigger on every PR (to catch broken docs/Breathe references) and pushes to master.
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+
+# Abort outdated runs for the same branch/PR.
+concurrency:
+  group: ${{ github.head_ref || github.ref }}-sphinx
+  cancel-in-progress: true
+
+jobs:
+  SphinxDocs:
+    runs-on: ubuntu-latest
+    name: Build Sphinx Documentation
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Doxygen
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends doxygen
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: docs/requirements.txt
+
+      - name: Install Sphinx dependencies
+        run: pip install -r docs/requirements.txt
+
+      - name: Configure CMake (docs only)
+        run: |
+          cmake -S . -B build-sphinx \
+            -DAUTOPAS_BUILD_TESTS=OFF \
+            -DAUTOPAS_BUILD_EXAMPLES=OFF \
+            -DAUTOPAS_BUILD_TARGET_DOC=ON \
+            -DAUTOPAS_BUILD_SPHINX_DOC=ON \
+            -DAUTOPAS_SPHINX_WERROR=ON
+
+      - name: Build Sphinx + Breathe documentation
+        run: cmake --build build-sphinx --target doc_sphinx
+
+      - name: Upload HTML preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sphinx-docs-html
+          path: build-sphinx/doc_sphinx
+          retention-days: 14
+
+      - name: Deploy documentation (only on master)
+        uses: peaceiris/actions-gh-pages@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        with:
+          deploy_key: ${{ secrets.ACTIONS_DEPLOY_KEY }}
+          publish_dir: ./build-sphinx/doc_sphinx
+          destination_dir: docs/git-master
+          external_repository: AutoPas/AutoPas.github.io
+          publish_branch: main
+          user_name: github-actions[bot]
+          user_email: github-actions[bot]@users.noreply.github.com
