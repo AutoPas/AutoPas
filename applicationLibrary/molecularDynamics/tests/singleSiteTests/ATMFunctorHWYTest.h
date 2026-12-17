@@ -92,7 +92,7 @@ class ATMFunctorHWYTest : public AutoPasTestBase, public ::testing::WithParamInt
   void testATMFunctorVSATMFunctorHWYAoS(bool newton3, bool doDeleteSomeParticles);
 
   /**
-   * Checks that two non empty SoAs' particles are equal
+   * Checks that two non empty SoAs particles are equal.
    * @tparam SoA_T
    * @param soa1
    * @param soa2
@@ -102,7 +102,7 @@ class ATMFunctorHWYTest : public AutoPasTestBase, public ::testing::WithParamInt
   static bool SoAParticlesEqual(const autopas::SoA<SoA_T> &soa1, const autopas::SoA<SoA_T> &soa2);
 
   /**
-   * Check that two non empty AoSs' (=Cells) particles are equal.
+   * Check that two non empty cells particles are equal.
    * @param cell1
    * @param cell2
    * @return
