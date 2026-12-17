@@ -139,6 +139,11 @@ table.table td:first-child {
 
 /* Clean desktop collapse when "Toggle primary sidebar" is clicked */
 @media (min-width: 992px) {
+  .bd-sidebar-primary {
+    width: 17rem;       /* ~256px; try 15rem–17rem to taste */
+    flex-basis: 17rem;
+  }
+
   .bd-sidebar-primary.pst-sidebar-hidden {
     display: none !important;
   }
@@ -164,9 +169,9 @@ table.table td:first-child {
 .navbar-brand.logo p.title,
 .navbar-brand.logo .logo__title {
   font-weight: 700;
-  font-size: 1.3rem;
+  font-size: 3.0rem;
   letter-spacing: -0.015em;
-  margin: 0;
+  margin: -0.3em;
 }
 
 /* Editorial typography polish */
@@ -381,4 +386,25 @@ div.highlight pre {
   transform: translateY(-2px);
   border-color: var(--autopas-accent) !important;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16) !important;
+}
+
+/* Subtle version indicator pinned at the bottom of the left sidebar */
+.autopas-sidebar-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0.25rem 0.2rem;
+  border-top: 1px solid var(--pst-color-border);
+  font-size: 0.78rem;
+  color: var(--pst-color-text-muted);
+}
+
+.autopas-version-tag {
+  font-family: var(--pst-font-family-monospace);
+  font-weight: 600;
+  font-size: 0.76rem;
+  color: var(--pst-color-primary);
+  background-color: var(--autopas-sig-bg);
+  padding: 0.12rem 0.45rem;
+  border-radius: 4px;
 }
