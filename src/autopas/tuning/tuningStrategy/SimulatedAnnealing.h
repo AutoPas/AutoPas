@@ -42,8 +42,8 @@ class SimulatedAnnealing final : public TuningStrategyInterface {
    * "level" s.t. large changes such as swapping the container is more likely in the beginning of the tuning phase and
    * smaller changes are more likely later on.
    */
-  explicit SimulatedAnnealing(size_t maxEvidence, unsigned long seed, double initialTemperature, double endTemperature,
-                              double exclusionFactor, double levelChangeVariance);
+  SimulatedAnnealing(size_t maxEvidence, unsigned long seed, double initialTemperature, double endTemperature,
+                     double exclusionFactor, double levelChangeVariance);
 
   TuningStrategyOption getOptionType() const override;
 

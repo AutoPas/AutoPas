@@ -28,7 +28,7 @@ autopas::SimulatedAnnealing::SimulatedAnnealing(size_t maxEvidence, unsigned lon
       _levelChangeVariance(levelChangeVariance) {
   if (maxEvidence <= 0) {
     utils::ExceptionHandler::exception("SimulatedAnnealing::maxEvidence has to be bigger than 0 but is {}.",
-                                       endTemperature);
+                                       maxEvidence);
   }
   if (endTemperature >= initialTemperature) {
     utils::ExceptionHandler::exception(
