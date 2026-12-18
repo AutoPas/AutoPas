@@ -28,12 +28,12 @@ Tuning strategies can filter, reorder, or otherwise modify this queue.
 After each sampling of a configuration, tuning strategies receive the measurement, called evidence, which they can use to change how they modify the queue. 
 For example, the predictive tuning strategy can use evidence from past tuning phases to filter the current tuning phase's queue.
 Tuning strategies can also use live information (`LiveInfo`) about the current state of the domain, such as density, homogeneity, or particle distribution, to filter or rank the queue:
-- **Rule-Based Tuning** (`rule-based-tuning`): applies user-defined rules (e.g., excluding `DirectSum` once particle counts exceed a threshold).
-- **Fuzzy Tuning** (`fuzzy-tuning`): uses a fuzzy logic rule system over `LiveInfo` domain characteristics to predict strong configurations without rigid hard thresholds.
 - **Predictive Tuning** (`predictive-tuning`): extrapolates configuration performance from previous tuning phases to focus on candidates near the optimum.
 - **Slow Config Filter** (`slow-config-filter`) & **MPI Divide and Conquer** (`mpi-divide-and-conquer`): dynamically prune poor configurations or distribute the search space across similar MPI ranks.
+- **Rule-Based Tuning** (`rule-based-tuning`): applies user-defined rules (e.g., excluding `DirectSum` once particle counts exceed a threshold).
+- **Fuzzy Tuning** (`fuzzy-tuning`): uses a fuzzy logic rule system over `LiveInfo` domain characteristics to predict strong configurations without rigid hard thresholds.
 
-Note that Rule-Based and Fuzzy Tuning require enabling `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON` at CMake configure time (see [Building AutoPas](Building.md#rules-based-tuning-fuzzy-tuning)).
+Note that the rule sets for Rule-Based and Fuzzy Tuning are not actively maintained and require enabling `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON` at CMake configure time (see [Building AutoPas](Building.md#rules-based-tuning-fuzzy-tuning)).
 Multiple strategies can be activated at the same time.
 They are all applied in every decision process in the order they are specified in the vector of `TuningStrategyOption`s passed to AutoPas.
 
@@ -52,7 +52,7 @@ Two mechanisms help mitigate this overhead:
 ### Additional Tunable Parameters
 Beyond containers, traversals, data layouts, Newton3, load estimators, and cell size factors, AutoPas supports tuning or adapting:
 - **Vectorization Patterns:** Explicit SIMD functors (such as Google Highway kernels) can expose multiple SIMD register tiling patterns (`1xVectorLength`, `2xVectorLengthDiv2`, `VectorLengthDiv2x2`, `VectorLengthx1`) configured via `AutoPas::setAllowedVecPatterns()`.
-- **SoA & AoS Cell Sorting Thresholds:** AutoPas can optionally run an automatic startup microbenchmark (`AutoPas::setUseSortingThresholdBenchmark(true)`) to determine optimal cell-sorting thresholds for AoS and SoA cell pairs.
+- **SoA & AoS Cell Sorting Thresholds:** AutoPas can optionally run an automatic startup microbenchmark (`AutoPas::setUseSortingThresholdBenchmark(true)`) for pairwise functors to determine optimal cell-sorting thresholds for AoS and SoA cell pairs. This requires the functor to implement `Functor::supportsSoASorting == true`.
 - **Dynamic Neighbor-List Rebuilding:** When compiled with `AUTOPAS_ENABLE_DYNAMIC_CONTAINERS=ON`, neighbor lists rebuild automatically based on particle displacement (`verletSkin / 2`) rather than only at a fixed interval (see [Container Interface Model](ContainerInterfaceModel.md#dynamic-rebuilding)).
 
 ## Tuning Metric
