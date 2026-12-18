@@ -32,12 +32,43 @@ import numpy as np
 from grid_log import coarsen
 
 NUM_STATES = 11 # s_0, ..., s_10 (n = 10), as in VolSiM
+BIN_SIZES = (8, 16, 32, 64) # bins per dimension the method can use, with 64 being the largest possible
+INPUT_SIZE = 64 # network input size per dimension for every bin size
+MIN_MEAN_PARTICLES_PER_BIN = 10 # mean over all bins
 
 
 def load_grids(run_dir: str, bins: int):
     """Iterations [T] and grids [T, bins, bins, bins] (float32) of a run, from the density_grid.npz of grid_log.py."""
     data = np.load(os.path.join(run_dir, "density_grid.npz"))
     return data["iterations"], coarsen(data["counts"], bins).astype(np.float32)
+
+def load_box_size(run_dir: str) -> np.ndarray:
+    """Box size [3] of a run, from the density_grid.npz of grid_log.py."""
+    data = np.load(os.path.join(run_dir, "density_grid.npz"))
+    return data["box_max"] - data["box_min"]
+
+
+def is_possible(num_particles: float, box_size: np.ndarray, interaction_length: float, bins: int) -> bool:
+    """A bin size is possible for a run if
+    - its bins hold at least 10 particles on average, the same rule as the particle-dependent bins in AutoPas, and
+    - its smallest bin edge is at least the interaction length (cutoff + skin), the cell size of AutoPas' containers:
+      finer bins mainly show structure that hardly changes the force calculation.
+    The coarsest grid (8x8x8) is always possible, so that small runs still get a grid.
+    At runtime the method uses the finest possible bin size, in training every possible one."""
+    if bins == BIN_SIZES[0]:
+        return True
+    enough_particles = num_particles / bins ** 3 >= MIN_MEAN_PARTICLES_PER_BIN
+    bins_not_finer_than_cells = box_size.min() / bins >= interaction_length
+    return enough_particles and bins_not_finer_than_cells
+
+
+def to_input_size(states: np.ndarray) -> np.ndarray:
+    """Grids [..., bins, bins, bins] as network input [..., 64, 64, 64]: every bin becomes a block of
+    (64 / bins) x (64 / bins) x (64 / bins) voxels holding its count. The average pooling of VolSiM's scale blocks
+    (factors 2, 4, 8 in volsim/base_models.py) then gives back the 32x32x32, 16x16x16 and 8x8x8 grids exactly.
+    np.repeat instead of scipy.ndimage.zoom(order=0), as zoom gives uneven blocks (8 -> 64: 5, 9, ..., 9, 5)."""
+    f = INPUT_SIZE // states.shape[-1]
+    return states.repeat(f, axis=-3).repeat(f, axis=-2).repeat(f, axis=-1)
 
 
 def start_indices(num_grids: int, step: int, num_starts: int) -> np.ndarray:
@@ -85,14 +116,19 @@ def calibrate(run_dirs: list, bins: int, steps: list, num_starts: int):
               f"{inside:12.0%}   {per_start}")
 
 
-def write(run_dirs: list, scenario: str, bins: int, step: int, num_starts: int, out: str):
+def write(run_dirs: list, scenario: str, bins: int, step: int, num_starts: int, interaction_length: float, out: str):
     """Save each sequence of one scenario as its own file, in the folder structure that VolSiM reads:
     <out>/<bins>x<bins>x<bins>/<scenario>/sim_<run>/density_<iteration of s_0>.npz
-    Each file holds arr_0 (the 11 states, shape [11, bins, bins, bins, 1], as VolSiM expects) and
+    Each file holds arr_0 (the 11 states, shape [11, 64, 64, 64, 1], as VolSiM expects) and
     iterations (the iteration of each state, only for us)."""
     scenario_dir = os.path.join(out, f"{bins}x{bins}x{bins}", scenario)
     for run_dir in run_dirs:
         iterations, grids = load_grids(run_dir, bins)
+        num_particles, box_size = grids[0].sum(), load_box_size(run_dir)
+        if not is_possible(num_particles, box_size, interaction_length, bins):
+            print(f"{run_dir}: skipped, {bins}x{bins}x{bins} not possible ({num_particles / bins ** 3:.1f} particles "
+                  f"per bin, smallest bin edge {box_size.min() / bins:.2f}, interaction length {interaction_length})")
+            continue
         starts = start_indices(len(grids), step, num_starts)
         if len(starts) == 0:
             print(f"{run_dir}: skipped, too few grids for step {step}")
@@ -102,7 +138,7 @@ def write(run_dirs: list, scenario: str, bins: int, step: int, num_starts: int, 
         for s in starts:
             states = slice(s, s + (NUM_STATES - 1) * step + 1, step)
             np.savez_compressed(os.path.join(sim_dir, f"density_{iterations[s]:06d}.npz"),
-                                arr_0=grids[states][..., np.newaxis], iterations=iterations[states])
+                                arr_0=to_input_size(grids[states])[..., np.newaxis], iterations=iterations[states])
         print(f"{sim_dir}: {len(starts)} sequences, {grids[0].sum() / bins ** 3:.1f} particles per bin")
 
 
@@ -111,7 +147,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     cal = sub.add_parser("calibrate", help="Print r for several steps")
     cal.add_argument("run_dirs", nargs="+", help="Run folders of one scenario, each with a density_grid.npz")
-    cal.add_argument("--bins", type=int, default=8, help="Bins per dimension (64, 32, 16 or 8)")
+    cal.add_argument("--bins", type=int, default=8, help="Bins per dimension (64, 32, 16 or 8)", choices=BIN_SIZES)
     cal.add_argument("--steps", type=int, nargs="+", default=[1, 2, 5, 10, 20, 50, 100],
                      help="Candidate steps between the states, in logged grids")
     cal.add_argument("--starts", type=int, default=10, help="Equidistant start times per run and step")
@@ -120,15 +156,17 @@ def main():
     wri.add_argument("run_dirs", nargs="+", help="Run folders of one scenario, each with a density_grid.npz")
     wri.add_argument("--scenario", required=True, help="Name of the scenario, e.g. el")
     wri.add_argument("--step", type=int, required=True, help="Step between the states, in logged grids (from calibrate)")
-    wri.add_argument("--bins", type=int, default=8, help="Bins per dimension (64, 32, 16 or 8)")
+    wri.add_argument("--bins", type=int, default=8, help="Bins per dimension (64, 32, 16 or 8)", choices=BIN_SIZES)
     wri.add_argument("--starts", type=int, default=10, help="Equidistant start times per run")
     wri.add_argument("--out", required=True, help="Data folder outside the repository, e.g. ~/thesis_data/sequences")
+    wri.add_argument("--interaction-length", type=float, required=True,
+                     help="cutoff + verlet-skin-radius of the scenario (top of md-flexible.out)")
 
     args = parser.parse_args()
     if args.command == "calibrate":
         calibrate(args.run_dirs, args.bins, args.steps, args.starts)
     elif args.command == "write":
-        write(args.run_dirs, args.scenario, args.bins, args.step, args.starts, args.out)
+        write(args.run_dirs, args.scenario, args.bins, args.step, args.starts, args.interaction_length, args.out)
 
 
 if __name__ == "__main__":
