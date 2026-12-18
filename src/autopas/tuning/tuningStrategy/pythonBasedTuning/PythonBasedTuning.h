@@ -49,6 +49,28 @@ class __attribute__((visibility("hidden"))) PythonBasedTuning : public TuningStr
 
   ~PythonBasedTuning() override;
 
+  /**
+   * Copy constructor, deleted. Tuning strategies are owned through std::unique_ptr, so they are never copied.
+   */
+  PythonBasedTuning(const PythonBasedTuning &other) = delete;
+
+  /**
+   * Copy assignment operator, deleted. Tuning strategies are owned through std::unique_ptr, so they are never copied.
+   * @return Reference to this.
+   */
+  PythonBasedTuning &operator=(const PythonBasedTuning &other) = delete;
+
+  /**
+   * Move constructor, deleted. Tuning strategies are owned through std::unique_ptr, so they never move.
+   */
+  PythonBasedTuning(PythonBasedTuning &&other) = delete;
+
+  /**
+   * Move assignment operator, deleted. Tuning strategies are owned through std::unique_ptr, so they never move.
+   * @return Reference to this.
+   */
+  PythonBasedTuning &operator=(PythonBasedTuning &&other) = delete;
+
   [[nodiscard]] bool needsLiveInfo() const override;
   void receiveLiveInfo(const LiveInfo &value) override;
   bool reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
@@ -58,6 +80,8 @@ class __attribute__((visibility("hidden"))) PythonBasedTuning : public TuningStr
   bool optimizeSuggestions(std::vector<Configuration> &configQueue,
                            const EvidenceCollection &evidenceCollection) override;
 
+  void rejectConfiguration(const Configuration &configuration, bool indefinitely) override;
+
  private:
   /**
    * Get the prediction from the Python script.
@@ -65,8 +89,8 @@ class __attribute__((visibility("hidden"))) PythonBasedTuning : public TuningStr
    */
   std::string getPredictionFromPython();
   /**
-   * Update the configuration queue based on the prediction. Predicted configurations that are not in the queue are
-   * dropped.
+   * Update the configuration queue based on the prediction. Predicted configurations that are not in the queue, apart
+   * from their cell size factor, or that cannot be parsed are dropped.
    * @param configQueue Configuration queue to be updated.
    * @param prediction Prediction from the Python script: a JSON list of configurations, most promising first.
    */
@@ -85,6 +109,17 @@ class __attribute__((visibility("hidden"))) PythonBasedTuning : public TuningStr
    * The interaction type for which this tuning strategy predicts.
    */
   InteractionTypeOption _interactionType;
+
+  /**
+   * The current tuning phase.
+   */
+  size_t _tuningPhase{0};
+
+  /**
+   * The configuration queue before the prediction of the current tuning phase, without the configurations rejected
+   * since. The queue falls back to it if all predicted configurations are rejected before any is tested.
+   */
+  std::vector<Configuration> _fallbackQueue;
 
   /**
    * Keeps the embedded Python interpreter alive while this object exists. All PythonBasedTuning instances (e.g.

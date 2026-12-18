@@ -116,9 +116,9 @@ To use a different model, write a `predict.py` whose class `PythonBasedTuning` p
 
 - `__init__(self, model_file: str, interaction_type: str)`: loads the model from the model file set in AutoPas, for the interaction type `pairwise` or `triwise`.
 - `config_columns`: the names of the configuration components that the model predicts. These must be the components in `Configuration::getCSVHeader()`, otherwise AutoPas refuses to load the model.
-- `predict(self, live_info_json: str) -> str`: takes the live info as a JSON string and returns a JSON list of the predicted configurations, most promising first. Each is an object with a value for each configuration component, written as in the tuning results logs. Predicted configurations that are not in the configuration queue, e.g. they were already removed by another tuning strategy, are dropped. If the list is empty or none remain, the configuration queue is left unchanged (e.g. typically a full search will occur, if no other tuning strategies are specified).
+- `predict(self, live_info_json: str) -> str`: takes the live info as a JSON string and returns a JSON list of the predicted configurations, most promising first. Each is an object with a value for each configuration component, written as in the tuning results logs. Predicted configurations that cannot be parsed, or that are not in the configuration queue, e.g. they were already removed by another tuning strategy, are dropped. The cell size factor need not match exactly: AutoPas takes the queued configuration with the nearest cell size factor on a logarithmic scale. If the list is empty or none remain, the configuration queue is left unchanged (e.g. typically a full search will occur, if no other tuning strategies are specified).
 
-Place your scripts in a new directory next to `randomForest/`, and change the path that `PythonBasedTuning.cpp` appends to Python's `sys.path` to that directory.
+Place your scripts in a new directory next to `randomForest/`, and change the path that `PythonBasedTuning.cpp` puts first on Python's `sys.path` to that directory.
 AutoPas loads the scripts from its source directory at runtime, so further changes to them take effect without rebuilding AutoPas.
 
 

@@ -26,6 +26,7 @@
 #include "autopas/utils/ExceptionHandler.h"
 #include "autopas/utils/StringUtils.h"
 #include "testingHelpers/ArbitraryConfigurations.h"
+#include "testingHelpers/GenerateValidConfigurations.h"
 
 namespace autopas {
 
@@ -192,11 +193,14 @@ TEST(PythonBasedTuningTest, TestPredictionsOutsideQueueAreDropped) {
 
   // Three configurations, from most to least probable.
   std::vector<Configuration> rankedConfigs;
-  for (const auto cellSizeFactor : {1., 1.5, 2.}) {
-    auto config = arbitraryConfigurations::_arbitrary_config_2B_0;
-    config.cellSizeFactor = cellSizeFactor;
-    rankedConfigs.push_back(config);
+  for (const auto traversal : {TraversalOption::lc_c01, TraversalOption::lc_c04, TraversalOption::lc_c08}) {
+    rankedConfigs.push_back(
+        getArbitraryConfiguration(InteractionTypeOption::pairwise, std::nullopt, traversal).value());
   }
+  const auto zeroProbabilityConfig =
+      getArbitraryConfiguration(InteractionTypeOption::pairwise, std::nullopt, TraversalOption::lc_c18).value();
+  const auto unpredictedConfig =
+      getArbitraryConfiguration(InteractionTypeOption::pairwise, std::nullopt, TraversalOption::lc_sliced).value();
   const auto toValues = [](const Configuration &config) {
     return utils::StringUtils::tokenize(config.getCSVLine(), ",");
   };
@@ -204,7 +208,7 @@ TEST(PythonBasedTuningTest, TestPredictionsOutsideQueueAreDropped) {
   std::ranges::transform(rankedConfigs, std::back_inserter(rankedConfigValues), toValues);
   importTestModelGenerator().attr("create_ranked_model")(
       modelDir, utils::StringUtils::tokenize(autopas::Configuration().getCSVHeader(), ","), rankedConfigValues,
-      toValues(arbitraryConfigurations::_arbitrary_config_2B_1));
+      toValues(zeroProbabilityConfig));
 
   autopas::PythonBasedTuning tuningStrategy(modelDir + "/test_model_ranked.pkl", InteractionTypeOption::pairwise);
   LiveInfo liveInfo;
@@ -216,8 +220,6 @@ TEST(PythonBasedTuningTest, TestPredictionsOutsideQueueAreDropped) {
 
   tuningStrategy.receiveLiveInfo(liveInfo);
   autopas::EvidenceCollection evidenceCollection;
-  // A configuration that the model does not predict.
-  const auto unpredictedConfig = arbitraryConfigurations::_arbitrary_config_2B_2;
 
   {
     SCOPED_TRACE("Most probable configuration not in the queue");
@@ -233,6 +235,155 @@ TEST(PythonBasedTuningTest, TestPredictionsOutsideQueueAreDropped) {
     const std::vector<autopas::Configuration> expectedQueue{unpredictedConfig};
     EXPECT_EQ(configQueue, expectedQueue);
   }
+#else
+  GTEST_SKIP() << "Skipping test as AUTOPAS_ENABLE_PYTHON_BASED_TUNING=OFF";
+#endif
+}
+
+/**
+ * @test TestNearestCellSizeFactorIsTested
+ *
+ * Tests that a predicted configuration whose cell size factor is not in the queue is replaced by the queued
+ * configuration that differs only in its cell size factor, with the nearest one on a logarithmic scale.
+ */
+TEST(PythonBasedTuningTest, TestNearestCellSizeFactorIsTested) {
+#ifdef AUTOPAS_ENABLE_PYTHON_BASED_TUNING
+  const auto pythonInterpreter = utils::PythonInterpreter::getSharedInterpreter();
+  const auto modelDir = getTestModelDir();
+  const auto predictedConfig = getArbitraryConfiguration(InteractionTypeOption::pairwise, std::nullopt, std::nullopt,
+                                                         std::nullopt, std::nullopt, Newton3Option::enabled, 1.)
+                                   .value();
+  importTestModelGenerator().attr("create_valid_model")(
+      modelDir, utils::StringUtils::tokenize(autopas::Configuration().getCSVHeader(), ","),
+      utils::StringUtils::tokenize(predictedConfig.getCSVLine(), ","));
+
+  autopas::PythonBasedTuning tuningStrategy(modelDir + "/test_model.pkl", InteractionTypeOption::pairwise);
+  LiveInfo liveInfo;
+  std::map<std::string, LiveInfo::InfoType> liveInfoMap = {
+      {"avgParticlesPerCell", 6.82}, {"maxParticlesPerCell", 33.0},    {"homogeneity", 0.42},
+      {"maxDensity", 1.17},          {"particlesPerCellStdDev", 0.03}, {"threadCount", 1.0}};
+
+  liveInfo.set(liveInfoMap);
+
+  tuningStrategy.receiveLiveInfo(liveInfo);
+
+  // On a logarithmic scale, 1.5 is nearer to 1 than 0.6 is. On a linear scale, it is the other way round.
+  auto smallerCsfConfig = predictedConfig;
+  smallerCsfConfig.cellSizeFactor = 0.6;
+  auto largerCsfConfig = predictedConfig;
+  largerCsfConfig.cellSizeFactor = 1.5;
+  // Has the predicted cell size factor but a different Newton 3 option, so it must not replace the predicted
+  // configuration.
+  const auto otherConfig = getArbitraryConfiguration(InteractionTypeOption::pairwise, std::nullopt, std::nullopt,
+                                                     std::nullopt, std::nullopt, Newton3Option::disabled, 1.)
+                               .value();
+  std::vector<autopas::Configuration> configQueue{smallerCsfConfig, largerCsfConfig, otherConfig};
+  autopas::EvidenceCollection evidenceCollection;
+
+  tuningStrategy.reset(0, 0, configQueue, evidenceCollection);
+
+  const std::vector<autopas::Configuration> expectedQueue{largerCsfConfig};
+  EXPECT_EQ(configQueue, expectedQueue);
+#else
+  GTEST_SKIP() << "Skipping test as AUTOPAS_ENABLE_PYTHON_BASED_TUNING=OFF";
+#endif
+}
+
+/**
+ * @test TestFallbackIfAllPredictionsAreRejected
+ *
+ * Tests that the queue falls back to the configurations from before the prediction if all predicted configurations are
+ * rejected, e.g. as not applicable, before any was tested, but not if one was tested.
+ */
+TEST(PythonBasedTuningTest, TestFallbackIfAllPredictionsAreRejected) {
+#ifdef AUTOPAS_ENABLE_PYTHON_BASED_TUNING
+  const auto pythonInterpreter = utils::PythonInterpreter::getSharedInterpreter();
+  const auto modelDir = getTestModelDir();
+  const auto predictedConfig = arbitraryConfigurations::_arbitrary_config_2B_2;
+  importTestModelGenerator().attr("create_valid_model")(
+      modelDir, utils::StringUtils::tokenize(autopas::Configuration().getCSVHeader(), ","),
+      utils::StringUtils::tokenize(predictedConfig.getCSVLine(), ","));
+
+  autopas::PythonBasedTuning tuningStrategy(modelDir + "/test_model.pkl", InteractionTypeOption::pairwise);
+  LiveInfo liveInfo;
+  std::map<std::string, LiveInfo::InfoType> liveInfoMap = {
+      {"avgParticlesPerCell", 6.82}, {"maxParticlesPerCell", 33.0},    {"homogeneity", 0.42},
+      {"maxDensity", 1.17},          {"particlesPerCellStdDev", 0.03}, {"threadCount", 1.0}};
+
+  liveInfo.set(liveInfoMap);
+
+  tuningStrategy.receiveLiveInfo(liveInfo);
+  const auto unpredictedConfig = arbitraryConfigurations::_arbitrary_config_2B_3;
+
+  {
+    SCOPED_TRACE("Predicted configuration rejected before it was tested");
+    std::vector<autopas::Configuration> configQueue{unpredictedConfig, predictedConfig};
+    autopas::EvidenceCollection evidenceCollection;
+    tuningStrategy.reset(0, 0, configQueue, evidenceCollection);
+    // Reject the predicted configuration like the AutoTuner does.
+    std::erase(configQueue, predictedConfig);
+    tuningStrategy.rejectConfiguration(predictedConfig, false);
+    tuningStrategy.optimizeSuggestions(configQueue, evidenceCollection);
+    const std::vector<autopas::Configuration> expectedQueue{unpredictedConfig};
+    EXPECT_EQ(configQueue, expectedQueue);
+  }
+  {
+    SCOPED_TRACE("Predicted configuration tested");
+    std::vector<autopas::Configuration> configQueue{unpredictedConfig, predictedConfig};
+    autopas::EvidenceCollection evidenceCollection;
+    tuningStrategy.reset(0, 0, configQueue, evidenceCollection);
+    // Test the predicted configuration like the AutoTuner does.
+    evidenceCollection.addEvidence(predictedConfig, {0, 0, 1, 1, 1});
+    configQueue.pop_back();
+    tuningStrategy.optimizeSuggestions(configQueue, evidenceCollection);
+    EXPECT_TRUE(configQueue.empty());
+  }
+#else
+  GTEST_SKIP() << "Skipping test as AUTOPAS_ENABLE_PYTHON_BASED_TUNING=OFF";
+#endif
+}
+
+/**
+ * @test TestUnparsablePredictionsAreDropped
+ *
+ * Tests that a predicted configuration that cannot be parsed, e.g. because its traversal was renamed since training, is
+ * dropped without dropping the other predicted configurations.
+ */
+TEST(PythonBasedTuningTest, TestUnparsablePredictionsAreDropped) {
+#ifdef AUTOPAS_ENABLE_PYTHON_BASED_TUNING
+  const auto pythonInterpreter = utils::PythonInterpreter::getSharedInterpreter();
+  const auto modelDir = getTestModelDir();
+  const auto configComponents = utils::StringUtils::tokenize(autopas::Configuration().getCSVHeader(), ",");
+  const auto toValues = [](const Configuration &config) {
+    return utils::StringUtils::tokenize(config.getCSVLine(), ",");
+  };
+
+  // The most probable configuration has a traversal that does not exist.
+  auto unparsableConfigValues = toValues(arbitraryConfigurations::_arbitrary_config_2B_2);
+  const auto traversalComponent = std::ranges::find(configComponents, "Traversal");
+  ASSERT_NE(traversalComponent, configComponents.end()) << "The configuration has no component called Traversal.";
+  unparsableConfigValues[traversalComponent - configComponents.begin()] = "renamed_traversal";
+  const auto parsableConfig = arbitraryConfigurations::_arbitrary_config_2B_3;
+  const std::vector<std::vector<std::string>> rankedConfigValues{unparsableConfigValues, toValues(parsableConfig)};
+  importTestModelGenerator().attr("create_ranked_model")(modelDir, configComponents, rankedConfigValues,
+                                                         toValues(arbitraryConfigurations::_arbitrary_config_2B_1));
+
+  autopas::PythonBasedTuning tuningStrategy(modelDir + "/test_model_ranked.pkl", InteractionTypeOption::pairwise);
+  LiveInfo liveInfo;
+  std::map<std::string, LiveInfo::InfoType> liveInfoMap = {
+      {"avgParticlesPerCell", 6.82}, {"maxParticlesPerCell", 33.0},    {"homogeneity", 0.42},
+      {"maxDensity", 1.17},          {"particlesPerCellStdDev", 0.03}, {"threadCount", 1.0}};
+
+  liveInfo.set(liveInfoMap);
+
+  tuningStrategy.receiveLiveInfo(liveInfo);
+  std::vector<autopas::Configuration> configQueue{arbitraryConfigurations::_arbitrary_config_2B_2, parsableConfig};
+  autopas::EvidenceCollection evidenceCollection;
+
+  tuningStrategy.reset(0, 0, configQueue, evidenceCollection);
+
+  const std::vector<autopas::Configuration> expectedQueue{parsableConfig};
+  EXPECT_EQ(configQueue, expectedQueue);
 #else
   GTEST_SKIP() << "Skipping test as AUTOPAS_ENABLE_PYTHON_BASED_TUNING=OFF";
 #endif
