@@ -1,9 +1,9 @@
 # Building AutoPas
 
 ## Requirements
-* CMake 3.14 or newer
+* CMake 3.18 or newer
 * a CMake generator target (`make` is tested)
-* a C++20 compiler (gcc13, clang16, and ~~icpc 2019~~ are tested)
+* a C++20 compiler (gcc13, clang17, and ~~icpc 2019~~ are tested)
 * OpenMP (comes with GCC, for Clang you need `libomp`)
 
 Optional:
@@ -14,7 +14,12 @@ Optional:
 There are a few more dependencies, however you don't need to install them because they come bundled with AutoPas.
 See [libs/](/libs) for a complete list.
 
-If you insist on using your locally installed version of any of them, set the CMake variable `<LIBNAME>_ForceBundled=OFF`
+By default, AutoPas prefers a version provided by a parent project or installed on your system over the bundled copy.
+To always use the bundled copy of one library, set `<LIBNAME>_ForceBundled=ON`, or set `AUTOPAS_FORCE_ALL_BUNDLED=ON` to do so for all of them.
+
+The one exception is [ALL](https://gitlab.jsc.fz-juelich.de/SLMS/loadbalancing), an optional load balancer for
+md-flexible that is not bundled. If you enable it with `MD_FLEXIBLE_ENABLE_ALLLBL=ON` and do not have it
+installed, CMake downloads it at configure time, which requires network access.
 
 ## Build Instructions
 Create a build directory and run the default CMake-based build workflow:
@@ -38,13 +43,21 @@ Here is an example of a parallel compilation of the md-flexible example:
 cmake --build . --target md-flexible --parallel 12
 ```
 
+### Building the Stand-Alone Tools
+The stand-alone tools in [tools/](/tools), namely `ruleChecker` and `tuningLogToSQL`, are not built by default.
+They can be enabled via the CMake option:
+```bash
+cmake -DAUTOPAS_BUILD_TOOLS=ON ..
+```
+Note that `ruleChecker` additionally requires `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON` and `tuningLogToSQL` requires `libsqlite3`.
+
 ### Enabling Rules-Based Tuning and Fuzzy Tuning
 <a id="rules-based-tuning-fuzzy-tuning"></a>
 
 
-Two of the possible tuning strategies of AutoPas, rules-based tuning and fuzzy-tuning, require dependencies `antlr4cpp` and `uuid`. These
-are bundled with AutoPas, but can take some time to compile and, in some rare cases, lead to compilation errors. 
-As such, by default, rule based tuning is disabled, and `antlr4cpp` and `uuid` are not compiled.
+Two of the possible tuning strategies of AutoPas, rules-based tuning and fuzzy-tuning, require the dependency `antlr4cpp`. This
+is bundled with AutoPas, but can take some time to compile, if not already installed. 
+As such, by default, rule based tuning is disabled, and `antlr4cpp` is not compiled.
 
 Both tuning strategies can be enabled via the CMake option:
 ```bash
@@ -100,6 +113,25 @@ This assumes `clang` and `clang++` is in your search path.
 Otherwise, specify the full path e.g. `/usr/bin/clang` or wherever your clang is kept.
 
 Explicitly selecting the compiler is very often especially important when compiling on a cluster!
+
+### Target Architecture and Vectorization
+The CMake option `AUTOPAS_TARGET_ARCH` sets the `-march=<arch>` flag that AutoPas adds to the `autopas` target.
+The flag is `PUBLIC`, so it also applies to all code that links against AutoPas, because most kernels are header-only and the whole build must target one instruction set.
+
+* Default for standalone builds that are not cross-compiled: `native`, i.e. the CPU of the build machine.
+* Default when AutoPas is embedded in another project (`add_subdirectory` / `FetchContent`) or cross-compiled: empty.
+* Empty: AutoPas adds no `-march` flag. The architecture is decided by the toolchain file or `CMAKE_CXX_FLAGS`.
+* Any other value is passed on as is, e.g.:
+```bash
+cmake -DAUTOPAS_TARGET_ARCH=x86-64-v3 ..                    # portable binary for Haswell and newer
+CXXFLAGS="-mavx2 -mfma" cmake -DAUTOPAS_TARGET_ARCH= ..     # flags only from CXXFLAGS
+```
+
+Use an explicit value or the empty value when the build machine differs from the machine that runs the code, e.g. when compiling on a cluster login node.
+Applications that embed AutoPas and want the old behavior can set `-DAUTOPAS_TARGET_ARCH=native`.
+
+`AUTOPAS_TARGET_ARCH` only has an effect if `AUTOPAS_USE_AUTOVEC=ON` (default).
+`AUTOPAS_USE_AUTOVEC=OFF` disables auto-vectorization (`-fno-tree-vectorize` / `-fno-vectorize` / `-no-vec`) for AutoPas and all code that links against it.
 
 ## Profiling Compilation Time 
 

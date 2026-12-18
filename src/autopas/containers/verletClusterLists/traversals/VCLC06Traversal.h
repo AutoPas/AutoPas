@@ -86,7 +86,7 @@ class VCLC06Traversal : public ColorBasedTraversal<ParticleCell, PairwiseFunctor
   void traverseParticles() override {
     auto &clusterList = *VCLTraversalInterface<ParticleType>::_verletClusterLists;
 
-    const auto towersPerColoringCell = clusterList.getNumTowersPerInteractionLength();
+    const auto towersPerColoringCell = clusterList.getMaxNumTowersPerInteractionLength();
     std::array<unsigned long, 2> coloringCellsPerDim{};
     for (int i = 0; i < 2; i++) {
       coloringCellsPerDim[i] =
@@ -104,14 +104,14 @@ class VCLC06Traversal : public ColorBasedTraversal<ParticleCell, PairwiseFunctor
   }
 
   /**
-   * @copydoc autopas::CellTraversal::setAoSSortingThreshold()
+   * @copydoc autopas::CellTraversal::setAoSSortingThresholds()
    * This traversal does not use the CellFunctor, so the function has no effect here
    */
-  void setAoSSortingThreshold(size_t aosSortingThreshold) override {}
+  void setAoSSortingThresholds(const SortingThresholdInfoInterface &aosSortingThreshold) override {}
   /**
-   * @copydoc autopas::CellTraversal::setSoASortingThreshold()
+   * @copydoc autopas::CellTraversal::setSoASortingThresholds()
    */
-  void setSoASortingThreshold(size_t soaSortingThreshold) override {}
+  void setSoASortingThresholds(const SortingThresholdInfoInterface &soaSortingThreshold) override {}
 
  private:
   PairwiseFunctor &_functor;

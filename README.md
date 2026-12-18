@@ -2,7 +2,7 @@
 
 AutoPas is a node-level auto-tuned particle simulation library developed
 in the context of the [**TaLPas**](https://gauss-allianz.de/de/project/title/TaLPas) project.
-[![CI Status](https://github.com/AutoPas/AutoPas/actions/workflows/TestSuites.yaml/badge.svg)](https://github.com/AutoPas/AutoPas/actions/workflows/TestSuites.yaml)
+[![CI Status](https://github.com/AutoPas/AutoPas/actions/workflows/TestSuites.yaml/badge.svg?branch=master)](https://github.com/AutoPas/AutoPas/actions/workflows/TestSuites.yaml?query=branch%3Amaster)
 
 ## Documentation
 The documentation can be found at our website:
@@ -24,6 +24,7 @@ Please look at our [user documentation pages](https://github.com/AutoPas/AutoPas
 
 ## Developing AutoPas
 * Please look at our [contribution guidelines](https://github.com/AutoPas/AutoPas/blob/master/.github/CONTRIBUTING.md).
+* In particular, look at our GenAI policy.
 * A guide on how to build AutoPas can be found [here](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/Building.md).
 
 ## Acknowledgements

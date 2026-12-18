@@ -180,11 +180,12 @@ TYPED_TEST_P(CellFunctorTest, testOwnedAndHaloCellInteractionPair) {
           for (const auto ownerShipStateCellB : {ownershipParticleB, ownedOrHalo}) {
             LJFunctorType<> ljFunctor(cutoff);
             ljFunctor.setParticleProperties(sigma, epsilon);
+            ljFunctor.setVecPattern(autopas::VectorizationPatternOption::p1xVec);
 
             ljFunctor.initTraversal();
 
             CellFunctorType cellFunctor(ljFunctor, cutoff);
-            cellFunctor.setAoSSortingThreshold(aosSortingThreshold);
+            cellFunctor.setAoSSortingThresholds(autopas::SortingThresholdInfoSingle(aosSortingThreshold));
 
             const auto &[forceParticleA, forceParticleB] = ownedHaloInteractionHelper<CellFunctorType>(
                 cellFunctor, ownershipParticleA, ownershipParticleB, ownershipCellA, ownerShipStateCellB,
@@ -270,11 +271,12 @@ TYPED_TEST_P(CellFunctorTest, testOwnedAndHaloCellInteractionSingle) {
 
           LJFunctorType<> ljFunctor(cutoff);
           ljFunctor.setParticleProperties(sigma, epsilon);
+          ljFunctor.setVecPattern(autopas::VectorizationPatternOption::p1xVec);
 
           ljFunctor.initTraversal();
 
           CellFunctorType cellFunctor(ljFunctor, cutoff);
-          cellFunctor.setAoSSortingThreshold(aosSortingThreshold);
+          cellFunctor.setAoSSortingThresholds(autopas::SortingThresholdInfoSingle(aosSortingThreshold));
 
           const auto &[forceParticleA, forceParticleB] = ownedHaloInteractionHelper<CellFunctorType>(
               cellFunctor, ownershipParticleA, ownershipParticleB, ownershipCellA, ownershipCellA,
