@@ -288,8 +288,8 @@ class TraversalOption : public Option<TraversalOption> {
    * Provides a way to iterate over the possible choices of TraversalOption.
    * @return map option -> string representation
    */
-  static std::map<TraversalOption, std::string> getOptionNames() {
-    return {
+  static const std::map<TraversalOption, std::string> &getOptionNames() {
+    static const std::map<TraversalOption, std::string> optionNames{
         // DirectSum Traversals:
         {TraversalOption::ds_sequential, "ds_sequential"},
 
@@ -340,7 +340,8 @@ class TraversalOption : public Option<TraversalOption> {
         {TraversalOption::ot_c18, "ot_c18"},
         {TraversalOption::ot_c01, "ot_c01"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};

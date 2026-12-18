@@ -99,8 +99,8 @@ class ContainerOption : public Option<ContainerOption> {
    * Provides a way to iterate over the possible choices of ContainerOption.
    * @return map option -> string representation
    */
-  static std::map<ContainerOption, std::string> getOptionNames() {
-    return {
+  static const std::map<ContainerOption, std::string> &getOptionNames() {
+    static const std::map<ContainerOption, std::string> optionNames{
         {ContainerOption::directSum, "DirectSum"},
         {ContainerOption::linkedCells, "LinkedCells"},
         {ContainerOption::linkedCellsReferences, "LinkedCellsReferences"},
@@ -111,7 +111,8 @@ class ContainerOption : public Option<ContainerOption> {
         {ContainerOption::pairwiseVerletLists, "PairwiseVerletLists"},
         {ContainerOption::octree, "Octree"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};

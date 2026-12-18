@@ -58,12 +58,13 @@ class TuningMetricOption : public Option<TuningMetricOption> {
    * Provides a way to iterate over the possible choices of LoadEstimatorOption.
    * @return map option -> string representation
    */
-  static std::map<TuningMetricOption, std::string> getOptionNames() {
-    return {
+  static const std::map<TuningMetricOption, std::string> &getOptionNames() {
+    static const std::map<TuningMetricOption, std::string> optionNames{
         {TuningMetricOption::time, "time"},
         {TuningMetricOption::energy, "energy"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};

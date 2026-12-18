@@ -53,12 +53,13 @@ class EnergySensorOption : public Option<EnergySensorOption> {
    * Provide a way to iterate over the options of EnergySensorOption
    * @return map option -> string representation
    */
-  static std::map<EnergySensorOption, std::string> getOptionNames() {
-    return {
+  static const std::map<EnergySensorOption, std::string> &getOptionNames() {
+    static const std::map<EnergySensorOption, std::string> optionNames{
         {EnergySensorOption::likwid, "likwid"},
         {EnergySensorOption::rapl, "rapl"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};

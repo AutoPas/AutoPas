@@ -35,11 +35,14 @@ class Option {
    * Provides a way to iterate over the possible options.
    * @return Set of all possible values of this option type.
    */
-  static std::set<actualOption_T> getAllOptions() {
-    const auto mapOptionNames = actualOption_T::getOptionNames();
-    std::set<actualOption_T> retSet;
-    std::for_each(mapOptionNames.begin(), mapOptionNames.end(),
-                  [&](auto pairOpStr) { retSet.insert(pairOpStr.first); });
+  static const std::set<actualOption_T> &getAllOptions() {
+    static const std::set<actualOption_T> retSet = []() {
+      std::set<actualOption_T> s;
+      for (const auto &[op, _] : actualOption_T::getOptionNames()) {
+        s.insert(op);
+      }
+      return s;
+    }();
     return retSet;
   };
 
@@ -48,12 +51,15 @@ class Option {
    * @note This function is meant to provide sane defaults.
    * @return
    */
-  static std::set<actualOption_T> getMostOptions() {
-    const auto allOptions = getAllOptions();
-    const auto discouragedOptions = actualOption_T::getDiscouragedOptions();
-    std::set<actualOption_T> retSet;
-    std::set_difference(allOptions.begin(), allOptions.end(), discouragedOptions.begin(), discouragedOptions.end(),
-                        std::inserter(retSet, retSet.begin()));
+  static const std::set<actualOption_T> &getMostOptions() {
+    static const std::set<actualOption_T> retSet = []() {
+      const auto &allOptions = getAllOptions();
+      const auto discouragedOptions = actualOption_T::getDiscouragedOptions();
+      std::set<actualOption_T> s;
+      std::set_difference(allOptions.begin(), allOptions.end(), discouragedOptions.begin(), discouragedOptions.end(),
+                          std::inserter(s, s.begin()));
+      return s;
+    }();
     return retSet;
   }
 
@@ -63,8 +69,11 @@ class Option {
    * @return The string representation or "Unknown Option (<IntValue>)".
    */
   [[nodiscard]] std::string to_string(bool fixedLength = false) const {
+    static_assert(std::is_lvalue_reference_v<decltype(actualOption_T::getOptionNames())> and
+                      std::is_const_v<std::remove_reference_t<decltype(actualOption_T::getOptionNames())>>,
+                  "Option::getOptionNames() must return a const reference to a static const map.");
     const auto &actualThis = *static_cast<const actualOption_T *>(this);
-    const auto mapOptNames = actualOption_T::getOptionNames();  // <- not copying the map destroys the strings
+    const auto &mapOptNames = actualOption_T::getOptionNames();
     const auto match = mapOptNames.find(actualThis);
     if (match == mapOptNames.end()) {
       return "Unknown Option (" + std::to_string(actualThis) + ")";
@@ -82,12 +91,13 @@ class Option {
    * @return the number of characters in the string representation of the longest option.
    */
   [[nodiscard]] static size_t maxStringLength() {
-    static size_t maxLength = 0;
-    if (maxLength == 0) {
+    static const size_t maxLength = []() {
+      size_t len = 0;
       for (const auto &[_, name] : actualOption_T::getOptionNames()) {
-        maxLength = std::max(maxLength, name.size());
+        len = std::max(len, name.size());
       }
-    }
+      return len;
+    }();
     return maxLength;
   }
 
@@ -116,7 +126,7 @@ class Option {
       if constexpr (std::is_same_v<OutputContainer, std::set<actualOption_T>>) {
         return actualOption_T::getAllOptions();
       } else {
-        const auto allOptionsSet = actualOption_T::getAllOptions();
+        const auto &allOptionsSet = actualOption_T::getAllOptions();
         OutputContainer allOptionsOut;
         std::copy(allOptionsSet.begin(), allOptionsSet.end(),
                   std::insert_iterator(allOptionsOut, allOptionsOut.begin()));
@@ -127,7 +137,7 @@ class Option {
     // create a map of enum -> string with lowercase enums as a lookup and fill strings in the haystack
     std::map<std::string, actualOption_T> allOptionNamesLower;
     std::vector<std::string> haystack;
-    for (auto &[optionEnum, optionString] : actualOption_T::getOptionNames()) {
+    for (auto [optionEnum, optionString] : actualOption_T::getOptionNames()) {
       std::transform(optionString.begin(), optionString.end(), optionString.begin(), ::tolower);
       allOptionNamesLower.emplace(optionString, optionEnum);
       haystack.push_back(optionString);
@@ -157,12 +167,17 @@ class Option {
    */
   template <bool lowercase = false>
   static actualOption_T parseOptionExact(const std::string &optionString) {
-    for (auto [optionEnum, optionName] : actualOption_T::getOptionNames()) {
+    for (const auto &[optionEnum, rawOptionName] : actualOption_T::getOptionNames()) {
       if constexpr (lowercase) {
+        auto optionName = rawOptionName;
         std::transform(std::begin(optionName), std::end(optionName), std::begin(optionName), ::tolower);
-      }
-      if (optionString == optionName) {
-        return optionEnum;
+        if (optionString == optionName) {
+          return optionEnum;
+        }
+      } else {
+        if (optionString == rawOptionName) {
+          return optionEnum;
+        }
       }
     }
 

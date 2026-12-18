@@ -53,10 +53,12 @@ class LoadBalancerOption : public autopas::Option<LoadBalancerOption> {
    * Provides a way to iterate over the possible choices of LoadBalancerOptions.
    * @return map option -> string representation
    */
-  static std::map<LoadBalancerOption, std::string> getOptionNames() {
-    return {{LoadBalancerOption::invertedPressure, "InvertedPressure"},
-            {LoadBalancerOption::all, "ALL"},
-            {LoadBalancerOption::none, "None"}};
+  static const std::map<LoadBalancerOption, std::string> &getOptionNames() {
+    static const std::map<LoadBalancerOption, std::string> optionNames{
+        {LoadBalancerOption::invertedPressure, "InvertedPressure"},
+        {LoadBalancerOption::all, "ALL"},
+        {LoadBalancerOption::none, "None"}};
+    return optionNames;
   }
 
  private:

@@ -60,14 +60,15 @@ class ExtrapolationMethodOption : public Option<ExtrapolationMethodOption> {
    * Provides a way to iterate over the possible choices of ExtrapolationMethods.
    * @return map option -> string representation
    */
-  static std::map<ExtrapolationMethodOption, std::string> getOptionNames() {
-    return {
+  static const std::map<ExtrapolationMethodOption, std::string> &getOptionNames() {
+    static const std::map<ExtrapolationMethodOption, std::string> optionNames{
         {ExtrapolationMethodOption::linePrediction, "line-prediction"},
         {ExtrapolationMethodOption::linearRegression, "linear-regression"},
         {ExtrapolationMethodOption::newton, "newton"},
         {ExtrapolationMethodOption::lastResult, "last-result"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};

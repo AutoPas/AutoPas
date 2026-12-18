@@ -110,8 +110,8 @@ class IteratorBehavior : public Option<IteratorBehavior> {
    * Provides a way to iterate over the possible choices of IteratorBehavior.
    * @return map option -> string representation
    */
-  static std::map<IteratorBehavior, std::string> getOptionNames() {
-    return {
+  static const std::map<IteratorBehavior, std::string> &getOptionNames() {
+    static const std::map<IteratorBehavior, std::string> optionNames{
         {IteratorBehavior::owned, "owned"},
         {IteratorBehavior::halo, "halo"},
         {IteratorBehavior::ownedOrHalo, "ownedOrHalo"},
@@ -120,6 +120,7 @@ class IteratorBehavior : public Option<IteratorBehavior> {
         {IteratorBehavior::ownedOrHaloOrDummy, "ownedOrHaloOrDummy"},
         {IteratorBehavior::forceSequential, "forceSequential"},
     };
+    return optionNames;
   }
 
   /**
@@ -143,7 +144,7 @@ class IteratorBehavior : public Option<IteratorBehavior> {
         return particle.isDummy();
       default:
         utils::ExceptionHandler::exception("IteratorBehavior::contains() Unknown IteratorBehavior: {}.",
-                                           getOptionNames()[this->_value]);
+                                           this->to_string());
         return false;
     }
   }
