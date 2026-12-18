@@ -84,7 +84,7 @@ bool autopas::Configuration::hasCompatibleValues() const {
     }
   }
   if (dataLayout == DataLayoutOption::soa) {
-    const auto aosOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlyAoS();
+    const auto aosOnlyTraversals = compatibleTraversals::allTraversalsSupportingOnlyAoS(interactionType);
     if (aosOnlyTraversals.contains(traversal)) {
       return false;
     }

@@ -61,7 +61,14 @@ using LJFunctorGlobals = LJFunctorType</* shifting */ true, /*mixing*/ false, au
                                        /*globals*/ true>;
 
 /**
+ * Helper alias for ATMFunctor, with more defaults geared towards testing.
+ * This facilitates writing tests and tries to reduce the number of template instantiations.
+ */
+template <bool useMixing = false, autopas::FunctorN3Modes useNewton3 = autopas::FunctorN3Modes::Both,
+          bool calculateGlobals = false, bool countFLOPs = false>
+using ATMFunctorType = mdLib::AxilrodTellerMutoFunctor<Molecule, useMixing, useNewton3, calculateGlobals, countFLOPs>;
+
+/**
  * Helper alias for the Axilrod-Teller-Muto functor with globals enabled but mixing disabled.
  */
-using ATMFunctorGlobals =
-    mdLib::AxilrodTellerMutoFunctor<Molecule, /*mixing*/ false, autopas::FunctorN3Modes::Both, /*globals*/ true>;
+using ATMFunctorGlobals = ATMFunctorType</*mixing*/ false, autopas::FunctorN3Modes::Both, /*globals*/ true>;

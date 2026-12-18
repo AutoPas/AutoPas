@@ -7,8 +7,14 @@
 #include "VerletListsTest.h"
 
 #include "autopas/containers/verletListsCellBased/verletLists/VerletLists.h"
+#include "autopas/containers/verletListsCellBased/verletLists/traversals/VLListIntersectionTraversal.h"
+#include "autopas/containers/verletListsCellBased/verletLists/traversals/VLListIterationC27Traversal.h"
 #include "autopas/containers/verletListsCellBased/verletLists/traversals/VLListIterationTraversal.h"
+#include "autopas/containers/verletListsCellBased/verletLists/traversals/VLPairListIterationTraversal.h"
 #include "autopas/particles/OwnershipState.h"
+#include "autopas/tuning/Configuration.h"
+#include "mocks/MockPairwiseFunctor.h"
+#include "mocks/MockTriwiseFunctor.h"
 #include "molecularDynamicsLibrary/LJFunctor.h"
 
 using ::testing::_;
@@ -366,6 +372,157 @@ TEST_P(VerletListsTest, SoAvsAoSLJ) {
   }
   EXPECT_FALSE(iter1.isValid());
   EXPECT_FALSE(iter2.isValid());
+}
+
+/**
+ * This test checks that the pair list is built correctly and that the pair traversal iterates over all pairs in the
+ * list.
+ */
+TEST_P(VerletListsTest, testPairVerletListBuildAndIterate) {
+  constexpr std::array<double, 3> min = {1, 1, 1};
+  constexpr std::array<double, 3> max = {3, 3, 3};
+  constexpr double cutoff = 1.;
+  constexpr double skin = 0.2;
+  auto [cellSizeFactor, newton3] = GetParam();
+  // VLPairListIterationTraversal only supports non-Newton3
+  if (newton3) {
+    return;
+  }
+  autopas::VerletLists<ParticleFP64> verletLists(
+      min, max, cutoff, skin, autopas::VerletLists<ParticleFP64>::BuildVerletListType::VerletSoA, cellSizeFactor);
+
+  // 3 particles mutually within cutoff + skin
+  const ParticleFP64 p0({1.5, 1.5, 1.5}, {0., 0., 0.}, 0);
+  const ParticleFP64 p1({1.6, 1.5, 1.5}, {0., 0., 0.}, 1);
+  const ParticleFP64 p2({1.5, 1.6, 1.5}, {0., 0., 0.}, 2);
+  verletLists.addParticle(p0);
+  verletLists.addParticle(p1);
+  verletLists.addParticle(p2);
+
+  MockTriwiseFunctor<ParticleFP64> mockFunctor;
+  EXPECT_CALL(mockFunctor, AoSFunctor(_, _, _, false)).Times(3);
+
+  autopas::VLPairListIterationTraversal<FPCell, MockTriwiseFunctor<ParticleFP64>> pairTraversal(
+      mockFunctor, autopas::DataLayoutOption::aos, false);
+  verletLists.rebuildNeighborLists(&pairTraversal);
+  verletLists.prepareForTraversal(&pairTraversal);
+  verletLists.computeInteractions(&pairTraversal);
+
+  const auto &pairList = verletLists.getNeighborPairsList();
+  EXPECT_EQ(pairList.size(), 3);
+  size_t totalPairs = 0;
+  for (size_t i = 0; i < pairList.size(); ++i) {
+    totalPairs += pairList.count(i);
+  }
+  EXPECT_EQ(totalPairs, 3);
+}
+
+/**
+ * Verifies that prepareForTraversal() lazily prepares triwise list structures (halo-halo edges and sorted lists for
+ * vl_list_intersection, re-oriented lists for vl_list_iteration_c27, and pair lists for vl_pair_list_iteration),
+ * returns true iff list rebuilding or preparation work was performed, preserves correctness across state transitions,
+ * and that triwise VerletLists configurations reject SoA while pairwise VL still allows SoA.
+ */
+TEST_F(VerletListsTest, testPrepareForTriwiseAfterPairwiseRebuildAndSoACompatibility) {
+  constexpr std::array<double, 3> min = {1., 1., 1.};
+  constexpr std::array<double, 3> max = {3., 3., 3.};
+  constexpr double cutoff = 1.;
+  constexpr double skin = 0.2;
+
+  autopas::VerletLists<ParticleFP64> verletLists(
+      min, max, cutoff, skin, autopas::VerletLists<ParticleFP64>::BuildVerletListType::VerletAoS, 1.0);
+
+  // 1 owned particle near the boundary + 2 halo particles all mutually within cutoff + skin.
+  // Finding this triplet with vl_list_intersection requires halo-halo edges + sorted neighbor lists.
+  const ParticleFP64 pOwned({1.1, 1.5, 1.5}, {0., 0., 0.}, 0);
+  ParticleFP64 pHalo1({0.8, 1.5, 1.5}, {0., 0., 0.}, 1);
+  ParticleFP64 pHalo2({0.8, 1.7, 1.5}, {0., 0., 0.}, 2);
+  pHalo1.setOwnershipState(autopas::OwnershipState::halo);
+  pHalo2.setOwnershipState(autopas::OwnershipState::halo);
+  verletLists.addParticle(pOwned);
+  verletLists.addHaloParticle(pHalo1);
+  verletLists.addHaloParticle(pHalo2);
+
+  // First rebuild for a standard pairwise traversal (no halo-halo edges, no pair list).
+  MockPairwiseFunctor<ParticleFP64> mockPairwise;
+  autopas::VLListIterationTraversal<FPCell, MockPairwiseFunctor<ParticleFP64>> pairwiseTraversal(
+      mockPairwise, autopas::DataLayoutOption::aos, false);
+  verletLists.rebuildNeighborLists(&pairwiseTraversal);
+  EXPECT_FALSE(verletLists.prepareForTraversal(&pairwiseTraversal));
+
+  // Lazily prepare and run vl_list_intersection: must report work done and find (owned, halo1, halo2) once.
+  MockTriwiseFunctor<ParticleFP64> mockTriwise;
+  EXPECT_CALL(mockTriwise, AoSFunctor(_, _, _, false)).Times(1);
+  autopas::VLListIntersectionTraversal<FPCell, MockTriwiseFunctor<ParticleFP64>> intersectionTraversal(
+      mockTriwise, autopas::DataLayoutOption::aos, false);
+  EXPECT_TRUE(verletLists.prepareForTraversal(&intersectionTraversal));
+  EXPECT_FALSE(verletLists.prepareForTraversal(&intersectionTraversal));
+  verletLists.computeInteractions(&intersectionTraversal);
+
+  // Transition to vl_list_iteration_c27 (clears halo lists), then back to vl_list_intersection:
+  // must detect that halo lists were cleared, rebuild, and still find the (owned, halo1, halo2) triplet.
+  const auto cellsPerDim = verletLists.getCellsPerDimension();
+  autopas::VLListIterationC27Traversal<FPCell, MockTriwiseFunctor<ParticleFP64>> c27Traversal(
+      mockTriwise, autopas::DataLayoutOption::aos, false, cellsPerDim);
+  EXPECT_TRUE(verletLists.prepareForTraversal(&c27Traversal));
+  EXPECT_FALSE(verletLists.prepareForTraversal(&c27Traversal));
+
+  EXPECT_CALL(mockTriwise, AoSFunctor(_, _, _, false)).Times(1);
+  EXPECT_TRUE(verletLists.prepareForTraversal(&intersectionTraversal));
+  verletLists.computeInteractions(&intersectionTraversal);
+
+  // Transitioning from vl_list_intersection back to pairwise vl_list_iteration must strip halo-halo edges.
+  EXPECT_CALL(mockPairwise, AoSFunctor(_, _, false)).Times(4);  // (owned, halo1/2) and (halo1/2, owned), NO halo-halo
+  EXPECT_TRUE(verletLists.prepareForTraversal(&pairwiseTraversal));
+  verletLists.computeInteractions(&pairwiseTraversal);
+
+  // Lazily prepare and run vl_pair_list_iteration: must report work done once and find the triplet once.
+  EXPECT_CALL(mockTriwise, AoSFunctor(_, _, _, false)).Times(1);
+  autopas::VLPairListIterationTraversal<FPCell, MockTriwiseFunctor<ParticleFP64>> pairTraversal(
+      mockTriwise, autopas::DataLayoutOption::aos, false);
+  EXPECT_TRUE(verletLists.prepareForTraversal(&pairTraversal));
+  EXPECT_FALSE(verletLists.prepareForTraversal(&pairTraversal));
+  verletLists.computeInteractions(&pairTraversal);
+
+  // Triwise VerletLists traversals only support AoS for now; pairwise vl_list_iteration(_c27) still supports SoA.
+  for (const auto traversal :
+       {autopas::TraversalOption::vl_list_iteration, autopas::TraversalOption::vl_list_iteration_c27,
+        autopas::TraversalOption::vl_list_intersection, autopas::TraversalOption::vl_pair_list_iteration}) {
+    const auto n3 = (traversal == autopas::TraversalOption::vl_list_iteration_c27) ? autopas::Newton3Option::enabled
+                                                                                   : autopas::Newton3Option::disabled;
+    const autopas::Configuration triwiseAoS{autopas::ContainerOption::verletLists,
+                                            1.0,
+                                            traversal,
+                                            autopas::LoadEstimatorOption::none,
+                                            autopas::DataLayoutOption::aos,
+                                            n3,
+                                            autopas::InteractionTypeOption::triwise,
+                                            autopas::VectorizationPatternOption::NA};
+    EXPECT_TRUE(triwiseAoS.hasCompatibleValues()) << "Expected triwise AoS to be valid for " << traversal;
+
+    const autopas::Configuration triwiseSoA{autopas::ContainerOption::verletLists,
+                                            1.0,
+                                            traversal,
+                                            autopas::LoadEstimatorOption::none,
+                                            autopas::DataLayoutOption::soa,
+                                            n3,
+                                            autopas::InteractionTypeOption::triwise,
+                                            autopas::VectorizationPatternOption::p1xVec};
+    EXPECT_FALSE(triwiseSoA.hasCompatibleValues()) << "Expected triwise SoA to be rejected for " << traversal;
+  }
+
+  for (const auto traversal :
+       {autopas::TraversalOption::vl_list_iteration, autopas::TraversalOption::vl_list_iteration_c27}) {
+    const autopas::Configuration pairwiseSoA{autopas::ContainerOption::verletLists,
+                                             1.0,
+                                             traversal,
+                                             autopas::LoadEstimatorOption::none,
+                                             autopas::DataLayoutOption::soa,
+                                             autopas::Newton3Option::disabled,
+                                             autopas::InteractionTypeOption::pairwise,
+                                             autopas::VectorizationPatternOption::p1xVec};
+    EXPECT_TRUE(pairwiseSoA.hasCompatibleValues()) << "Expected pairwise SoA to remain valid for " << traversal;
+  }
 }
 
 INSTANTIATE_TEST_SUITE_P(Generated, VerletListsTest, ::testing::Combine(Values(1.0, 2.0), Values(true, false)),
