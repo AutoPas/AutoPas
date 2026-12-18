@@ -13,6 +13,34 @@ option(
     AUTOPAS_COMPILE_TIME_PROFILING "Sets clang's -ftime-trace or gcc's -ftime-report" OFF
 )
 
+option_conditional(
+    AUTOPAS_USE_FAST_LINKER
+    "Use a fast linker (mold or lld) if available to speed up linking"
+    AUTOPAS_STANDALONE_BUILD
+)
+if (AUTOPAS_USE_FAST_LINKER)
+    if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        include(CheckLinkerFlag)
+        find_program(AUTOPAS_MOLD_LINKER mold)
+        find_program(AUTOPAS_LLD_LINKER NAMES ld.lld lld)
+        if (AUTOPAS_MOLD_LINKER)
+            check_linker_flag(CXX "-fuse-ld=mold" AUTOPAS_COMPILER_SUPPORTS_MOLD)
+        endif ()
+        if (NOT AUTOPAS_COMPILER_SUPPORTS_MOLD AND AUTOPAS_LLD_LINKER)
+            check_linker_flag(CXX "-fuse-ld=lld" AUTOPAS_COMPILER_SUPPORTS_LLD)
+        endif ()
+        if (AUTOPAS_COMPILER_SUPPORTS_MOLD)
+            message(STATUS "Using fast linker: mold (${AUTOPAS_MOLD_LINKER})")
+            add_link_options("-fuse-ld=mold")
+        elseif (AUTOPAS_COMPILER_SUPPORTS_LLD)
+            message(STATUS "Using fast linker: lld (${AUTOPAS_LLD_LINKER})")
+            add_link_options("-fuse-ld=lld")
+        else ()
+            message(STATUS "No supported fast linker (mold/lld) found; using default system linker.")
+        endif ()
+    endif ()
+endif ()
+
 # autopas requires c++20.
 target_compile_features(autopas PUBLIC cxx_std_20)
 
