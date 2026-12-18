@@ -19,9 +19,6 @@
 
 namespace autopas {
 
-template <class Particle>
-class VerletListHelpers;
-
 /**
  * Precomputed index bounds for iterating a pre-sorted pair of SoA buffers, soa1 as the outer (i) loop and soa2 as
  * the inner (j) loop. Produced by CellFunctor::computeSortingData() and consumed by SoAFunctorPairSorted

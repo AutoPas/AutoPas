@@ -12,8 +12,9 @@
 #include "autopas/cells/FullParticleCell.h"
 #include "autopas/cells/ReferenceParticleCell.h"
 #include "autopas/options/DataLayoutOption.h"
+#include "autopas/utils/ParticleConcept.h"
 
-template <class Particle_T>
+template <autopas::utils::ParticleType Particle_T>
 class MockTriwiseFunctor : public autopas::TriwiseFunctor<Particle_T, MockTriwiseFunctor<Particle_T>> {
  public:
   MockTriwiseFunctor() : autopas::TriwiseFunctor<Particle_T, MockTriwiseFunctor<Particle_T>>(0.){};

@@ -10,6 +10,7 @@
 #include <random>
 
 #include "autopas/particles/OwnershipState.h"
+#include "autopas/utils/ParticleConcept.h"
 #include "autopas/utils/inBox.h"
 
 namespace autopas::generators {
@@ -39,7 +40,7 @@ std::array<double, 3> randomPosition(std::mt19937 &generator, const std::array<d
  * @param numParticles
  * @param seed
  */
-template <class Container, class Particle>
+template <class Container, utils::ParticleType Particle>
 void fillWithParticles(Container &container, const Particle &defaultParticle, const std::array<double, 3> &boxMin,
                        const std::array<double, 3> &boxMax, unsigned long numParticles = 100ul, unsigned int seed = 42);
 
@@ -56,7 +57,7 @@ void fillWithParticles(Container &container, const Particle &defaultParticle, co
  * @param haloAddFunction the function of type HaloAddfunction that adds a halo particle to the container.
  * @param seed
  */
-template <class Container, class Particle, class HaloAddFunction>
+template <class Container, utils::ParticleType Particle, class HaloAddFunction>
 void fillWithHaloParticles(Container &container, const Particle &defaultParticle, double haloWidth,
                            unsigned long numParticles, const HaloAddFunction &haloAddFunction, unsigned int seed = 42);
 
@@ -71,7 +72,7 @@ void fillWithHaloParticles(Container &container, const Particle &defaultParticle
  * @param numParticles
  * @param seed
  */
-template <class Container, class Particle>
+template <class Container, utils::ParticleType Particle>
 void fillWithHaloParticles(Container &container, const Particle &defaultParticle, double haloWidth,
                            unsigned long numParticles, unsigned int seed = 42) {
   fillWithHaloParticles(
@@ -84,7 +85,7 @@ void fillWithHaloParticles(Container &container, const Particle &defaultParticle
 }
 };  // namespace UniformGenerator
 
-template <class Container, class Particle>
+template <class Container, utils::ParticleType Particle>
 void UniformGenerator::fillWithParticles(Container &container, const Particle &defaultParticle,
                                          const std::array<double, 3> &boxMin, const std::array<double, 3> &boxMax,
                                          unsigned long numParticles, unsigned int seed) {
@@ -99,7 +100,7 @@ void UniformGenerator::fillWithParticles(Container &container, const Particle &d
   }
 }
 
-template <class Container, class Particle, class HaloAddFunction>
+template <class Container, utils::ParticleType Particle, class HaloAddFunction>
 void UniformGenerator::fillWithHaloParticles(Container &container, const Particle &defaultParticle, double haloWidth,
                                              unsigned long numParticles, const HaloAddFunction &haloAddFunction,
                                              unsigned int seed) {
