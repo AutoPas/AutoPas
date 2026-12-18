@@ -76,13 +76,13 @@ jobs:
           # 7:   Multisite + MPI (as AVX + HWY functors not yet supported, compile md-flexible with AutoVec)
           read -r -d '' full_matrix << EOM || true
           [
-            { "name": "Clang-Debug-CompileOnly", "container": "autopas-build-clang", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Debug", "omp": "ON", "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "ompThreads": 2, "oversubscription": 1 },
-            { "name": "Clang-Release-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "OFF", "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 1, "oversubscription": 1 },
-            { "name": "Clang-Release-OMP-TSan", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "OFF",  "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 2 },
-            { "name": "GCC-Release-OMP", "container": "autopas-build-gcc",    "cc": "gcc",   "cxx": "g++",     "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 1 },
-            { "name": "MPI-Release-OMP-ASan", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "ompThreads": 2, "oversubscription": 1 },
-            { "name": "Clang-OMP-TSan-MultiSite", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "ON",  "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 2 },
-            { "name": "MPI-MultiSite", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "ON", "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 1 }
+            { "name": "Clang-Debug-CompileOnly", "container": "autopas-build-clang", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Debug", "omp": "ON", "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "ompThreads": 2, "oversubscription": 1, "targets": "" },
+            { "name": "Clang-Release-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "OFF", "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 1, "oversubscription": 1, "targets": "" },
+            { "name": "Clang-Release-OMP-TSan", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "OFF",  "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 2, "targets": "" },
+            { "name": "GCC-Release-OMP", "container": "autopas-build-gcc",    "cc": "gcc",   "cxx": "g++",     "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 1, "targets": "" },
+            { "name": "MPI-Release-OMP-ASan", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "ompThreads": 2, "oversubscription": 1, "targets": "runMPITests md-flexible mdFlexTests sph-main-mpi" },
+            { "name": "Clang-OMP-TSan-MultiSite", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "ON",  "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 2, "targets": "mdLibMultiSiteTests mdFlexTests" },
+            { "name": "MPI-MultiSite", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "ON", "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 1, "targets": "mdFlexTests" }
           ]
           EOM
 
@@ -90,7 +90,7 @@ jobs:
           # Basic configuration without sanitizers or AVX
           read -r -d '' light_matrix << EOM || true
           [
-            { "name": "Clang-Release-OMP-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON", "asan": "OFF",  "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 1 }
+            { "name": "Clang-Release-OMP", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON", "asan": "OFF",  "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 1, "targets": "" }
           ]
           EOM
           
@@ -135,7 +135,7 @@ jobs:
       CCACHE_BASEDIR: "${{ github.workspace }}"
       CCACHE_SLOPPINESS: "include_file_ctime,time_macros"
       CCACHE_COMPILERCHECK: "content"
-      CCACHE_MAXSIZE: "500M"
+      CCACHE_MAXSIZE: "2G"
 
     defaults:
       run:
@@ -153,10 +153,15 @@ jobs:
           key: ccache-${{ matrix.config.name }}-${{ github.sha }}
           restore-keys: ccache-${{ matrix.config.name }}-
 
-      - name: Build Everything
+      - name: Build Targets
         run: |
           # derive whether or not to compile with MPI options ON.
-          [ "${{ matrix.config.cc }}" = 'mpicc' ] && UseMPI=ON || UseMPI=OFF          
+          [ "${{ matrix.config.cc }}" = 'mpicc' ] && UseMPI=ON || UseMPI=OFF
+
+          # Only full builds (targets == "") compile/test rules-based and fuzzy tuning (136 ANTLR4 TUs).
+          read -ra target_args <<< "${{ matrix.config.targets }}"
+          [ "${#target_args[@]}" -eq 0 ] && UseRulesAndFuzzy=ON || UseRulesAndFuzzy=OFF
+
           mkdir build && cd build
           
           # -march=x86-64-v3 covers Haswell (2013) and newer. Safe for all GHA runners.
@@ -185,20 +190,26 @@ jobs:
             -DMD_FLEXIBLE_FUNCTOR_HWY=${{ matrix.config.hwy }} \
             -DMD_FLEXIBLE_FUNCTOR_SVE=OFF \
             -DMD_FLEXIBLE_ENABLE_ALLLBL=OFF \
-            -DAUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON \
+            -DAUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=${UseRulesAndFuzzy} \
             -DAUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON \
             -DAUTOPAS_ENABLE_DYNAMIC_CONTAINERS=ON \
             ..
-          cmake --build . --parallel $(nproc)
+
+          cmake --build . ${target_args:+--target "${target_args[@]}"} --parallel $(nproc)
 
       - name: Tar Build Folder
-        run: tar -czf build.tar.gz build
+        if: matrix.config.mode != 'Debug'
+        run: |
+          # Exclude intermediate build files not needed by TestJob (keeps executables, .so libs, CTest files, scripts).
+          # Uncompressed tar preserves permissions/symlinks while actions/upload-artifact handles compression once.
+          tar --exclude='CMakeFiles' --exclude='*.o' --exclude='*.a' --exclude='*.d' -cf build.tar build
 
       - name: Save Build Folder
+        if: matrix.config.mode != 'Debug'
         uses: actions/upload-artifact@v4
         with:
           name: build-${{ matrix.config.name }}
-          path: build.tar.gz
+          path: build.tar
           retention-days: 1
 
   TestJob:
@@ -252,7 +263,7 @@ jobs:
           path: .
 
       - name: Extract Build Folder
-        run: tar -xzf build.tar.gz
+        run: tar -xf build.tar
 
       - name: Run tests
         run: |
@@ -290,11 +301,11 @@ jobs:
           if [[ "${{ matrix.config.site }}" == 'multisite' ]]; then
             cd applicationLibrary
             # Only run multisite tests for non-mpi case
-             if [[ "${{ matrix.config.cc }}" != 'mpicc' ]]; then
-             ctest --output-on-failure --tests-regex '[mM]ulti[sS]ite'
-             fi
-             cd ../examples/md-flexible
-             ctest --output-on-failure --build-config mdFlexTests
+            if [[ "${{ matrix.config.cc }}" != 'mpicc' ]]; then
+              ctest --output-on-failure --tests-regex '[mM]ulti[sS]ite' -j ${numParallelTests}
+            fi
+            cd ../examples/md-flexible
+            ctest --output-on-failure --build-config mdFlexTests -j ${numParallelTests}
           fi
 
   macOSJob:
