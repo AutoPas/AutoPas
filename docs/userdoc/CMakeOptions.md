@@ -41,7 +41,7 @@ See [Building AutoPas](Building.md) for detailed explanations of compiler select
 | `AUTOPAS_ENABLE_FAST_MATH` | `OFF` | Pass `-ffast-math` (GCC/Clang) or relax Intel FP model for extra auto-vectorization. **Warning:** may cause numerical issues or particle loss; use with care. |
 | `AUTOPAS_ENABLE_DYNAMIC_CONTAINERS` | `ON` | Enable dynamic neighbor-list rebuilding based on particle displacement (`verletSkin / 2`). See [Container Interface Model](ContainerInterfaceModel.md#dynamic-rebuilding). |
 | `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING` | `OFF` | Enable `rule-based-tuning` and `fuzzy-tuning` strategies (compiles/links `antlr4cpp`). See [Building AutoPas](Building.md#rules-based-tuning-fuzzy-tuning). |
-| `AUTOPAS_ENABLE_ENERGY_MEASUREMENTS` | `ON` | Enable energy measurement and tuning via PMT (Linux). See [Building AutoPas](Building.md#energy-measurements-and-tuning). |
+| `AUTOPAS_ENABLE_ENERGY_MEASUREMENTS` | `OFF` | Enable energy measurement and tuning via PMT (Linux). See [Building AutoPas](Building.md#energy-measurements-and-tuning). |
 | `PMT_BUILD_RAPL` | `ON` *(when energy enabled)* | Build Intel RAPL energy sensor backend (forced `ON` when `AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON`). |
 | `PMT_BUILD_LIKWID` | `OFF` | Build LIKWID energy sensor backend (requires a system LIKWID installation). |
 

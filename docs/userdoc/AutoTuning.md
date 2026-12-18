@@ -57,7 +57,7 @@ Beyond containers, traversals, data layouts, Newton3, load estimators, and cell 
 
 ## Tuning Metric
 AutoPas not only offers tuning for minimal runtime (`TuningMetricOption::time`).
-The tuning metric can also be switched to minimize energy consumption (`TuningMetricOption::energy`) using RAPL or LIKWID via PMT.
+The tuning metric can also be switched to minimize energy consumption (`TuningMetricOption::energy`) using RAPL or LIKWID via PMT, which requires enabling `AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON` at CMake configure time.
 See [Building AutoPas](Building.md#energy-measurements-and-tuning) for instructions on how to compile and configure energy support.
 
 ## Multiple Interaction Types
