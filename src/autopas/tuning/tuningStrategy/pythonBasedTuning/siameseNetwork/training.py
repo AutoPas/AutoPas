@@ -1,4 +1,8 @@
+# [SCENARIO-CHANGE-TRIGGER] Copied from https://github.com/tum-pbs/VOLSIM/blob/dd4dbaa6e0ccc877a950cca02d8b9ba2bcb2a19b/src/training.py
+# (MIT license, see volsim/LICENSE). All changes marked [SCENARIO-CHANGE-TRIGGER].
+
 import os
+import argparse # [SCENARIO-CHANGE-TRIGGER] added: data folder and split as command line arguments
 import torch
 from torch.utils.data import DataLoader
 
@@ -11,7 +15,9 @@ from volsim.trainer import *
 from volsim.lr_policies import *
 
 if __name__ == '__main__':
-    useGPU = True
+    # [SCENARIO-CHANGE-TRIGGER] changed: use the GPU only if there is one.
+    #useGPU = True
+    useGPU = torch.cuda.is_available()
     gpuID = "0"
 
     #torch.manual_seed(1)
@@ -59,30 +65,57 @@ if __name__ == '__main__':
     #            mFeatDist="L2Sqrt", mLinInit=0.05, mLinDropout=True, mNormMode="normMeanLayerGlobal")
 
 
-    dataSize = 64
-    trainSet = SimulationDataset("Training", ["data/%d_train" % (dataSize)], dataMode="full",
-                filterSimDict={"smoke" : ["000000"], "liquid" : ["000000"],
-                            "advdiff":["000000", "000001", "000002"],
-                            "burgers":["000000", "000001", "000002"]},
-                excludeFilterSim=True,
-                #overfitCount=2,
-                printLevel="sim")
+    # [SCENARIO-CHANGE-TRIGGER] changed: our data instead of VolSiM's data/64_train and data/64_test. One data folder
+    # per bin size from the command line (like --results-dir of randomForest/train.py), for example <out>/8x8x8 and <out>/64x64x64,
+    # all written by sequences.py as 64x64x64 network input.
+    # The runs are split by name into training, validation and test data (--val, --test), the same in every folder. The paths are made absolute,
+    # so that they match the keys in distance_coefficients.json.
+    #dataSize = 64
+    #trainSet = SimulationDataset("Training", ["data/%d_train" % (dataSize)], dataMode="full",
+    #            filterSimDict={"smoke" : ["000000"], "liquid" : ["000000"],
+    #                        "advdiff":["000000", "000001", "000002"],
+    #                        "burgers":["000000", "000001", "000002"]},
+    #            excludeFilterSim=True,
+    #            #overfitCount=2,
+    #            printLevel="sim")
 
-    valSet = SimulationDataset("Validation", ["data/%d_train" % (dataSize)], dataMode="full",
-                filterSimDict={"smoke" : ["000000"], "liquid" : ["000000"],
-                            "advdiff":["000000", "000001", "000002"],
-                            "burgers":["000000", "000001", "000002"]},
-                split = {"Adv_" : "advdiff", "Bur_" : "burgers", "Liq_" : "liquid", "Smo_" : "smoke"},
-                #overfitCount=2,
-                printLevel="sim")
+    #valSet = SimulationDataset("Validation", ["data/%d_train" % (dataSize)], dataMode="full",
+    #            filterSimDict={"smoke" : ["000000"], "liquid" : ["000000"],
+    #                        "advdiff":["000000", "000001", "000002"],
+    #                        "burgers":["000000", "000001", "000002"]},
+    #            split = {"Adv_" : "advdiff", "Bur_" : "burgers", "Liq_" : "liquid", "Smo_" : "smoke"},
+    #            #overfitCount=2,
+    #            printLevel="sim")
 
-    testSet = SimulationDataset("Test", ["data/%d_test" % (dataSize)], dataMode="full",
-                split = {"AdvD" : "advdiff_dens", "LiqN" : "liquid_bgnoise", "JHTDB_iso" : "jhtdb_isotropic1024coarse", 
-                        "JHTDB_cha" : "jhtdb_channel", "JHTDB_mhd" : "jhtdb_mhd1024", "JHTDB_rot" : "jhtdb_rotstrat4096",
-                        "JHTDB_tra" : "jhtdb_transition_bl", "SF" : "scalarflow_step13", "Sha" : "shapes", "Wav" : "waves"},
-                #overfitCount=2,
-                printLevel="sim")
+    #testSet = SimulationDataset("Test", ["data/%d_test" % (dataSize)], dataMode="full",
+    #            split = {"AdvD" : "advdiff_dens", "LiqN" : "liquid_bgnoise", "JHTDB_iso" : "jhtdb_isotropic1024coarse", 
+    #                    "JHTDB_cha" : "jhtdb_channel", "JHTDB_mhd" : "jhtdb_mhd1024", "JHTDB_rot" : "jhtdb_rotstrat4096",
+    #                    "JHTDB_tra" : "jhtdb_transition_bl", "SF" : "scalarflow_step13", "Sha" : "shapes", "Wav" : "waves"},
+    #            #overfitCount=2,
+    #            printLevel="sim")
+    parser = argparse.ArgumentParser(description="Train VolSiM on the sequences written by sequences.py write")
+    parser.add_argument("data_dirs", nargs="+",
+                        help="Folders written by sequences.py write, one per bin size, for example ~/thesis_data/sequences/8x8x8")
+    parser.add_argument("--val", nargs="+", required=True, help="Validation runs: part of the run name.")
+    parser.add_argument("--test", nargs="+", required=True, help="Test runs: part of the run name.")
+    args = parser.parse_args()
+    dataDirs = [os.path.abspath(d) for d in args.data_dirs]
+    scenarios = sorted({s for d in dataDirs for s in os.listdir(d) if os.path.isdir(os.path.join(d, s))})
+    split = {}
+    for d in dataDirs:
+        binSize = os.path.basename(d) # e.g. 16x16x16
+        split[binSize] = "/%s/" % binSize
+        split.update({"%s_%s" % (binSize, s): "/%s/%s/" % (binSize, s)
+                      for s in scenarios if os.path.isdir(os.path.join(d, s))})
 
+    trainSet = SimulationDataset("Training", dataDirs, dataMode="full",
+        filterSimDict={s: args.val + args.test for s in scenarios}, excludeFilterSim=True, printLevel="sim")
+    
+    valSet = SimulationDataset("Validation", dataDirs, dataMode="full",
+        filterSimDict={s: args.val for s in scenarios}, split=split, printLevel="sim")
+    
+    testSet = SimulationDataset("Test", dataDirs, dataMode="full",
+        filterSimDict={s: args.test for s in scenarios}, split=split, printLevel="sim")
 
 
 def train(modelName:str, trainSet:SimulationDataset, valSet:SimulationDataset, testSet:SimulationDataset,
