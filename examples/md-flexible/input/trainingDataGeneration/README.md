@@ -16,10 +16,10 @@ The experiments may not be suitable as training data for the simulations you run
 
 There are five subdirectories, each with a different type of simulation:
 - empty: An empty simulation (relevant generally in some large MPI simulations, as models were found to perform poorly if this data was not provided). Simulation domain: 40x40x40.
-- gaussian: a number of clusters of 100 particles each's center uniformly distributed within a 40x40x40 domain, with the particles distributed about the centre in a gaussian distribution. Recreates "fuzzy" heterogeneous simulations. Different numbers of clusters are considered.
+- gaussian: a number of clusters of 100 particles each's center uniformly distributed within a 20x20x20 domain, with the particles distributed about the centre in a gaussian distribution. Recreates "fuzzy" heterogeneous simulations. Different numbers of clusters are considered.
 - slice: a large slice of particles in an otherwise sparsely packed 40x40x40 domain. Mimics simulations like exploding liquid. Different slice sizes are considered.
 - sphere: a sphere in an otherwise empty 200x200x200 domain. Mimics simulations like heating sphere. Different sphere sizes and densities are considered.
-- uniform: a number of particles uniformly distributed in a 20x20x20 domain. 100 to 2048000 particles are considered (highest density roughly corresponds to that realistic with cells of length ~6 times sigma, for Lennard-Jones molecules.)
+- uniform: a number of particles uniformly distributed in a 20x20x20 domain. 100 to 204800 particles are considered (highest density roughly corresponds to that realistic with cells of length ~6 times sigma, for Lennard-Jones molecules.)
 
 All simulations have a cutoff of 3 and a rebuild frequency of 10.
 

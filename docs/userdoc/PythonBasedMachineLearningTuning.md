@@ -10,7 +10,9 @@ We, therefore, will also discuss possibilities to modify and experiment with the
 
 ### Python
 
-To use this tuning strategy, you will need a suitable version of Python, compatible with the version of PyBind11 being used. This means, currently, at least v3.9. (See [PyBind11 releases](https://github.com/pybind/pybind11/releases) and cross-reference against the version bundled under `./libs` or your own version for the most-up-to-date information.) On HPC systems, this sometimes means loading a module for a more up-to-date version of Python.
+To use this tuning strategy, you will need a suitable version of Python, compatible with the version of PyBind11 being used. This means, currently, at least v3.9. (See [PyBind11 releases](https://github.com/pybind/pybind11/releases) and cross-reference against the version bundled under `./libs` or your own version for the most-up-to-date information.)
+The pinned dependencies of the random forest model (see below) need at least v3.11. 
+On HPC systems, this sometimes means loading a module for a more up-to-date version of Python.
 
 We have tested this with Python 3.11.7.
 
@@ -82,6 +84,14 @@ The model stores the configuration components and the live info features it was 
 ## Using the tuning strategy
 
 Set the python-based-tuning strategy. This is not designed to be used with any other tuning strategies.
+
+Pass the trained model file (`model.pkl` by default, see `--output-file` of `train.py`) to AutoPas with `setModelFileName()`. 
+In md-flexible, set it with the `model-filename` option, e.g. in the YAML input:
+
+```yaml
+tuning-strategies                :  [python-based-tuning]
+model-filename                   :  /path/to/model.pkl
+```
 
 If using a HPC system, remember to, in the jobscript file, load the up-to-date version of python and activate the virtual environment.
 
