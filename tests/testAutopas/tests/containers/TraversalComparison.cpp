@@ -261,13 +261,6 @@ TEST_P(TraversalComparison, traversalTest) {
   for (const auto &config : generateAllValidConfigurations(interactionType)) {
     SCOPED_TRACE(config.toShortString(false));
 
-    // Todo: Remove this when the AxilrodTeller functor implements SoA
-    if (interactionType == autopas::InteractionTypeOption::triwise and
-        config.dataLayout == autopas::DataLayoutOption::soa) {
-      // SoAs are not yet implemented for triwise traversals/functors.
-      continue;
-    }
-
     std::vector<std::array<double, 3>> calculatedForces;
     Globals calculatedGlobals;
     if (globals) {

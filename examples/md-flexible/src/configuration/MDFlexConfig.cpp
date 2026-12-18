@@ -324,6 +324,10 @@ std::string MDFlexConfig::to_string() const {
         os << "Axilrod-Teller-Muto" << endl;
         break;
       }
+      case FunctorOption3B::at_HWY: {
+        os << "Axilrod-Teller-Muto Highway" << endl;
+        break;
+      }
     }
     printOption(traversalOptions3B);
     printOption(dataLayoutOptions3B);
