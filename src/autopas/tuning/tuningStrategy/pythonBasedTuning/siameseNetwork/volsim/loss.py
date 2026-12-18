@@ -193,7 +193,10 @@ class CorrelationLoss(nn.modules.loss._Loss):
         corrSplit = {}
         if splits:
             for split in splits:
-                idx = np.core.defchararray.find(pathEpoch.astype(str), splits[split]) >= 0
+                # [SCENARIO-CHANGE-TRIGGER] changed: np.core.defchararray.find -> np.char.find (same function)
+                # defchararray no longer exists in current NumPy.
+                #idx = np.core.defchararray.find(pathEpoch.astype(str), splits[split]) >= 0
+                idx = np.char.find(pathEpoch.astype(str), splits[split]) >= 0
                 stacked = np.stack([predEpoch[idx], targEpoch[idx]])
                 if self.corHistoryMode == "pearson":
                     corr = np.corrcoef(stacked)[0,1]

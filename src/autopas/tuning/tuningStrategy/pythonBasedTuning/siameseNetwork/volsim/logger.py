@@ -32,7 +32,11 @@ class Logger(object):
                     raise ValueError("Model directory already exists!")
 
         os.makedirs(self.path)
-        shutil.copy("src/training.py", os.path.join(self.path, "training.py"))
+        # [SCENARIO-CHANGE-TRIGGER] changed: copy the script that was run (our training.py) instead of src/training.py,
+        # which only exists when the script is started from the root of the VolSiM repository.
+        #shutil.copy("src/training.py", os.path.join(self.path, "training.py"))
+        shutil.copy(sys.argv[0], os.path.join(self.path, os.path.basename(sys.argv[0])))
+
 
         self.tfWriter = CustomSummaryWriter(self.path, flush_secs=20)
 
