@@ -27,6 +27,7 @@ This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_ITERATIONS`
 ## LiveInfoLogger
 Creates a CSV file logging the domain characteristics gathered by `LiveInfo` (such as density, homogeneity, and particle distribution statistics) on each iteration.
 This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_LIVEINFO`.
+Note that this comes with a noticeable performance overhead and is therefore not recommended for production runs.
 
 ## OctreeLogger
 Provides `OctreeLogger::logTree(...)` to write an octree's leaf boxes to a `.vtk` file directly, and optional JSON traversal logging during octree traversal when compiled with `-DAUTOPAS_LOG_OCTREE=1`.

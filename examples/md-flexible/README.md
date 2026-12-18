@@ -82,7 +82,9 @@ A combined two-body Lennard-Jones + three-body Axilrod-Teller-Muto simulation (S
 ```bash
  ./md-flexible --yaml-filename 3BodyTest.yaml
 ```
-Triwise options are configured with `functor-3b`, `traversal-3b`, `newton3-3b`, and `data-layout-3b`. Energy tuning (`tuning-metric: energy`) is enabled by default via PMT (`AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON`) using `energy-sensor: rapl` by default; selecting `energy-sensor: likwid` additionally requires an installed LIKWID library and `-DPMT_BUILD_LIKWID=ON`. See the [CMake Options Reference](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/CMakeOptions.md) for all `MD_FLEXIBLE_*` build flags.
+Triwise options are configured with `functor-3b`, `traversal-3b`, `newton3-3b`, and `data-layout-3b`. 
+Energy tuning (`tuning-metric: energy`) is available by default via PMT (`AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON`) using `energy-sensor: rapl` by default; selecting `energy-sensor: likwid` additionally requires an installed LIKWID library and `-DPMT_BUILD_LIKWID=ON`. 
+See the [CMake Options Reference](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/CMakeOptions.md) for all `MD_FLEXIBLE_*` build flags.
 
 To execute md-flexible using MPI run the following command in the build directory:
 ```bash

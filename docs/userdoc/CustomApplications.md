@@ -41,7 +41,7 @@ The critical elements to implement are:
   - `TriwiseFunctor`: `SoAFunctorSingle(soa, newton3)`, `SoAFunctorPair(soa1, soa2, newton3)`, `SoAFunctorTriple(soa1, soa2, soa3, newton3)`, and `SoAFunctorVerlet(soa, indexFirst, neighborList, newton3)`.
   It is possible to omit the SoA methods and avoid their usage by restricting allowed data layouts to `DataLayoutOption::aos` for the corresponding interaction type — e.g., `setAllowedDataLayouts({DataLayoutOption::aos}, InteractionTypeOption::triwise)` (or `InteractionTypeOption::all`; omitting the second argument defaults to `pairwise`).
 - `isVecPatternAllowed()` and `setVecPattern()` (optional, for explicit SIMD functors):
-  Functors supporting multiple SIMD register layouts (such as Google Highway functors) can override these methods to advertise and apply [`VectorizationPatternOption`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/options/VectorizationPatternOption.h) choices during auto-tuning. By default, only `p1xVec` (for SoA) and `NA` (for AoS) are allowed.
+  Functors supporting multiple SIMD register layouts (e.g. `mdLib::LJFunctorHWY`) can override these methods to advertise and apply [`VectorizationPatternOption`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/options/VectorizationPatternOption.h) choices during auto-tuning. By default, only `p1xVec` (for SoA) and `NA` (for AoS) are allowed.
 - `allowsNewton3()` and `allowsNonNewton3()`:
   Indicator functions to tell AutoPas if the functor supports optimizations using Newton's third law of motion.
   Should the functor calculate global forces, e.g. potential energy or virial, this must be implemented in a way that supports a mixture of all supported Newton3 modes within one iteration.
