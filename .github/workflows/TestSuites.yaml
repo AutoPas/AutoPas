@@ -68,8 +68,7 @@ jobs:
           # Define the FULL Matrix, which includes configurations for:
           # 1:   Debug Mode  => Test for subtleties between Debug and Release
           # 2:   Clang with Address sanitizer and without OpenMP.
-          # 3:   Clang with Thread sanitizer. This config has a high (serial) start-up cost per test, so oversubscribing
-          #         the cores is typically faster.
+          # 3:   Clang with Thread sanitizer.
           # 4:   GCC
           # 5:   MPI
           # 6:   Multisite (as AVX + HWY functors not yet supported, compile md-flexible with AutoVec)
@@ -78,10 +77,10 @@ jobs:
           [
             { "name": "Clang-Debug-CompileOnly", "container": "autopas-build-clang", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Debug", "omp": "ON", "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "ompThreads": 2, "oversubscription": 1, "targets": "" },
             { "name": "Clang-Release-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "OFF", "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 1, "oversubscription": 1, "targets": "" },
-            { "name": "Clang-Release-OMP-TSan", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "OFF",  "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 2, "targets": "" },
+            { "name": "Clang-Release-OMP-TSan", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "OFF",  "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 1, "targets": "" },
             { "name": "GCC-Release-OMP", "container": "autopas-build-gcc",    "cc": "gcc",   "cxx": "g++",     "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 1, "targets": "" },
             { "name": "MPI-Release-OMP-ASan", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "ompThreads": 2, "oversubscription": 1, "targets": "runMPITests md-flexible mdFlexTests sph-main-mpi" },
-            { "name": "Clang-OMP-TSan-MultiSite", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "ON",  "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 2, "targets": "mdLibMultiSiteTests mdFlexTests" },
+            { "name": "Clang-OMP-TSan-MultiSite", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "ON",  "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 1, "targets": "mdLibMultiSiteTests mdFlexTests" },
             { "name": "MPI-MultiSite", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "ON", "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 1, "targets": "mdFlexTests" }
           ]
           EOM
@@ -193,6 +192,7 @@ jobs:
             -DAUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=${UseRulesAndFuzzy} \
             -DAUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON \
             -DAUTOPAS_ENABLE_DYNAMIC_CONTAINERS=ON \
+            -DAUTOPAS_GTEST_SHARDS=16 \
             ..
 
           cmake --build . ${target_args:+--target "${target_args[@]}"} --parallel $(nproc)

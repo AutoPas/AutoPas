@@ -53,14 +53,9 @@ if (MD_FLEXIBLE_USE_MPI)
     endif ()
 endif ()
 
-# this cmake module was only introduced in 3.10
-include(GoogleTest)
-# more robust, queries the compiled executable
-gtest_discover_tests(
-        mdFlexTests TEST_PREFIX "mdFlexTests/"
-        # Use PRE_TEST discovery mode to avoid running MPI executable during build
-        # This prevents SIGPIPE errors in CI when sanitizers are enabled
-        DISCOVERY_MODE PRE_TEST
-        PROPERTIES
-            ENVIRONMENT "${LSAN_OPTIONS_STR}"
-)
+if (MD_FLEXIBLE_USE_MPI)
+    set(mdflex_max_shards 1)
+else ()
+    set(mdflex_max_shards 4)
+endif ()
+autopas_add_gtest_target(TARGET mdFlexTests PREFIX "mdFlexTests" MAX_SHARDS ${mdflex_max_shards})
