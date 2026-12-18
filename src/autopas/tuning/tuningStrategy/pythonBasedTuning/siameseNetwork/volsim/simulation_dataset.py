@@ -207,7 +207,10 @@ class SimulationDataset(Dataset):
             coef = self.distanceCoefficients[newPath]
 
             if self.gtDistMode in ["fit1", "fit2"]:
-                dist = np.log((10**coef[0]) * self.distance + 1) / np.log(10**coef[0] + 1)
+                # [SCENARIO-CHANGE-TRIGGER] changed: compute the label in float64. In float32, 10**c * distance + 1 rounds to 1 for c below about -5,
+                # so every label of the sequence became 0. The result is still cast to float32 below.
+                #dist = np.log((10**coef[0]) * self.distance + 1) / np.log(10**coef[0] + 1)
+                dist = np.log((10**coef[0]) * self.distance.astype(np.float64) + 1) / np.log(10**coef[0] + 1)
             else:
                 raise ValueError("Invalid ground truth distance mode")
         else:
