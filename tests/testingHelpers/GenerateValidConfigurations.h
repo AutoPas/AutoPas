@@ -10,6 +10,7 @@
 #include <optional>
 #include <set>
 
+#include "autopas/containers/CompatibleCellSizeFactors.h"
 #include "autopas/options/ContainerOption.h"
 #include "autopas/options/DataLayoutOption.h"
 #include "autopas/options/InteractionTypeOption.h"
@@ -220,13 +221,15 @@ inline std::set<ContainerConfiguration> generateAllValidContainerConfigurations(
     const std::set<autopas::ContainerOption> &allowedContainerOptions = autopas::ContainerOption::getAllOptions(),
     const std::set<double> &allowedCellSizeFactors = {0.5, 1.0, 1.5}) {
   std::set<ContainerConfiguration> containerConfigs;
+  const auto &super1CSFContainers = autopas::compatibleCSFs::allContainersSupportingSuper1CSF();
+  const auto &sub1CSFContainers = autopas::compatibleCSFs::allContainersSupportingSub1CSF();
   for (const auto &containerOption : allowedContainerOptions) {
     for (const auto csf : allowedCellSizeFactors) {
-      const ContainerConfiguration containerConfig{containerOption, csf};
-      // Keep this container configuration only if at least one valid full configuration exists for it.
-      if (containerConfig.generateFullConfig(std::nullopt, /*throwIfNone*/ false).has_value()) {
-        containerConfigs.insert(containerConfig);
+      if ((csf > 1.0 and not super1CSFContainers.contains(containerOption)) or
+          (csf < 1.0 and not sub1CSFContainers.contains(containerOption))) {
+        continue;
       }
+      containerConfigs.insert(ContainerConfiguration{containerOption, csf});
     }
   }
   return containerConfigs;
