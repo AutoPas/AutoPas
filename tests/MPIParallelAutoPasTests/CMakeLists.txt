@@ -26,11 +26,17 @@ target_link_libraries(
     MPI::MPI_CXX
 )
 set(AUTOPAS_TESTS_NUM_MPI_RANKS 3 CACHE STRING "Number of MPI Ranks to run AutoPas tests with.")
+if (CMAKE_VERSION VERSION_GREATER_EQUAL 3.29)
+    set_property(TARGET runMPITests PROPERTY TEST_LAUNCHER ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${AUTOPAS_TESTS_NUM_MPI_RANKS})
+else ()
+    set_property(TARGET runMPITests PROPERTY CROSSCOMPILING_EMULATOR ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${AUTOPAS_TESTS_NUM_MPI_RANKS})
+endif ()
 # Run the entire MPI test binary in a single mpiexec invocation rather than spawning mpiexec per test case via
 # gtest_discover_tests (which otherwise pays MPI + sanitizer startup cost for every single test plus discovery).
+# Passing the target name lets CMake apply TEST_LAUNCHER and CMAKE_CROSSCOMPILING_EMULATOR automatically.
 add_test(
     NAME MPIParallelAutoPasTests
-    COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${AUTOPAS_TESTS_NUM_MPI_RANKS} $<TARGET_FILE:runMPITests>
+    COMMAND runMPITests
 )
 set_tests_properties(
     MPIParallelAutoPasTests
