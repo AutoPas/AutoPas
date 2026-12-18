@@ -12,6 +12,7 @@
 #include "autopas/containers/kokkos/KokkosParticleContainerInterface.h"
 #include "autopas/containers/kokkos/directSum/traversals/DsKokkosTraversalInterface.h"
 #include "autopas/utils/kokkos/KokkosList.h"
+#include "autopas/utils/ArrayMath.h"
 
 namespace autopas {
 
@@ -128,6 +129,8 @@ class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public Ko
   }
 
   [[nodiscard]] TraversalSelectorInfo getTraversalSelectorInfo() const override {
+    using namespace autopas::utils::ArrayMath::literals;
+
     return TraversalSelectorInfo{
         // KokkosDs container can be viewed as 3x3x3 grid with all the halo cells being combined
         {3, 3, 3},

@@ -32,6 +32,15 @@ using HostExecSpace = Kokkos::HostSpace::execution_space;
  */
 using HostMemSpace = HostExecSpace::memory_space;
 
+/**
+ * Sequence of attribute names, e.g. the attributes stored by a KokkosSoA (see KokkosSoA::storedAttributes()).
+ * Unlike std::integer_sequence, it also supports enum types.
+ * @tparam AttributeNames_T Enum naming the attributes, usually Particle_T::AttributeNames.
+ * @tparam Attributes The attribute names.
+ */
+template <typename AttributeNames_T, AttributeNames_T... Attributes>
+struct AttributeSequence {};
+
 }  // namespace autopas::utils::kokkos
 
 #endif

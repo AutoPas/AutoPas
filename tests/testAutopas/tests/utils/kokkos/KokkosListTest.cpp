@@ -4,7 +4,8 @@
  * @date 30.10.2026
  *
  * Currently covered methods of KokkosList: operator<useDeviceView>()(index), addParticle(Particle), resize(size),
- * syncAll<Space>(), modifyAll<Space>(), sync<Space, Attribute>(), modify<Space, Attribute>(), clear(), reset()
+ * syncAll<Space>(), modifyAll<Space>(), sync<Space, Attribute>(), modify<Space, Attribute>(), clear(), reset(),
+ * convertTo<Space, useDeviceView>(DataLayoutOption)
  */
 
 #ifdef AUTOPAS_ENABLE_KOKKOS
@@ -382,6 +383,180 @@ void testAddParticleAliasingAoSOnResize(bool deviceNewest) {
   EXPECT_EQ(deviceParticles(2).operator()<Attr::forceY>(), expectedInserted.fy);
   EXPECT_EQ(deviceParticles(2).operator()<Attr::forceZ>(), expectedInserted.fz);
   EXPECT_EQ(deviceParticles(2).operator()<Attr::ownershipState>(), expectedInserted.state);
+}
+
+/**
+ * Converts a filled list from one data layout to the other and checks that all particles survive the conversion on
+ * the device and on the host. The list's capacity is larger than its size, so the conversion's resize of the target
+ * layout is observable: the target is resized to the capacity, which is kept.
+ * @param from Data layout the list starts with.
+ * @param to Data layout to convert to.
+ */
+void testConvertFilledDevice(autopas::DataLayoutOption from, autopas::DataLayoutOption to) {
+  List list{from, 8};
+  addParticles(list, 0, 4);
+  ASSERT_EQ(list.size(), 4u);
+  ASSERT_EQ(list.getCapacity(), 8u);
+
+  list.syncAll<DeviceExecSpace>();
+
+  list.convertTo<DeviceExecSpace>(to);
+
+  EXPECT_EQ(list.getActiveDataLayout(), to);
+  // The target layout is resized to the capacity, so the capacity is preserved across the conversion. Only the
+  // particles [0, size) are converted; the slots [size, capacity) are uninitialized.
+  EXPECT_EQ(list.getCapacity(), 8u);
+  expectDeviceExtents(list, 8);
+
+  expectDeviceStorage(list, 4);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 4), 0);
+
+  list.syncAll<HostExecSpace>();
+  for (size_t i = 0; i < 4; ++i) {
+    expectOnHost(list, i);
+  }
+}
+
+/**
+ * Converts a list whose device side holds the newest data. The conversion has to pick up the device modifications
+ * via its pre-conversion syncs, otherwise the stale host values would be converted.
+ * @param from Data layout the list starts with.
+ * @param to Data layout to convert to.
+ */
+void testConvertDeviceNewest(autopas::DataLayoutOption from, autopas::DataLayoutOption to) {
+  const float offset = 1000.f;
+
+  List list{from, 4};
+  addParticles(list, 0, 4);
+
+  // The device has to be up to date before it may be marked as modified. Otherwise, DualView::modify() aborts.
+  list.syncAll<DeviceExecSpace>();
+  overwriteOnDevice(list, 4, offset);
+  list.modifyAll<DeviceExecSpace>();
+
+  list.convertTo<DeviceExecSpace>(to);
+
+  EXPECT_EQ(list.getActiveDataLayout(), to);
+
+  expectDeviceStorage(list, 4, offset);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 4, offset), 0);
+
+  list.syncAll<HostExecSpace>();
+  for (size_t i = 0; i < 4; ++i) {
+    expectOnHost(list, i, offset);
+  }
+}
+
+/**
+ * Converts a list on the host with useDeviceView = false, so the conversion kernel reads and writes the host views.
+ * @param from Data layout the list starts with.
+ * @param to Data layout to convert to.
+ * @param deviceNewest If true, all particles are first overwritten on the device, so the pre-conversion sync has to
+ *                     pull the device data to the host before the conversion kernel reads it.
+ */
+void testConvertHostSide(autopas::DataLayoutOption from, autopas::DataLayoutOption to, bool deviceNewest) {
+  const float offset = 1000.f;
+  const float storedOffset = deviceNewest ? offset : 0.f;
+
+  List list{from, 4};
+  addParticles(list, 0, 4);
+
+  if (deviceNewest) {
+    // The device has to be up to date before it may be marked as modified. Otherwise, DualView::modify() aborts.
+    list.syncAll<DeviceExecSpace>();
+    overwriteOnDevice(list, 4, offset);
+    list.modifyAll<DeviceExecSpace>();
+  }
+
+  list.convertTo<HostExecSpace, false>(to);
+
+  EXPECT_EQ(list.getActiveDataLayout(), to);
+
+  for (size_t i = 0; i < 4; ++i) {
+    expectOnHost(list, i, storedOffset);
+  }
+
+  list.syncAll<DeviceExecSpace>();
+  expectDeviceStorage(list, 4, storedOffset);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 4, storedOffset), 0);
+}
+
+/**
+ * Converts a list to the other layout and back again, checking the data after each hop. Between the conversions,
+ * particles are added, which grow the newly active layout.
+ * @param first Data layout the list starts with.
+ * @param second Data layout of the first conversion.
+ */
+void testConvertRoundTrip(autopas::DataLayoutOption first, autopas::DataLayoutOption second) {
+  List list{first, 4};
+  addParticles(list, 0, 4);
+  list.syncAll<DeviceExecSpace>();
+
+  list.convertTo<DeviceExecSpace>(second);
+  EXPECT_EQ(list.getActiveDataLayout(), second);
+  expectDeviceStorage(list, 4);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 4), 0);
+
+  // The list has to be usable afterwards: addParticle() grows the newly active layout.
+  addParticles(list, 4, 6);
+  EXPECT_EQ(list.size(), 6u);
+
+  list.syncAll<DeviceExecSpace>();
+  expectDeviceStorage(list, 6);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 6), 0);
+
+  list.convertTo<DeviceExecSpace>(first);
+  EXPECT_EQ(list.getActiveDataLayout(), first);
+  expectDeviceStorage(list, 6);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 6), 0);
+}
+
+/**
+ * Checks the DualView sync flags after a conversion. The new active layout has to be marked as modified on the device,
+ * so that exactly one sync to the host picks up the converted data. The old layout was only read, so it must not carry
+ * any flags: a stale flag would be cleared by a sync that never happens or would trigger spurious syncs.
+ * @param from Data layout the list starts with.
+ * @param to Data layout to convert to.
+ */
+void testConvertFlags(autopas::DataLayoutOption from, autopas::DataLayoutOption to) {
+  if constexpr (hostAndDeviceShareMemory) {
+    GTEST_SKIP() << "Host and device share memory, so DualView sync flags are no-ops.";
+  }
+
+  List list{from, 4};
+  addParticles(list, 0, 4);
+  list.syncAll<DeviceExecSpace>();
+
+  list.convertTo<DeviceExecSpace>(to);
+
+  // The new active layout was written on the device, so it is modified on the device.
+  if (to == autopas::DataLayoutOption::soa) {
+    EXPECT_TRUE(list.getSoA().template getView<Attr::id>().need_sync_host());
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_device());
+  } else {
+    EXPECT_TRUE(list.getAoS().getView().need_sync_host());
+    EXPECT_FALSE(list.getAoS().getView().need_sync_device());
+  }
+
+  // The old layout was only read during the conversion, so it must not carry any flags.
+  if (from == autopas::DataLayoutOption::soa) {
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_host());
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_device());
+  } else {
+    EXPECT_FALSE(list.getAoS().getView().need_sync_host());
+    EXPECT_FALSE(list.getAoS().getView().need_sync_device());
+  }
+
+  // Exactly one sync to the host has to clear all flags of the new active layout.
+  list.syncAll<HostExecSpace>();
+
+  if (to == autopas::DataLayoutOption::soa) {
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_host());
+    EXPECT_FALSE(list.getSoA().template getView<Attr::id>().need_sync_device());
+  } else {
+    EXPECT_FALSE(list.getAoS().getView().need_sync_host());
+    EXPECT_FALSE(list.getAoS().getView().need_sync_device());
+  }
 }
 
 }  // namespace
@@ -818,5 +993,177 @@ TEST_F(KokkosListTest, testResetAoSHost) { testResetHost(autopas::DataLayoutOpti
 TEST_F(KokkosListTest, testResetSoADevice) { testResetDevice(autopas::DataLayoutOption::soa); }
 
 TEST_F(KokkosListTest, testResetAoSDevice) { testResetDevice(autopas::DataLayoutOption::aos); }
+
+/* The following tests cover the conversion between the data layouts */
+
+/**
+ * Tests that convertTo() with the currently active data layout is a no-op: no data, size, or capacity changes.
+ */
+TEST_F(KokkosListTest, testConvertSameLayoutSoA) {
+  List list{autopas::DataLayoutOption::soa, 4};
+  addParticles(list, 0, 4);
+  list.syncAll<DeviceExecSpace>();
+
+  list.convertTo<DeviceExecSpace>(autopas::DataLayoutOption::soa);
+
+  EXPECT_EQ(list.getActiveDataLayout(), autopas::DataLayoutOption::soa);
+  EXPECT_EQ(list.size(), 4u);
+  EXPECT_EQ(list.getCapacity(), 4u);
+  expectDeviceStorage(list, 4);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 4), 0);
+}
+
+TEST_F(KokkosListTest, testConvertSameLayoutAoS) {
+  List list{autopas::DataLayoutOption::aos, 4};
+  addParticles(list, 0, 4);
+  list.syncAll<DeviceExecSpace>();
+
+  list.convertTo<DeviceExecSpace>(autopas::DataLayoutOption::aos);
+
+  EXPECT_EQ(list.getActiveDataLayout(), autopas::DataLayoutOption::aos);
+  EXPECT_EQ(list.size(), 4u);
+  EXPECT_EQ(list.getCapacity(), 4u);
+  expectDeviceStorage(list, 4);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 4), 0);
+}
+
+/**
+ * Tests that a conversion from SoA to AoS transfers all particles to the device views of the AoS layout.
+ */
+TEST_F(KokkosListTest, testConvertSoAToAoSDevice) {
+  testConvertFilledDevice(autopas::DataLayoutOption::soa, autopas::DataLayoutOption::aos);
+}
+
+/**
+ * Tests that a conversion from AoS to SoA transfers all particles to the device views of the SoA layout.
+ */
+TEST_F(KokkosListTest, testConvertAoSToSoADevice) {
+  testConvertFilledDevice(autopas::DataLayoutOption::aos, autopas::DataLayoutOption::soa);
+}
+
+/**
+ * Tests that a conversion picks up modifications that were only made on the device, for both directions. Otherwise,
+ * the stale host values would be converted.
+ */
+TEST_F(KokkosListTest, testConvertSoAToAoSDeviceNewest) {
+  testConvertDeviceNewest(autopas::DataLayoutOption::soa, autopas::DataLayoutOption::aos);
+}
+
+TEST_F(KokkosListTest, testConvertAoSToSoADeviceNewest) {
+  testConvertDeviceNewest(autopas::DataLayoutOption::aos, autopas::DataLayoutOption::soa);
+}
+
+/**
+ * Tests a host-side conversion with useDeviceView = false, for both directions.
+ */
+TEST_F(KokkosListTest, testConvertSoAToAoSHost) {
+  testConvertHostSide(autopas::DataLayoutOption::soa, autopas::DataLayoutOption::aos, false);
+}
+
+TEST_F(KokkosListTest, testConvertAoSToSoAHost) {
+  testConvertHostSide(autopas::DataLayoutOption::aos, autopas::DataLayoutOption::soa, false);
+}
+
+/**
+ * Same as the host-side conversions above, but the device holds the newest data, which the pre-conversion sync has to
+ * pull to the host before the conversion kernel reads it.
+ */
+TEST_F(KokkosListTest, testConvertSoAToAoSHostDeviceNewest) {
+  testConvertHostSide(autopas::DataLayoutOption::soa, autopas::DataLayoutOption::aos, true);
+}
+
+TEST_F(KokkosListTest, testConvertAoSToSoAHostDeviceNewest) {
+  testConvertHostSide(autopas::DataLayoutOption::aos, autopas::DataLayoutOption::soa, true);
+}
+
+/**
+ * Tests round trips SoA -> AoS -> SoA and AoS -> SoA -> AoS, including adding particles to the newly active layout
+ * in between.
+ */
+TEST_F(KokkosListTest, testConvertRoundTripSoAToAoSToSoA) {
+  testConvertRoundTrip(autopas::DataLayoutOption::soa, autopas::DataLayoutOption::aos);
+}
+
+TEST_F(KokkosListTest, testConvertRoundTripAoSToSoAToAoS) {
+  testConvertRoundTrip(autopas::DataLayoutOption::aos, autopas::DataLayoutOption::soa);
+}
+
+/**
+ * Tests that converting an empty list works and that the list is usable in the new layout afterwards.
+ */
+TEST_F(KokkosListTest, testConvertEmpty) {
+  List list{autopas::DataLayoutOption::soa, 0};
+
+  list.convertTo<DeviceExecSpace>(autopas::DataLayoutOption::aos);
+
+  EXPECT_EQ(list.getActiveDataLayout(), autopas::DataLayoutOption::aos);
+  EXPECT_EQ(list.size(), 0u);
+  EXPECT_EQ(list.getCapacity(), 0u);
+  expectDeviceExtents(list, 0);
+
+  addParticles(list, 0, 2);
+  EXPECT_EQ(list.size(), 2u);
+  EXPECT_EQ(list.getCapacity(), 2u);
+
+  list.syncAll<DeviceExecSpace>();
+  expectDeviceStorage(list, 2);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 2), 0);
+}
+
+/**
+ * Tests the DualView sync flags after a conversion, for both directions.
+ */
+TEST_F(KokkosListTest, testConvertFlagsSoAToAoS) {
+  testConvertFlags(autopas::DataLayoutOption::soa, autopas::DataLayoutOption::aos);
+}
+
+TEST_F(KokkosListTest, testConvertFlagsAoSToSoA) {
+  testConvertFlags(autopas::DataLayoutOption::aos, autopas::DataLayoutOption::soa);
+}
+
+/**
+ * An invalid DataLayoutOption has to be rejected by convertTo() without changing the list.
+ */
+TEST_F(KokkosListTest, testConvertInvalidLayout) {
+  // The EXPECT_THROW below requires throwing behavior, which other tests may have changed globally.
+  autopas::utils::ExceptionHandler::setBehavior(autopas::utils::ExceptionBehavior::throwException);
+
+  List list{autopas::DataLayoutOption::soa, 4};
+  addParticles(list, 0, 2);
+
+  EXPECT_THROW(list.convertTo<DeviceExecSpace>(autopas::DataLayoutOption{}),
+               autopas::utils::ExceptionHandler::AutoPasException);
+
+  // The list is unchanged.
+  EXPECT_EQ(list.getActiveDataLayout(), autopas::DataLayoutOption::soa);
+  EXPECT_EQ(list.size(), 2u);
+  EXPECT_EQ(list.getCapacity(), 4u);
+}
+
+/**
+ * Tests that reset() after a conversion deallocates the views of the newly active layout and that the list is usable
+ * in this layout afterwards.
+ */
+TEST_F(KokkosListTest, testConvertThenReset) {
+  List list{autopas::DataLayoutOption::soa, 4};
+  addParticles(list, 0, 2);
+  list.syncAll<DeviceExecSpace>();
+
+  list.convertTo<DeviceExecSpace>(autopas::DataLayoutOption::aos);
+  ASSERT_EQ(list.getActiveDataLayout(), autopas::DataLayoutOption::aos);
+
+  list.reset();
+
+  EXPECT_EQ(list.size(), 0u);
+  EXPECT_EQ(list.getCapacity(), 0u);
+  expectDeviceExtents(list, 0);
+
+  addParticles(list, 0, 3);
+  EXPECT_EQ(list.size(), 3u);
+
+  list.syncAll<DeviceExecSpace>();
+  expectDeviceStorage(list, 3);
+  EXPECT_EQ(countDeviceMismatches(list, 0, 3), 0);
+}
 
 #endif

@@ -11,6 +11,7 @@
 #include <Kokkos_Core.hpp>
 
 #include "KokkosAoS.h"
+#include "KokkosDataLayoutConverter.h"
 #include "KokkosSoA.h"
 #include "autopas/options/DataLayoutOption.h"
 #include "autopas/utils/ExceptionHandler.h"
@@ -170,6 +171,50 @@ class KokkosList {
     }
     utils::ExceptionHandler::exception("KokkosList::modifyAll(): invalid data layout {}",
                                        static_cast<int>(_activeDataLayout));
+  }
+
+  /**
+   * Converts the list's data to the given target data layout and makes it the active layout.
+   * Both layouts are synced to the given execution space first, so the conversion always reads the newest data
+   * regardless of which side was modified last. The target layout is allocated with the current capacity, but only
+   * the particles [0, size()) are converted; the slots [size(), capacity) are uninitialized.
+   * @tparam ExecSpace_T Execution space the conversion runs in.
+   * @tparam useDeviceView If true, the conversion reads and writes the device views, otherwise the host views.
+   * @param targetLayout Data layout to convert to. Must differ from the active layout.
+   */
+  template <typename ExecSpace_T, bool useDeviceView = true>
+  void convertTo(DataLayoutOption targetLayout) {
+    if (targetLayout == _activeDataLayout) {
+      return;
+    }
+
+    _aos.template sync<ExecSpace_T>();
+    _soa.template syncAll<ExecSpace_T>();
+
+    switch (targetLayout) {
+      case DataLayoutOption::aos: {
+        _aos.resize(_capacity);
+        _aos.template sync<ExecSpace_T>();
+        KokkosDataLayoutConverter::convert<ExecSpace_T, useDeviceView>(
+            _soa, _aos, size(), Particle_T::KokkosSoAArraysType::storedAttributes());
+        _aos.template modify<ExecSpace_T>();
+        break;
+      }
+      case DataLayoutOption::soa: {
+        _soa.resize(_capacity);
+        _soa.template syncAll<ExecSpace_T>();
+        KokkosDataLayoutConverter::convert<ExecSpace_T, useDeviceView>(
+            _aos, _soa, size(), Particle_T::KokkosSoAArraysType::storedAttributes());
+        _soa.template modifyAll<ExecSpace_T>();
+        break;
+      }
+      default: {
+        utils::ExceptionHandler::exception("KokkosList::convertTo(): invalid data layout {}",
+                                       static_cast<int>(_activeDataLayout));
+      }
+    }
+
+    _activeDataLayout = targetLayout;
   }
 
   /**

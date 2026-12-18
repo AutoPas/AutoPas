@@ -46,6 +46,16 @@ class KokkosSoA {
   using Type = std::tuple<Kokkos::DualView<AttributeTypes, DeviceExecSpace::device_type>...>;
 
   /**
+   * The attribute names stored by this SoA, in column order, e.g. to iterate over all stored attributes.
+   * @return Sequence of the stored attribute names.
+   */
+  static constexpr auto storedAttributes() {
+    return []<size_t... Col>(std::index_sequence<Col...>) {
+      return AttributeSequence<AttributeNames_T, attributeOf<Col>()...>{};
+    }(Columns{});
+  }
+
+  /**
    * Operator to access the data of the requested particle attribute at the given position.
    * @tparam Attribute Attribute name
    * @tparam useDeviceView Flag to choose whether Kokkos should access the device-side memory

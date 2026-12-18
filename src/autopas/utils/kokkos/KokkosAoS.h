@@ -24,7 +24,7 @@ namespace autopas::utils::kokkos {
  * @tparam Particle_T The particle type to check
  */
 template <typename Particle_T>
-inline constexpr bool isKokkosCompatibleParticle = std::is_trivially_copyable_v<Particle_T>;
+inline constexpr bool isKokkosCompatibleParticle = std::is_trivially_copyable_v<Particle_T> and requires {typename Particle_T::KokkosSoAArraysType;};
 
 /**
  * Kokkos version of the Array of Structure Particle Vector
