@@ -95,8 +95,6 @@ Command: `./outToCsvForPandas.py [hardware={name of hardware}] [path/To//Output/
 
 ## Performance Measurements
 
-### measurePerf.sh
-
 ### plotScript.gp
 
 ### strongscaling.sh

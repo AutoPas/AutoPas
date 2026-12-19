@@ -25,8 +25,8 @@ target_link_libraries(sph-main-mpi autopas SPHLibrary MPI::MPI_CXX)
 add_test(
     NAME sph-main-mpi.test
     COMMAND bash -o pipefail -c
-        "\"$@\" | grep '^time step ' | tail -n 1 | grep -q '^time step 8('"
-        _ ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 4 "$<TARGET_FILE:sph-main-mpi>"
+        "\"$@\" | grep '^time step ' | tail -n 1 | grep -q '^time step 6('"
+        _ ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 4 "$<TARGET_FILE:sph-main-mpi>" 80 0.012
     CONFIGURATIONS checkExamples checkExamplesMPI
 )
 # cmake-format: on

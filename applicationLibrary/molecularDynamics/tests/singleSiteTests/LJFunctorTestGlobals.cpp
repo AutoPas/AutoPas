@@ -426,15 +426,15 @@ TYPED_TEST_P(LJFunctorTestGlobals, testSoAFunctorGlobalsVerlet) {
   using FuncType = TypeParam;
   using TestType = LJFunctorTestGlobals<FuncType>;
 
-  for (const auto vecPattern : TestType::getSupportedVecPatterns()) {
-    for (bool mixedNewton3FunctorCalls : {false, true}) {
-      for (size_t additionalDummyParticles = 0; additionalDummyParticles < 30; additionalDummyParticles += 5) {
-        for (typename TestType::where_type where : {TestType::inside, TestType::boundary, TestType::outside}) {
-          for (bool newton3 : {false, true}) {
-            for (uint64_t numParticleReplicas : {1, 2}) {
-              this->testSoAGlobals(where, newton3, TestType::verlet, additionalDummyParticles, numParticleReplicas,
-                                   mixedNewton3FunctorCalls, vecPattern);
-            }
+  // Different vectorization patterns are not supported for SoAFunctorVerlet.
+  constexpr auto vecPattern = autopas::VectorizationPatternOption::p1xVec;
+  for (bool mixedNewton3FunctorCalls : {false, true}) {
+    for (size_t additionalDummyParticles = 0; additionalDummyParticles < 30; additionalDummyParticles += 5) {
+      for (typename TestType::where_type where : {TestType::inside, TestType::boundary, TestType::outside}) {
+        for (bool newton3 : {false, true}) {
+          for (uint64_t numParticleReplicas : {1, 2}) {
+            this->testSoAGlobals(where, newton3, TestType::verlet, additionalDummyParticles, numParticleReplicas,
+                                 mixedNewton3FunctorCalls, vecPattern);
           }
         }
       }
