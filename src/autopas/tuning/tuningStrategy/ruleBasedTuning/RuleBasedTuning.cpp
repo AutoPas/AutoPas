@@ -59,7 +59,7 @@ void RuleBasedTuning::addEvidence(const Configuration &configuration, const Evid
 #endif
 }
 
-bool RuleBasedTuning::reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
+void RuleBasedTuning::reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
                             const EvidenceCollection &evidenceCollection) {
 #ifdef AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING
   if (_verifyModeEnabled and _tuningTime > 0) {
@@ -81,9 +81,6 @@ bool RuleBasedTuning::reset(size_t iteration, size_t tuningPhase, std::vector<Co
   _lastApplicableConfigurationOrders.clear();
   applyRules(configQueue);
 #endif
-
-  // RuleBasedTuning does no intentional config wipes to stop the tuning phase
-  return false;
 }
 
 long RuleBasedTuning::getLifetimeWouldHaveSkippedTuningTime() const { return _wouldHaveSkippedTuningTimeLifetime; }

@@ -192,7 +192,9 @@ class LogicHandler {
       // If velocity method estimate exceeds upper bound, set the rebuild frequency to the user defined value.
       // This is done because we currently use the user defined rebuild frequency as the upper bound to avoid expensive
       // buffer interactions.
-      _tuningManager->setRebuildFrequency(std::min(userProvidedRF, rebuildFrequencyEstimate));
+      // The lower bound is one, as the lists cannot be rebuilt more than once per iteration. It also catches an
+      // estimate of zero, e.g. from a skin of zero, which the tuners would divide by.
+      _tuningManager->setRebuildFrequency(std::max(1.0, std::min(userProvidedRF, rebuildFrequencyEstimate)));
     }
 #endif
     bool doDataStructureUpdate = not neighborListsAreValid();

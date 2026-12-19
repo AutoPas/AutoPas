@@ -10,7 +10,6 @@
 
 #include "autopas/options/ExtrapolationMethodOption.h"
 #include "autopas/options/InteractionTypeOption.h"
-#include "autopas/utils/WrapMPI.h"
 
 namespace autopas {
 
@@ -74,9 +73,5 @@ struct TuningStrategyFactoryInfo {
    * Weight for maxDensity in the calculation for bucket distribution.
    */
   double mpiTuningWeightForMaxDensity{0.0};
-  /**
-   * MPI Communicator used within AutoPas.
-   */
-  AutoPas_MPI_Comm autopasMpiCommunicator{AUTOPAS_MPI_COMM_NULL};
 };
 }  // namespace autopas

@@ -37,7 +37,7 @@ class TuningStrategyLogger final : public TuningStrategyInterface {
   bool optimizeSuggestions(std::vector<Configuration> &configQueue,
                            const EvidenceCollection &evidenceCollection) override;
 
-  bool reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
+  void reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
              const autopas::EvidenceCollection &evidenceCollection) override;
 
   [[nodiscard]] bool needsLiveInfo() const override;

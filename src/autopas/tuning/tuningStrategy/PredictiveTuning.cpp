@@ -357,7 +357,7 @@ bool PredictiveTuning::optimizeSuggestions(std::vector<Configuration> &configQue
   return false;
 }
 
-bool PredictiveTuning::reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
+void PredictiveTuning::reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
                              const EvidenceCollection &evidenceCollection) {
   // collect all configurations that were not tested for too long
   for (const auto &conf : configQueue) {
@@ -374,7 +374,7 @@ bool PredictiveTuning::reset(size_t iteration, size_t tuningPhase, std::vector<C
   const auto predictions = calculatePredictions(iteration, tuningPhase, configQueue, evidenceCollection);
   // if there is not enough data to make any predictions yet do nothing.
   if (predictions.empty()) {
-    return false;
+    return;
   }
   // find the best prediction
   const auto &[bestConf, bestPrediction] =
@@ -415,9 +415,6 @@ bool PredictiveTuning::reset(size_t iteration, size_t tuningPhase, std::vector<C
 
   // Then, insert all worthy configurations so that the most promising is now at the back of the fifo queue.
   configQueue.insert(configQueue.end(), worthyConfigurations.begin(), worthyConfigurations.end());
-
-  // PredictiveTuning does no intentional config wipes to stop the tuning phase
-  return false;
 }
 
 void PredictiveTuning::addEvidence(const Configuration &configuration, const Evidence & /*evidence*/) {
