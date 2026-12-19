@@ -58,12 +58,13 @@ class Newton3Option : public Option<Newton3Option> {
    * Provides a way to iterate over the possible choices of TraversalOption.
    * @return map option -> string representation
    */
-  static std::map<Newton3Option, std::string> getOptionNames() {
-    return {
+  static const std::map<Newton3Option, std::string> &getOptionNames() {
+    static const std::map<Newton3Option, std::string> optionNames{
         {Newton3Option::disabled, "disabled"},
         {Newton3Option::enabled, "enabled"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};

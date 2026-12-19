@@ -148,13 +148,14 @@ class MembershipFunctionOption : public Option<MembershipFunctionOption> {
    * Provides a way to iterate over the possible choices of DefuzzificationMethod.
    * @return map option -> string representation
    */
-  static std::map<MembershipFunctionOption, std::string> getOptionNames() {
-    return {
+  static const std::map<MembershipFunctionOption, std::string> &getOptionNames() {
+    static const std::map<MembershipFunctionOption, std::string> optionNames{
         {MembershipFunctionOption::Triangle, "Triangle"},           {MembershipFunctionOption::Trapezoid, "Trapezoid"},
         {MembershipFunctionOption::Gaussian, "Gaussian"},           {MembershipFunctionOption::Sigmoid, "Sigmoid"},
         {MembershipFunctionOption::SigmoidFinite, "SigmoidFinite"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};

@@ -57,10 +57,11 @@ class BoundaryTypeOption : public autopas::Option<BoundaryTypeOption> {
    * Provides a way to iterate over the possible choices of TuningStrategy.
    * @return map option -> string representation
    */
-  static std::map<BoundaryTypeOption, std::string> getOptionNames() {
-    return {{BoundaryTypeOption::periodic, "periodic"},
-            {BoundaryTypeOption::reflective, "reflective"},
-            {BoundaryTypeOption::none, "none"}};
+  static const std::map<BoundaryTypeOption, std::string> &getOptionNames() {
+    static const std::map<BoundaryTypeOption, std::string> optionNames{{BoundaryTypeOption::periodic, "periodic"},
+                                                                       {BoundaryTypeOption::reflective, "reflective"},
+                                                                       {BoundaryTypeOption::none, "none"}};
+    return optionNames;
   }
 
  private:

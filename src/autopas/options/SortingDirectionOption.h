@@ -66,13 +66,14 @@ class SortingDirectionOption : public Option<SortingDirectionOption> {
    * Provides a way to iterate over the possible choices of SortingDirectionOption.
    * @return map option -> string representation
    */
-  static std::map<SortingDirectionOption, std::string> getOptionNames() {
-    return {
+  static const std::map<SortingDirectionOption, std::string> &getOptionNames() {
+    static const std::map<SortingDirectionOption, std::string> optionNames{
         {SortingDirectionOption::corner, "Corner"},
         {SortingDirectionOption::edge, "Edge"},
         {SortingDirectionOption::face, "Face"},
     };
-  };
+    return optionNames;
+  }
 
   /**
    * Classifies a normalized sortingDirection by its number of zero components.

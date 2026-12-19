@@ -100,8 +100,8 @@ class TuningStrategyOption : public Option<TuningStrategyOption> {
    * Provides a way to iterate over the possible choices of TuningStrategy.
    * @return map option -> string representation
    */
-  static std::map<TuningStrategyOption, std::string> getOptionNames() {
-    return {
+  static const std::map<TuningStrategyOption, std::string> &getOptionNames() {
+    static const std::map<TuningStrategyOption, std::string> optionNames{
         {TuningStrategyOption::fullSearch, "full-Search"},
         {TuningStrategyOption::randomSearch, "random-Search"},
         {TuningStrategyOption::predictiveTuning, "predictive-tuning"},
@@ -112,6 +112,7 @@ class TuningStrategyOption : public Option<TuningStrategyOption> {
         {TuningStrategyOption::sortByName, "sort-by-name"},
         {TuningStrategyOption::mpiDivideAndConquer, "mpi-divide-and-conquer"},
     };
+    return optionNames;
   }
 
  private:

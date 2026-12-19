@@ -58,12 +58,13 @@ class DataLayoutOption : public Option<DataLayoutOption> {
    * Provides a way to iterate over the possible choices of TraversalOption.
    * @return map option -> string representation
    */
-  static std::map<DataLayoutOption, std::string> getOptionNames() {
-    return {
+  static const std::map<DataLayoutOption, std::string> &getOptionNames() {
+    static const std::map<DataLayoutOption, std::string> optionNames{
         {DataLayoutOption::aos, "AoS"},
         {DataLayoutOption::soa, "SoA"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};

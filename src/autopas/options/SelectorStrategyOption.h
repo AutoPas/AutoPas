@@ -62,13 +62,14 @@ class SelectorStrategyOption : public Option<SelectorStrategyOption> {
    * Provides a way to iterate over the possible choices of TraversalOption.
    * @return map option -> string representation
    */
-  static std::map<SelectorStrategyOption, std::string> getOptionNames() {
-    return {
+  static const std::map<SelectorStrategyOption, std::string> &getOptionNames() {
+    static const std::map<SelectorStrategyOption, std::string> optionNames{
         {SelectorStrategyOption::fastestAbs, "Fastest-Absolute-Value"},
         {SelectorStrategyOption::fastestMean, "Fastest-Mean-Value"},
         {SelectorStrategyOption::fastestMedian, "Fastest-Median-Value"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};
