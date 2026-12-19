@@ -75,8 +75,15 @@ TEST_P(AutoPasAllContainersTest, addParticlesTest) {
  * a) No particle is moved, i.e. every particle is still stored at the same address.
  * b) Exactly the deleted particles are dummies.
  * c) updateContainer() removes the dummies.
+ * @note The test is currently excluded for dynamic rebuilding with fast particles buffer as it ignores the user defined
+ * rebuild frequency and this test requires rebuilding at every iteration.
  */
 TEST_P(AutoPasAllContainersTest, deleteParticleOnlyMarksTest) {
+#ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
+  GTEST_SKIP_(
+      "This test relies on a fixed rebuild frequency of 1, which the dynamic rebuilding with fast particles doesn't "
+      "support.");
+#endif
   /// Config
   // Particles 0-3 are stored in the container, 4-6 in the buffer for owned particles, and 7-9 in the buffer for halo
   // particles. In each group, the first particle is deleted via a reference to it and the second via an iterator.

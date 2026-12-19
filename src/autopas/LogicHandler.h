@@ -5,6 +5,7 @@
  */
 
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <limits>
 #include <memory>
@@ -32,6 +33,7 @@
 #include "autopas/utils/Timer.h"
 #include "autopas/utils/TraceTimer.h"
 #include "autopas/utils/WrapOpenMP.h"
+#include "autopas/utils/fastParticlesBufferRebuild/FPBRebuildDecider.h"
 #include "autopas/utils/logging/FLOPLogger.h"
 #include "autopas/utils/logging/IterationLogger.h"
 #include "autopas/utils/logging/IterationMeasurements.h"
@@ -76,7 +78,8 @@ class LogicHandler {
         _soaSortingThresholdFallback(soaSortingThresholdFallback),
         _iterationLogger(outputSuffix,
                          std::any_of(tunerManager->getAutoTuners().begin(), tunerManager->getAutoTuners().end(),
-                                     [](const auto &tuner) { return tuner.second->canMeasureEnergy(); })),
+                                     [](const auto &tuner) { return tuner.second->canMeasureEnergy(); }),
+                         _usingDynamicRebuildingWithFPB),
         _flopLogger(outputSuffix),
         _liveInfoLogger(outputSuffix) {
     using namespace autopas::utils::ArrayMath::literals;
@@ -100,6 +103,11 @@ class LogicHandler {
     const auto interactionLengthInv = 1. / interactionLength;
     const auto boxLengthWithHalo = logicHandlerInfo.boxMax - logicHandlerInfo.boxMin + (2 * interactionLength);
     initSpatialLocks(boxLengthWithHalo, interactionLengthInv);
+#ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
+    AutoPasLog(WARN,
+               "The rebuildFrequency value {} is ignored when using dynamic rebuilding with fast particles buffer.",
+               rebuildFrequency);
+#endif
   }
 
   /**
@@ -167,35 +175,50 @@ class LogicHandler {
    * @copydoc AutoPas::updateContainer()
    */
   std::vector<Particle_T> updateContainer() {
+#ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
+    // Adding accumulated remainder traversal time from previous iteration to FPBRebuildDecider
+    if (not _isRebuildIteration) {
+      _rebuildDecider.afterRemainderTraversal(_totalRemainderTraversalTimeCurrentIter, getNumberOfParticlesInBuffers());
+      _totalRemainderTraversalTimeCurrentIter = 0;
+    }
+#endif
     ++_iteration;
 
-#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+    // For standard dynamic rebuilding, we check first if a particle has moved more than half the skin
+    // distance and if so, we set the dynamic rebuild flag to true.
     this->checkNeighborListsInvalidDoDynamicRebuild();
 
+    bool doDataStructureUpdate = not neighborListsAreValid();
+
+#ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
+    if (not doDataStructureUpdate) {
+      // Adding fast particles, i.e. particles that have already moved more than halfSkin, to the buffer.
+      this->addFastParticlesToBuffer();
+
+      long const currentNumParticlesBuffer = getNumberOfParticlesInBuffers();
+      // Updating the number of particles in the buffer in FPBRebuildDecider so that rebuild decision can be taken.
+      _rebuildDecider.updateBufferEstimate(currentNumParticlesBuffer);
+
+      // Check for dynamic rebuilding condition only if there are particles in the buffer.
+      if (currentNumParticlesBuffer > 0) {
+        _doDynamicRebuild = _rebuildDecider.requiresRebuild(_stepsSinceLastListRebuild);
+        doDataStructureUpdate = not neighborListsAreValid();
+      }
+    } else {
+      // Required to compute the particle buffer increase of the current iteration
+      _rebuildDecider.updateBufferEstimate(getNumberOfParticlesInBuffers());
+    }
+#endif
+
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
     if (_tuningManager->isStartOfTuningPhase(_iteration)) {
       _numRebuildsInNonTuningPhase = 0;
     }
-
-    // Rebuild frequency estimation should be triggered early in the tuning phase.
-    // This is necessary because runtime prediction for each trial configuration
-    // depends on the rebuild frequency.
-    // To avoid the influence of poorly initialized velocities at the start of the simulation,
-    // the rebuild frequency is estimated at iteration corresponding to the last sample of the first configuration.
-    // The rebuild frequency estimated here is then reused for the remainder of the tuning phase.
+    // Estimating rebuild frequency to be used by Auto-tuners to weight rebuild and non-rebuild samples.
     if (_tuningManager->inFirstConfigurationLastSample(_iteration)) {
-      // Fetch the needed information for estimating the rebuild frequency from _logicHandlerInfo
-      // and estimate the current rebuild frequency using the velocity method.
-      double rebuildFrequencyEstimate =
-          getVelocityMethodRFEstimate(_logicHandlerInfo.verletSkin, _logicHandlerInfo.deltaT);
-      double userProvidedRF = static_cast<double>(_neighborListRebuildFrequency);
-      // The user defined rebuild frequency is considered as the upper bound.
-      // If velocity method estimate exceeds upper bound, set the rebuild frequency to the user defined value.
-      // This is done because we currently use the user defined rebuild frequency as the upper bound to avoid expensive
-      // buffer interactions.
-      _tuningManager->setRebuildFrequency(std::min(userProvidedRF, rebuildFrequencyEstimate));
+      estimateTunerRebFreqWeight();
     }
 #endif
-    bool doDataStructureUpdate = not neighborListsAreValid();
 
     if (_tuningManager->tuningPhaseJustFinished()) {
       _iterationAfterLastTuningPhase = _iteration;
@@ -203,6 +226,9 @@ class LogicHandler {
     // We will do a rebuild in this timestep
     if (not _neighborListsAreValid.load(std::memory_order_relaxed)) {
       _stepsSinceLastListRebuild = 0;
+      _isRebuildIteration = true;
+    } else {
+      _isRebuildIteration = false;
     }
     ++_stepsSinceLastListRebuild;
 
@@ -602,6 +628,21 @@ class LogicHandler {
   [[nodiscard]] unsigned long getNumberOfParticlesHalo() const { return _numParticlesHalo; }
 
   /**
+   * Get the total number of particles (owned+halo) in the buffer.
+   * @return
+   */
+  [[nodiscard]] size_t getNumberOfParticlesInBuffers() const {
+    size_t particleBufferSize = 0;
+    for (auto &cell : _particleBuffer) {
+      particleBufferSize += cell.size();
+    }
+    for (auto &cell : _haloParticleBuffer) {
+      particleBufferSize += cell.size();
+    }
+    return particleBufferSize;
+  }
+
+  /**
    * Checks if the given configuration can be used with the given functor and the current state of the simulation.
    * For this, the container and traversal need to be instantiated, hence if the configuration is applicable, it sets
    * the current container and returns the traversal.
@@ -653,13 +694,13 @@ class LogicHandler {
 
   /**
    * Getter for the mean rebuild frequency.
-   * Helpful for determining the frequency for the dynamic containers
+   * Helpful for determining the rebuild frequency for the dynamic containers.
    * This function is only used for dynamic containers currently but returns user defined rebuild frequency for static
    * case for safety.
    * @param considerOnlyLastNonTuningPhase Bool to determine if mean rebuild frequency is to be calculated over entire
    * iterations or only during the last non-tuning phase.
-   * The mean rebuild frequency over the non-tuning phase is required by the autoTuner for weighting the rebuild and
-   * non-rebuild samples.
+   * The mean rebuild frequency over the non-tuning phase was required by the autoTuner for weighting the rebuild and
+   * non-rebuild samples. However, currently getVelocityBasedRFEstimate() is used for this purpose instead.
    * @return value of the mean frequency as double
    */
   [[nodiscard]] double getMeanRebuildFrequency(bool considerOnlyLastNonTuningPhase = false) const {
@@ -679,13 +720,17 @@ class LogicHandler {
   }
 
   /**
-   * Estimates the rebuild frequency based on the current maximum velocity in the container
+   * Estimates the rebuild frequency based on the current maximum velocity in the container.
+   * This doesn't include the buffer particles as they do not trigger rebuild of the neighbor lists.
    * Using the formula rf = skin/deltaT/vmax/2
+   * This function is only used for dynamic containers currently but returns user defined rebuild frequency for static
+   * case for safety.
    * @param skin is the skin length used in the simulation
    * @param deltaT is the time step
    * @return estimate of the current rebuild frequency
    */
-  double getVelocityMethodRFEstimate(const double skin, const double deltaT) const {
+  double getVelocityBasedRFEstimate(const double skin, const double deltaT) const {
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
     using autopas::utils::ArrayMath::dot;
     // Initialize the maximum velocity to zero
     double maxVelocity = 0;
@@ -697,37 +742,63 @@ class LogicHandler {
       maxVelocity = std::max(tempVelAbs, maxVelocity);
     }
     // return the rebuild frequency estimate
-    return skin / maxVelocity / deltaT / 2;
+    return std::max(skin / maxVelocity / deltaT / 2, 1.0);
+#else
+    return static_cast<double>(_neighborListRebuildFrequency);
+#endif
   }
+
   /**
-   * getter function for _neighborListInvalidDoDynamicRebuild
-   * @return bool stored in _neighborListInvalidDoDynamicRebuild
+   * Adds fast particles to the particle buffer if it has moved more than skin/2 when using dynamic rebuilding with fast
+   * particles buffer (FPB). Does nothing otherwise.
    */
-  bool getNeighborListsInvalidDoDynamicRebuild();
+  void addFastParticlesToBuffer();
 
   /**
    * Checks if any particle has moved more than skin/2.
-   * updates bool: _neighborListInvalidDoDynamicRebuild
+   * If so, sets _doDynamicRebuild to true.
    */
   void checkNeighborListsInvalidDoDynamicRebuild();
 
   /**
-   * Checks if any particle has moved more than skin/2.
-   * resets bool: _neighborListInvalidDoDynamicRebuild to false
+   * Returns whether container will be rebuilt due to a trigger from dynamic rebuilding checks. This is used for the
+   * standard dynamic rebuilding as well as dynamic rebuilding with fast particles buffer.
+   * @return _doDynamicRebuild
    */
-  void resetNeighborListsInvalidDoDynamicRebuild();
+  [[nodiscard]] bool getDoDynamicRebuild() const;
+
+  /**
+   * Returns an estimate of expected number of buffer particles during the next computeInteraction() call.
+   * @return _rebuildDecider.getBufferSizeEstimate()
+   */
+  [[nodiscard]] size_t getBufferSizeEstimate() const;
 
   /**
    * Checks if in the next iteration the neighbor lists have to be rebuilt.
    *
-   * This can be the case either because we hit the rebuild frequency or the dynamic rebuild criteria or because the
-   * auto tuner tests a new configuration.
+   * This can be the case either because we hit the rebuild frequency or the dynamic rebuild criteria (when dynamic
+   * rebuilding is turned ON) or because the auto tuner tests a new configuration. Dynamic rebuilding with the fast
+   * particles buffer (FPB) ignores the rebuild frequency.
    *
-   * @return True iff the neighbor lists will not be rebuild.
+   * @return True iff the neighbor lists will not be rebuilt.
    */
   bool neighborListsAreValid();
 
+  /**
+   * Returns the rebuild frequency used by the AutoTuners to weigh the rebuild and non-rebuild samples.
+   * This can be different from the actual frequency at which the container is rebuilt.
+   * @return rebuildFrequency
+   */
+  double getTunerRebuildFreqWeight() const;
+
  private:
+  /**
+   * Estimates and sets the rebuild frequency for AutoTuners that is used for weighting rebuild and non-rebuild samples
+   * while comparing different algorithmic configurations in case of dynamic rebuilding. This does not affect the actual
+   * rebuilding.
+   */
+  void estimateTunerRebFreqWeight();
+
   /**
    * Initialize or update the spatial locks used during the remainder traversal.
    * If the locks are already initialized but the container size changed, surplus locks will
@@ -932,6 +1003,42 @@ class LogicHandler {
   size_t _iteration{std::numeric_limits<size_t>::max()};
 
   /**
+   * Specifies if the current iteration is a rebuild iteration. Persists until the next updateContainer() call even
+   * after a computeInteraction() call rebuilds the container and neighbor lists are valid. This is useful for cases
+   * with multiple computeInteraction() calls.
+   */
+  bool _isRebuildIteration{true};
+
+  /**
+   * Specifies if we are currently using dynamic rebuilding with fast particles buffer (FPB).
+   */
+  static constexpr bool _usingDynamicRebuildingWithFPB{
+#ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
+      true
+#else
+      false
+#endif
+  };
+
+  /**
+   * The current amount of fast particles, i.e. the particles that have already moved a distance of more than halfSkin
+   * since the last rebuild.
+   */
+  size_t _numParticlesFast{0};
+
+  /**
+   * The total time spent in the remainder traversal for the current iteration over multiple computeInteraction calls.
+   */
+  size_t _totalRemainderTraversalTimeCurrentIter{0};
+
+  /**
+   * Aggregates all data required to decide whether a neighbor list rebuild
+   * should be triggered based on estimated remainder traversal and rebuild times when using dynamic rebuild with fast
+   * particles buffer (FPB).
+   */
+  utils::fastParticlesBufferRebuild::FPBRebuildDecider _rebuildDecider{};
+
+  /**
    * The iteration number after the last tuning phase has ended.
    */
   size_t _iterationAfterLastTuningPhase{0};
@@ -969,10 +1076,15 @@ class LogicHandler {
   IterationLogger _iterationLogger;
 
   /**
-   * Tells if dynamic rebuild is necessary currently
-   * neighborListInvalidDoDynamicRebuild - true if a particle has moved more than skin/2
+   * Indicates whether a dynamic rebuild should be performed.
+   *
+   * In case of standard dynamic rebuilding, doDynamicRebuild is set to true when any particle in the container has
+   * moved more than the half skin distance. In case of dynamic rebuilding with fast particles buffer (FPB),
+   * doDynamicRebuild is set to true if the particle buffer is sufficiently full such that performing a rebuild is more
+   * advantageous than executing another remainder traversal. Does nothing for static rebuilding, should always remain
+   * false.
    */
-  bool _neighborListInvalidDoDynamicRebuild{false};
+  bool _doDynamicRebuild{false};
 
   /**
    * updating position at rebuild for every particle
@@ -991,13 +1103,28 @@ class LogicHandler {
 };
 
 template <typename Particle_T>
+double LogicHandler<Particle_T>::getTunerRebuildFreqWeight() const {
+  return _tuningManager->getRebuildFrequency();
+}
+
+template <typename Particle_T>
+void LogicHandler<Particle_T>::estimateTunerRebFreqWeight() {
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+  double rebFreqEstimate = getVelocityBasedRFEstimate(_logicHandlerInfo.verletSkin, _logicHandlerInfo.deltaT);
+  double userProvidedRF = static_cast<double>(_neighborListRebuildFrequency);
+  _tuningManager->setRebuildFrequency(std::min(userProvidedRF, rebFreqEstimate));
+#endif
+}
+
+template <typename Particle_T>
 void LogicHandler<Particle_T>::updateRebuildPositions() {
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
-  // The owned particles in buffer are ignored because they do not rely on the structure of the particle containers,
-  // e.g. neighbor list, and these are iterated over using the region iterator. Movement of particles in buffer doesn't
-  // require a rebuild of neighbor lists.
+  // All the owned and halo particles need to be reset as even buffer particles will be added to the container during
+  // rebuilding. Owned particles trigger rebuild or get added to fast particles buffer based on displacement since last
+  // rebuild. Halo particles are added to buffer instead of being updated if they have moved more than halfSkin compared
+  // to _rAtRebuild.
   AUTOPAS_OPENMP(parallel)
-  for (auto iter = this->begin(IteratorBehavior::owned | IteratorBehavior::containerOnly); iter.isValid(); ++iter) {
+  for (auto iter = this->begin(IteratorBehavior::ownedOrHalo); iter.isValid(); ++iter) {
     iter->resetRAtRebuild();
   }
 #endif
@@ -1018,17 +1145,34 @@ void LogicHandler<Particle_T>::checkMinimalSize() const {
 }
 
 template <typename Particle_T>
-bool LogicHandler<Particle_T>::getNeighborListsInvalidDoDynamicRebuild() {
-  return _neighborListInvalidDoDynamicRebuild;
+bool LogicHandler<Particle_T>::getDoDynamicRebuild() const {
+  return _doDynamicRebuild;
+}
+
+template <typename Particle_T>
+size_t LogicHandler<Particle_T>::getBufferSizeEstimate() const {
+#ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
+  return _rebuildDecider.getBufferSizeEstimate();
+#endif
+  return 0;
 }
 
 template <typename Particle_T>
 bool LogicHandler<Particle_T>::neighborListsAreValid() {
-  if (_stepsSinceLastListRebuild >= _neighborListRebuildFrequency
-#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
-      or getNeighborListsInvalidDoDynamicRebuild()
+  auto tunersTriggerRebuild = _tuningManager->requiresRebuilding(_iteration);
+
+#ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
+  if (tunersTriggerRebuild) {
+    // Since tuners trigger a rebuild, we expect a configuration change.
+    _rebuildDecider.afterConfigurationChange();
+  }
 #endif
-      or _tuningManager->requiresRebuilding(_iteration)) {
+
+  if (_doDynamicRebuild or
+#ifndef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
+      (_stepsSinceLastListRebuild >= _neighborListRebuildFrequency) or
+#endif
+      tunersTriggerRebuild) {
     _neighborListsAreValid.store(false, std::memory_order_relaxed);
   }
 
@@ -1036,27 +1180,51 @@ bool LogicHandler<Particle_T>::neighborListsAreValid() {
 }
 
 template <typename Particle_T>
-void LogicHandler<Particle_T>::checkNeighborListsInvalidDoDynamicRebuild() {
-#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+void LogicHandler<Particle_T>::addFastParticlesToBuffer() {
+#ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
   const auto skin = getContainer().getVerletSkin();
-  // (skin/2)^2
   const auto halfSkinSquare = skin * skin * 0.25;
-  // The owned particles in buffer are ignored because they do not rely on the structure of the particle containers,
+  // The particles in buffer are ignored because they do not rely on the structure of the particle containers,
   // e.g. neighbor list, and these are iterated over using the region iterator. Movement of particles in buffer doesn't
-  // require a rebuild of neighbor lists.
-  AUTOPAS_OPENMP(parallel reduction(or : _neighborListInvalidDoDynamicRebuild))
+  // require a rebuild of neighbor lists. Similarly, halo particles do not need to be considered here as when they move
+  // more than halfSkin, they are added to the buffer.
+  AUTOPAS_OPENMP(parallel reduction(+ : _numParticlesFast))
   for (auto iter = this->begin(IteratorBehavior::owned | IteratorBehavior::containerOnly); iter.isValid(); ++iter) {
     const auto distance = iter->calculateDisplacementSinceRebuild();
     const double distanceSquare = utils::ArrayMath::dot(distance, distance);
-
-    _neighborListInvalidDoDynamicRebuild |= distanceSquare >= halfSkinSquare;
+    Particle_T &particle = *iter;
+    // Position of owned particles is already updated at the time of updateContainer() call. Hence, all the particles
+    // that have moved farther than halfSkin distance are moved to the fast particle buffer (instead of triggering
+    // rebuild as in the standard dynamic rebuilding.)
+    if (distanceSquare >= halfSkinSquare) {
+      _particleBuffer[autopas_get_thread_num()].addParticle(particle);
+      internal::markParticleAsDeleted(particle);
+      _numParticlesFast++;
+    }
   }
 #endif
 }
 
 template <typename Particle_T>
-void LogicHandler<Particle_T>::resetNeighborListsInvalidDoDynamicRebuild() {
-  _neighborListInvalidDoDynamicRebuild = false;
+void LogicHandler<Particle_T>::checkNeighborListsInvalidDoDynamicRebuild() {
+#ifdef AUTOPAS_DYNCON_STANDARD
+  const auto skin = getContainer().getVerletSkin();
+  // (skin/2)^2
+  const auto halfSkinSquare = skin * skin * 0.25;
+  // The particles in buffer are ignored because they do not rely on the structure of the particle containers,
+  // e.g. neighbour list, and these are iterated over using the region iterator. Movement of particles in buffer
+  // doesn't require a rebuild of neighbor lists.
+  // Similarly, halo particles do not need to be considered here as when they move more than halfSkin, they are added to
+  // the buffer.
+  AUTOPAS_OPENMP(parallel reduction(or : _doDynamicRebuild))
+  for (auto iter = this->begin(IteratorBehavior::owned | IteratorBehavior::containerOnly); iter.isValid(); ++iter) {
+    const auto distance = iter->calculateDisplacementSinceRebuild();
+    const double distanceSquare = utils::ArrayMath::dot(distance, distance);
+    if (distanceSquare >= halfSkinSquare) {
+      _doDynamicRebuild |= true;
+    }
+  }
+#endif
 }
 
 template <typename Particle_T>
@@ -1130,22 +1298,42 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
   timerRebuild.start();
   functor.initTraversal();
 
-  // if lists are not valid -> rebuild;
-  if (not _neighborListsAreValid.load(std::memory_order_relaxed)) {
-#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
-    this->updateRebuildPositions();
+  size_t numParticlesBuffer{};
+  bool doDynamicRebuild{false};
+  double predRebuild{}, predRemainder{};
+#ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
+  // storing values to be logged from the current iteration
+  numParticlesBuffer = getNumberOfParticlesInBuffers();
+  doDynamicRebuild = _doDynamicRebuild;
+  predRebuild = _rebuildDecider.getRebuildTimeEstimate();
+  predRemainder = _rebuildDecider.getRemainderTimeEstimate();
 #endif
+
+  // if lists are not valid -> rebuild;
+  const bool doRebuild = not _neighborListsAreValid.load(std::memory_order_relaxed);
+
+  if (doRebuild) {
+    this->updateRebuildPositions();
     _currentContainer->rebuildNeighborLists(&traversal);
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
-    this->resetNeighborListsInvalidDoDynamicRebuild();
     _numRebuilds++;
     if (not autoTuner.inTuningPhase()) {
       _numRebuildsInNonTuningPhase++;
     }
+    _doDynamicRebuild = false;
 #endif
     _neighborListsAreValid.store(true, std::memory_order_relaxed);
   }
   timerRebuild.stop();
+
+#ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
+  // Adding rebuild sample and resetting _numParticlesFast to zero
+  if (doRebuild) {
+    _rebuildDecider.afterRebuild(timerRebuild.getTotalTime());
+    _numParticlesFast = 0;
+  }
+#endif
+
   std::tie(std::ignore, std::ignore, std::ignore, energyTotalRebuild) = autoTuner.sampleEnergy();
 
   // Balance buffer vectors
@@ -1168,6 +1356,12 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
   computeRemainderInteractions(functor, newton3, dataLayout);
   timerComputeRemainder.stop();
 
+#ifdef AUTOPAS_DYNCON_FAST_PARTICLES_BUFFER
+  if (not _isRebuildIteration) {
+    _totalRemainderTraversalTimeCurrentIter += timerComputeRemainder.getTotalTime();
+  }
+#endif
+
   functor.endTraversal(newton3);
 
   const auto [energyWatts, energyJoules, energyDeltaT, energyTotal] = autoTuner.sampleEnergy();
@@ -1186,7 +1380,15 @@ IterationMeasurements LogicHandler<Particle_T>::computeInteractions(Functor &fun
           energyMeasurementsPossible ? energyTotalRebuild : nanL,
           energyMeasurementsPossible ? energyTotal - energyTotalRebuild
                                      : nanL,  // ComputeInteractions + Remainder Traversal energy consumption
-          energyMeasurementsPossible ? energyTotal : nanL};
+          energyMeasurementsPossible ? energyTotal : nanL,
+          _usingDynamicRebuildingWithFPB ? numParticlesBuffer : size_t{0},
+          _usingDynamicRebuildingWithFPB ? getNumberOfParticlesOwned() : nanL,
+          _usingDynamicRebuildingWithFPB ? getNumberOfParticlesHalo() : nanL,
+          _usingDynamicRebuildingWithFPB ? _numParticlesFast : size_t{0},
+          _usingDynamicRebuildingWithFPB ? _rebuildDecider.getBufferSizeEstimate() : size_t{0},
+          _usingDynamicRebuildingWithFPB ? predRemainder : nanD,
+          _usingDynamicRebuildingWithFPB ? predRebuild : nanD,
+          doDynamicRebuild};
 }
 
 template <typename Particle_T>
@@ -1310,7 +1512,8 @@ bool LogicHandler<Particle_T>::computeInteractionsPipeline(Functor *functor,
                                                            const InteractionTypeOption &interactionType) {
   if (not _interactionTypes.contains(interactionType)) {
     utils::ExceptionHandler::exception(
-        "LogicHandler::computeInteractionsPipeline(): AutPas was not initialized for the Functor's interactions type: "
+        "LogicHandler::computeInteractionsPipeline(): AutPas was not initialized for the Functor's interactions "
+        "type: "
         "{}.",
         interactionType);
   }
@@ -1386,7 +1589,7 @@ bool LogicHandler<Particle_T>::computeInteractionsPipeline(Functor *functor,
                measurements.energyJoules, measurements.energyDeltaT);
   }
   _iterationLogger.logIteration(configuration, _iteration, functor->getName(), stillTuning, tuningTimer.getTotalTime(),
-                                measurements);
+                                measurements, _usingDynamicRebuildingWithFPB);
 
   _flopLogger.logIteration(_iteration, functor->getNumFLOPs(), functor->getHitRate());
 
@@ -1422,11 +1625,11 @@ std::tuple<std::unique_ptr<TraversalInterface>, bool> LogicHandler<Particle_T>::
     const Configuration &config, Functor &functor) {
   // Check if the configuration is compatible, independent of domain or functor
   if (not config.hasCompatibleValues()) {
-    AutoPasLog(
-        WARN,
-        "A configuration was rejected by LogicHandler::isConfigurationApplicable, as it was incompatible"
-        " independently of domain or functor. This should not occur and implies illegal configurations are being added"
-        " to the configuration queue during simulation (potentially by a tuning strategy).");
+    AutoPasLog(WARN,
+               "A configuration was rejected by LogicHandler::isConfigurationApplicable, as it was incompatible"
+               " independently of domain or functor. This should not occur and implies illegal configurations are "
+               "being added"
+               " to the configuration queue during simulation (potentially by a tuning strategy).");
     AutoPasLog(WARN, "Configuration rejected: {}", config.toString());
     // Such illegal configurations should be filtered out in the generation of the search space.
     return {nullptr, /*rejectIndefinitely*/ true};
@@ -1439,8 +1642,8 @@ std::tuple<std::unique_ptr<TraversalInterface>, bool> LogicHandler<Particle_T>::
     return {nullptr, /*rejectIndefinitely*/ true};
   }
 
-  // Check if the VectorizationPattern is supported by the functor. Only SoA configurations use a vectorization pattern;
-  // AoS configurations always use the not-applicable (N/A) pattern, which every functor supports.
+  // Check if the VectorizationPattern is supported by the functor. Only SoA configurations use a vectorization
+  // pattern; AoS configurations always use the not-applicable (N/A) pattern, which every functor supports.
   if (config.dataLayout == DataLayoutOption::soa and not functor.isVecPatternAllowed(config.vecPattern)) {
     AutoPasLog(DEBUG, "Configuration rejected: The functor doesn't support the SoA Vectorization Pattern {}!",
                config.vecPattern);
