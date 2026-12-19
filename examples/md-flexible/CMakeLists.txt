@@ -5,16 +5,20 @@ file(
         "src/*.h"
 )
 
-add_executable(md-flexible ${MDFlex_SRC})
+# Split shared core sources from executable-only sources (main, Simulation, computeInteractions instantiations)
+# so md-flexible and mdFlexTests compile the 12 shared source files only once.
+set(MDFlexCore_SRC ${MDFlex_SRC})
+list(FILTER MDFlexCore_SRC EXCLUDE REGEX ".*/main\\.cpp$")
+list(FILTER MDFlexCore_SRC EXCLUDE REGEX ".*/templateInstantiations/computeInteractions.*\\.cpp$")
+list(FILTER MDFlexCore_SRC EXCLUDE REGEX ".*/Simulation\\.(cpp|h)$")
 
-target_include_directories(md-flexible PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+set(MDFlexExe_SRC ${MDFlex_SRC})
+list(FILTER MDFlexExe_SRC INCLUDE REGEX ".*/(main\\.cpp|Simulation\\.(cpp|h)|templateInstantiations/computeInteractions.*\\.cpp)$")
 
 include(autopas_yaml-cpp)
 include(autopas_all)
 
 option(MD_FLEXIBLE_USE_MPI "Enable MPI parallelism for md-flexible." OFF)
-
-target_link_libraries(md-flexible PUBLIC autopas molecularDynamicsLibrary yaml-cpp  ${ALL_LIB} $<$<BOOL:${MD_FLEXIBLE_USE_MPI}>:MPI::MPI_CXX>)
 
 option(MD_FLEXIBLE_FUNCTOR_AUTOVEC "Compile AutoVec Functor." OFF)
 option(MD_FLEXIBLE_FUNCTOR_AVX "If instruction set is available, compile AVX Functor." OFF)
@@ -23,8 +27,19 @@ option(MD_FLEXIBLE_FUNCTOR_HWY "Compile Highway Functor, which uses the best ava
 option(MD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC "Compile auto vectorized Axilrod-Teller-Muto Functor." OFF)
 option(MD_FLEXIBLE_CALC_GLOBALS "Compiles md-flexible Functors with calculation of globals, including calculation of shift offset for LJ functors." OFF)
 
+add_library(md-flexible-core OBJECT ${MDFlexCore_SRC})
+target_include_directories(md-flexible-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(
+        md-flexible-core
+        PUBLIC
+        autopas
+        molecularDynamicsLibrary
+        yaml-cpp
+        ${ALL_LIB}
+        $<$<BOOL:${MD_FLEXIBLE_USE_MPI}>:MPI::MPI_CXX>
+)
 target_compile_definitions(
-        md-flexible
+        md-flexible-core
         PUBLIC
         $<$<BOOL:${MD_FLEXIBLE_FUNCTOR_AUTOVEC}>:MD_FLEXIBLE_FUNCTOR_AUTOVEC>
         $<$<BOOL:${MD_FLEXIBLE_FUNCTOR_AVX}>:MD_FLEXIBLE_FUNCTOR_AVX>
@@ -32,7 +47,11 @@ target_compile_definitions(
         $<$<BOOL:${MD_FLEXIBLE_FUNCTOR_HWY}>:MD_FLEXIBLE_FUNCTOR_HWY>
         $<$<BOOL:${MD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC}>:MD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC>
         $<$<BOOL:${MD_FLEXIBLE_CALC_GLOBALS}>:MD_FLEXIBLE_CALC_GLOBALS>
+        $<$<BOOL:${MD_FLEXIBLE_ENABLE_ALLLBL}>:MD_FLEXIBLE_ENABLE_ALLLBL>
 )
+
+add_executable(md-flexible ${MDFlexExe_SRC})
+target_link_libraries(md-flexible PUBLIC md-flexible-core)
 
 # --- display warnings if single-/multi-site mode is used with a functor type that has not been implemented ---
 string(TOLOWER "${MD_FLEXIBLE_MODE}" MD_FLEXIBLE_MODE_lower)

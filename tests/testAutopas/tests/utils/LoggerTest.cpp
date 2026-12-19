@@ -12,6 +12,9 @@
 // Create a logger that logs to _stream
 void LoggerTest::SetUp() { autopas::Logger::create(_stream); }
 
+// Unregister the logger before _stream is destroyed.
+void LoggerTest::TearDown() { autopas::Logger::unregister(); }
+
 /**
  * Counts how many log levels print when the logger is set to the given level.
  * @param level
@@ -116,6 +119,8 @@ TEST_F(LoggerTest, CreateWithStream) {
     logger->warn("Test warning message");
     logger->flush();
     EXPECT_TRUE(oss.str().find("Test warning message") != std::string::npos);
+    // Unregister before local oss goes out of scope.
+    autopas::Logger::unregister();
   });
 }
 

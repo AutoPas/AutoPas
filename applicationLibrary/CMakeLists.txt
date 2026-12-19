@@ -128,18 +128,7 @@ if (AUTOPAS_BUILD_TESTS)
             autopas molecularDynamicsLibrary gmock
     )
 
-        # this cmake module was only introduced in 3.10
-        include(GoogleTest)
-        # more robust, queries the compiled executable
-        gtest_discover_tests(
-                ${TEST_EXE_NAME}
-                TEST_PREFIX "${TEST_EXE_NAME}/"
-                # Use PRE_TEST discovery mode to avoid running MPI executable during build
-                # This prevents SIGPIPE errors in CI when MPI and sanitizers are enabled
-                DISCOVERY_MODE PRE_TEST
-                PROPERTIES
-                ENVIRONMENT "${LSAN_OPTIONS_STR}"
-        )
+        autopas_add_gtest_target(TARGET ${TEST_EXE_NAME} PREFIX "${TEST_EXE_NAME}" MAX_SHARDS 4)
     endif ()
 
     # --- SPH ---
@@ -163,17 +152,7 @@ if (AUTOPAS_BUILD_TESTS)
             autopas SPHLibrary gmock
     )
 
-        # this cmake module was only introduced in 3.10
-        include(GoogleTest)
-        # more robust, queries the compiled executable
-        gtest_discover_tests(
-                sphLibTests TEST_PREFIX "sphLibTests/"
-                # Use PRE_TEST discovery mode to avoid running MPI executable during build
-                # This prevents SIGPIPE errors in CI when MPI and sanitizers are enabled
-                DISCOVERY_MODE PRE_TEST
-                PROPERTIES
-                ENVIRONMENT "${LSAN_OPTIONS_STR}"
-        )
+        autopas_add_gtest_target(TARGET sphLibTests PREFIX "sphLibTests" MAX_SHARDS 1)
     endif ()
 
     # --- neighbor identification ---
@@ -197,16 +176,10 @@ if (AUTOPAS_BUILD_TESTS)
                 autopas neighborIdentificationLibrary gmock
         )
 
-        # this cmake module was only introduced in 3.10
-        include(GoogleTest)
-        # more robust, queries the compiled executable
-        gtest_discover_tests(
-                neighborIdentificationLibTests TEST_PREFIX "neighborIdentificationLibTests/"
-                # Use PRE_TEST discovery mode to avoid running MPI executable during build
-                # This prevents SIGPIPE errors in CI when MPI and sanitizers are enabled
-                DISCOVERY_MODE PRE_TEST
-                PROPERTIES
-                ENVIRONMENT "${LSAN_OPTIONS_STR}"
+        autopas_add_gtest_target(
+                TARGET neighborIdentificationLibTests
+                PREFIX "neighborIdentificationLibTests"
+                MAX_SHARDS 1
         )
     endif ()
 

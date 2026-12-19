@@ -19,5 +19,6 @@ class LoggerTest : public AutoPasTestBase {
 
  private:
   void SetUp() override;
+  void TearDown() override;
   std::stringstream _stream;
 };
