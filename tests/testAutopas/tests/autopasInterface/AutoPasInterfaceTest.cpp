@@ -733,7 +733,17 @@ using ::testing::Combine;
 using ::testing::UnorderedElementsAreArray;
 using ::testing::ValuesIn;
 
-INSTANTIATE_TEST_SUITE_P(Generated, AutoPasInterface2ContainersTest,
-                         Combine(ValuesIn(generateAllValidContainerConfigurations()),
-                                 ValuesIn(generateAllValidContainerConfigurations())),
+INSTANTIATE_TEST_SUITE_P(Generated, AutoPasInterface2ContainersTest, ValuesIn([]() {
+                           // The two subdomains only exchange plain Molecule objects, so every container configuration
+                           // is covered as both left and right subdomain via a cycle of distinct pairs instead of the
+                           // full N x N Cartesian product.
+                           const auto configSet = generateAllValidContainerConfigurations();
+                           const std::vector<ContainerConfiguration> configs(configSet.begin(), configSet.end());
+                           std::vector<std::tuple<ContainerConfiguration, ContainerConfiguration>> pairs;
+                           pairs.reserve(configs.size());
+                           for (size_t i = 0; i < configs.size(); ++i) {
+                             pairs.emplace_back(configs[i], configs[(i + 1) % configs.size()]);
+                           }
+                           return pairs;
+                         }()),
                          AutoPasInterface2ContainersTest::PrintToStringParamName());
