@@ -52,13 +52,14 @@ auto RegionParticleIteratorTestBase::defaultInit(AutoPasT &autoPas, ContainerCon
 /**
  * 1. Create an AutoPas container with 1000 particles that are placed around its 8 corners.
  * 2. Create a region iterator well around the lower corner of the container
- * 3. Run the region iterator for its full range and track the IDs it encounters
+ * 3. Run the region iterator for its full range and track the IDs it encounters across all (const/non-const, behavior)
+ *    combinations both before and after computeInteractions()
  * 4. Compare the found IDs to the expectations from the initialization.
  */
 TEST_P(RegionParticleIteratorTestOne, testRegionAroundCorner) {
   using namespace autopas::utils::ArrayMath::literals;
 
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
+  const auto containerConfig = GetParam();
 
   // init autopas and fill it with some particles
   autopas::AutoPas<Molecule> autoPas;
@@ -74,51 +75,56 @@ TEST_P(RegionParticleIteratorTestOne, testRegionAroundCorner) {
   const auto [particleIDsOwned, particleIDsHalo, particleIDsInBoxOwned, particleIDsInBoxHalo] =
       IteratorTestHelper::fillContainerAroundBoundary(autoPas, searchBoxMin, searchBoxMax);
 
-  if (priorForceCalc) {
-    // the prior force calculation is partially wanted as this sometimes changes the state of the internal containers.
-    EmptyPairwiseFunctor<Molecule> eFunctor;
-    autoPas.computeInteractions(&eFunctor);
-  }
+  auto checkAll = [&](bool afterForceCalc) {
+    for (const bool useConstIterator : {false, true}) {
+      for (const auto behavior : autopas::IteratorBehavior::getMostOptions()) {
+        SCOPED_TRACE(::testing::Message()
+                     << (useConstIterator ? "const" : "nonConst") << ", "
+                     << (afterForceCalc ? "priorForceCalc" : "noPriorForceCalc") << ", " << behavior.to_string());
+        std::vector<size_t> expectedIDs;
+        switch (behavior) {
+          case autopas::IteratorBehavior::owned: {
+            expectedIDs = particleIDsInBoxOwned;
+            break;
+          }
+          case autopas::IteratorBehavior::halo: {
+            expectedIDs = particleIDsInBoxHalo;
+            break;
+          }
+          case autopas::IteratorBehavior::ownedOrHalo: {
+            expectedIDs = particleIDsInBoxOwned;
+            expectedIDs.insert(expectedIDs.end(), particleIDsInBoxHalo.begin(), particleIDsInBoxHalo.end());
+            break;
+          }
+          default: {
+            GTEST_FAIL() << "IteratorBehavior::" << behavior
+                         << "  should not be tested through this test!\n"
+                            "Container behavior with dummy particles is not uniform.\n"
+                            "Using forceSequential is not supported.";
+            break;
+          }
+        }
 
-  // set up expectations
-  // can't trivially convert this to const + lambda initialization bc behavior is a structured binding
-  std::vector<size_t> expectedIDs;
-  switch (behavior) {
-    case autopas::IteratorBehavior::owned: {
-      expectedIDs = particleIDsInBoxOwned;
-      break;
-    }
-    case autopas::IteratorBehavior::halo: {
-      expectedIDs = particleIDsInBoxHalo;
-      break;
-    }
-    case autopas::IteratorBehavior::ownedOrHalo: {
-      expectedIDs = particleIDsInBoxOwned;
-      expectedIDs.insert(expectedIDs.end(), particleIDsInBoxHalo.begin(), particleIDsInBoxHalo.end());
-      break;
-    }
-    default: {
-      GTEST_FAIL() << "IteratorBehavior::" << behavior
-                   << "  should not be tested through this test!\n"
-                      "Container behavior with dummy particles is not uniform.\n"
-                      "Using forceSequential is not supported.";
-      break;
-    }
-  }
+        // sanity check: there should be particles in the expected region
+        ASSERT_THAT(expectedIDs, ::testing::Not(::testing::IsEmpty()));
 
-  // sanity check: there should be particles in the expected region
-  ASSERT_THAT(expectedIDs, ::testing::Not(::testing::IsEmpty()));
+        IteratorTestHelper::provideRegionIterator(
+            useConstIterator, autoPas, behavior, searchBoxMin, searchBoxMax,
+            [&](const auto &autopas, auto &iter) { IteratorTestHelper::findParticles(autoPas, iter, expectedIDs); });
+      }
+    }
+  };
 
-  // actual test
-  IteratorTestHelper::provideRegionIterator(
-      useConstIterator, autoPas, behavior, searchBoxMin, searchBoxMax,
-      [&](const auto &autopas, auto &iter) { IteratorTestHelper::findParticles(autoPas, iter, expectedIDs); });
+  checkAll(/*afterForceCalc*/ false);
+
+  // The prior force calculation is wanted as this sometimes changes the state of the internal containers.
+  EmptyPairwiseFunctor<Molecule> eFunctor;
+  autoPas.computeInteractions(&eFunctor);
+
+  checkAll(/*afterForceCalc*/ true);
 }
 
-INSTANTIATE_TEST_SUITE_P(Generated, RegionParticleIteratorTestOne,
-                         Combine(ValuesIn(generateAllValidContainerConfigurations()),
-                                 /*use const*/ Values(true, false), /*prior force calc*/ Values(true, false),
-                                 ValuesIn(autopas::IteratorBehavior::getMostOptions())),
+INSTANTIATE_TEST_SUITE_P(Generated, RegionParticleIteratorTestOne, ValuesIn(generateAllValidContainerConfigurations()),
                          RegionParticleIteratorTestOne::PrintToStringParamName());
 
 /**
@@ -247,7 +253,7 @@ TEST_P(RegionParticleIteratorTestTwo, testParticleMisplacement) {
 
     // this creates the positions (min + offset) and (max - offset) and positions mirrored at min and max (along one
     // dimension)
-    auto generateInteresting1DPositions = [&](double min, double max) -> auto{
+    auto generateInteresting1DPositions = [&](double min, double max) -> auto {
       return std::array<std::tuple<double, double>, numParticles1DTotal>{
           {{min + offset, min - offset}, {(max - min) / 2.0, (max - min) / 2.0}, {max - offset, max + offset}}};
     };
