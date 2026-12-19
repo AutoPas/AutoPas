@@ -107,15 +107,19 @@ if __name__ == '__main__':
         split[binSize] = "/%s/" % binSize
         split.update({"%s_%s" % (binSize, s): "/%s/%s/" % (binSize, s)
                       for s in scenarios if os.path.isdir(os.path.join(d, s))})
+        
+    # Different split names for validation and test, otherwise writeFinalAccuracy (volsim/trainer.py, l. 333) fails on duplicate names.
+    valSplit = {"Val_" + name: path for name, path in split.items()}
+    testSplit = {"Test_" + name: path for name, path in split.items()}
 
     trainSet = SimulationDataset("Training", dataDirs, dataMode="full",
         filterSimDict={s: args.val + args.test for s in scenarios}, excludeFilterSim=True, printLevel="sim")
     
     valSet = SimulationDataset("Validation", dataDirs, dataMode="full",
-        filterSimDict={s: args.val for s in scenarios}, split=split, printLevel="sim")
+        filterSimDict={s: args.val for s in scenarios}, split=valSplit, printLevel="sim")
     
     testSet = SimulationDataset("Test", dataDirs, dataMode="full",
-        filterSimDict={s: args.test for s in scenarios}, split=split, printLevel="sim")
+        filterSimDict={s: args.test for s in scenarios}, split=testSplit, printLevel="sim")
 
 
 def train(modelName:str, trainSet:SimulationDataset, valSet:SimulationDataset, testSet:SimulationDataset,
