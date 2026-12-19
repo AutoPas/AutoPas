@@ -7,16 +7,16 @@
 
 #pragma once
 
-#include <array>
+#include <algorithm>
+#include <iterator>
 #include <set>
-#include <vector>
 
 #include "autopas/options/ContainerOption.h"
 #include "autopas/options/LoadEstimatorOption.h"
 #include "autopas/options/TraversalOption.h"
 
 /**
- * Collection of functions for estimating the load required to update a specific region within a containers.
+ * Collection of functions for estimating the load required to update a specific region within a container.
  */
 namespace autopas::loadEstimators {
 
@@ -26,38 +26,37 @@ namespace autopas::loadEstimators {
  * @param container
  * @return compatible load estimators
  */
-static const std::set<autopas::LoadEstimatorOption> &allCompatibleLoadEstimators(autopas::ContainerOption container) {
+inline const std::set<LoadEstimatorOption> &allCompatibleLoadEstimators(const ContainerOption container) {
   switch (container) {
     case ContainerOption::linkedCells: {
-      static const std::set<autopas::LoadEstimatorOption> s{LoadEstimatorOption::none,
-                                                            LoadEstimatorOption::squaredParticlesPerCell};
+      static const std::set<LoadEstimatorOption> s{LoadEstimatorOption::none,
+                                                   LoadEstimatorOption::squaredParticlesPerCell};
       return s;
     }
     case ContainerOption::verletListsCells: {
-      static const std::set<autopas::LoadEstimatorOption> s{LoadEstimatorOption::none,
-                                                            LoadEstimatorOption::squaredParticlesPerCell,
-                                                            LoadEstimatorOption::neighborListLength};
+      static const std::set<LoadEstimatorOption> s{LoadEstimatorOption::none,
+                                                   LoadEstimatorOption::squaredParticlesPerCell,
+                                                   LoadEstimatorOption::neighborListLength};
       return s;
     }
     case ContainerOption::verletClusterLists: {
-      static const std::set<autopas::LoadEstimatorOption> s{LoadEstimatorOption::none,
-                                                            LoadEstimatorOption::neighborListLength};
+      static const std::set<LoadEstimatorOption> s{LoadEstimatorOption::none, LoadEstimatorOption::neighborListLength};
       return s;
     }
     default: {
-      static const std::set<autopas::LoadEstimatorOption> s{};
+      static const std::set<LoadEstimatorOption> s{};
       return s;
     }
   }
 }
 
 /**
- * returns whether or not the given traversal uses load estimation.
+ * Returns whether the given traversal uses load estimation.
  *
  * @param traversal
  * @return
  */
-static bool usesLoadEstimator(autopas::TraversalOption traversal) {
+inline bool usesLoadEstimator(const TraversalOption traversal) {
   switch (traversal) {
     case TraversalOption::lc_sliced_balanced:
       [[fallthrough]];
@@ -79,21 +78,20 @@ static bool usesLoadEstimator(autopas::TraversalOption traversal) {
  * @param container
  * @param traversal
  * @param allowedOptions
- * @return applicable traversals or {none}
+ * @return applicable load estimators or {none}
  */
-[[maybe_unused]] static std::set<autopas::LoadEstimatorOption> getApplicableLoadEstimators(
-    autopas::ContainerOption container, autopas::TraversalOption traversal,
-    const std::set<autopas::LoadEstimatorOption> &allowedOptions) {
+inline std::set<LoadEstimatorOption> getApplicableLoadEstimators(
+    const ContainerOption container, const TraversalOption traversal,
+    const std::set<LoadEstimatorOption> &allowedOptions) {
   if (usesLoadEstimator(traversal)) {
     const auto &compatible = allCompatibleLoadEstimators(container);
-    std::set<autopas::LoadEstimatorOption> intersection;
-    std::set_intersection(allowedOptions.begin(), allowedOptions.end(), compatible.begin(), compatible.end(),
-                          std::inserter(intersection, intersection.begin()));
+    std::set<LoadEstimatorOption> intersection;
+    std::ranges::set_intersection(allowedOptions, compatible, std::inserter(intersection, intersection.begin()));
     if (not intersection.empty()) {
       return intersection;
     }
   }
-  return std::set<autopas::LoadEstimatorOption>{LoadEstimatorOption::none};
+  return std::set<LoadEstimatorOption>{LoadEstimatorOption::none};
 }
 
 }  // namespace autopas::loadEstimators
