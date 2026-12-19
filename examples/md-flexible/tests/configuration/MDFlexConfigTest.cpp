@@ -342,3 +342,21 @@ TEST_F(MDFlexConfigTest, loadCheckpointWithZeroParticles) {
       configuration.loadParticlesFromCheckpoint(decomposition.getDomainIndex(), decomposition.getNumberOfSubdomains()));
   EXPECT_TRUE(configuration.particles.empty());
 }
+
+/**
+ * Test parsing pairwise functor options from CLI arguments.
+ */
+TEST_F(MDFlexConfigTest, parseFunctorCLI) {
+  auto parseFunctor = [](std::string functorArg) {
+    std::vector<std::string> arguments = {"md-flexible", "--functor", std::move(functorArg)};
+    char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
+    const MDFlexConfig configuration(3, argv);
+    return configuration.functorOption.value;
+  };
+
+  EXPECT_EQ(parseFunctor("Lennard-Jones"), MDFlexConfig::FunctorOption::lj12_6);
+  EXPECT_EQ(parseFunctor("Lennard-Jones-HWY"), MDFlexConfig::FunctorOption::lj12_6_HWY);
+  EXPECT_EQ(parseFunctor("Lennard-Jones-highway"), MDFlexConfig::FunctorOption::lj12_6_HWY);
+  EXPECT_EQ(parseFunctor("Lennard-Jones-AVX"), MDFlexConfig::FunctorOption::lj12_6_AVX);
+  EXPECT_EQ(parseFunctor("Lennard-Jones-SVE"), MDFlexConfig::FunctorOption::lj12_6_SVE);
+}
