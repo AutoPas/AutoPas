@@ -281,6 +281,9 @@ std::string MDFlexConfig::to_string() const {
   if (tuningStrategyOptionsContainAnyOf({autopas::TuningStrategyOption::fuzzyTuning})) {
     printOption(fuzzyRuleFilename);
   }
+  if (tuningStrategyOptionsContainAnyOf({autopas::TuningStrategyOption::pythonBasedTuning})) {
+    printOption(modelFilename);
+  }
 
   if (getInteractionTypes().contains(autopas::InteractionTypeOption::pairwise)) {
     os << setw(valueOffset) << left << functorOption.name << ":  ";
