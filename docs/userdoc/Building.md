@@ -29,6 +29,7 @@ cd build
 cmake ..    # Better: use the interactive version ccmake
 cmake --build .
 ```
+For a full table of available CMake flags and defaults, see the [CMake Options Reference](CMakeOptions.md).
 
 ### Faster Compilation
 It is highly recommended to only build the target you need instead of all default targets. E.g.
@@ -70,16 +71,16 @@ By default, AutoPas tunes for the best configuration according to runtime. For a
 This is implemented via [PMT](https://git.astron.nl/RD/pmt) with customization carried out to remove performance overhead in energy measurements.
 The changes with respect to parent repository can be found in `AutoPas/libs/patches/patch-file-pmt-for-autopas.patch`, and detail on the reason behind the changes can be found in the [bachelor's thesis](https://mediatum.ub.tum.de/doc/1760019/1760019.pdf) by Maximilian Praus.
 In the current version, energy consumption can be measured via Intel's RAPL or with LIKWID.
-RAPL is set as the default sensor and is forced to compile always.
+By default, energy measurements are disabled (`OFF`).
 
 To use energy tuning, energy measurements must be enabled using the CMake option:
 ```bash
-cmake -DAUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON .. 
+cmake -DAUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON ..
 ```
 
-The RAPL sensor is forcibly enabled by AutoPas by forcing the cmake option `PMT_BUILD_RAPL` to `ON`. However, other available sensors like `LIKWID` can also be used by separately compiling them using the CMake option:
+When energy measurements are enabled, the RAPL sensor is set as the default sensor and is forcibly enabled by AutoPas (`PMT_BUILD_RAPL=ON`). However, other available sensors like `LIKWID` can also be used by compiling them with:
 ```bash
-cmake -DPMT_BUILD_LIKWID=ON .. 
+cmake -DAUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON -DPMT_BUILD_LIKWID=ON ..
 ```
 Note that user must have `LIKWID` installed before enabling this option.
 Additionally, an energy sensor used for measurement needs to be selected during runtime by specifying the option `energy-sensor` in the input file. 
@@ -141,5 +142,6 @@ Chrome has a built-in tool for viewing these files as flame graphs.
 It can be accessed through the URL `chrome://tracing`.
 
 ## Related Files and Folders
-- cmake/
-- CMakeLists.txt
+- `cmake/`
+- `CMakeLists.txt`
+- [CMake Options Reference](CMakeOptions.md)

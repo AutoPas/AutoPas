@@ -27,12 +27,17 @@ By default, the AutoTuner configuration queue is filled with all applicable conf
 Tuning strategies can filter, reorder, or otherwise modify this queue.
 After each sampling of a configuration, tuning strategies receive the measurement, called evidence, which they can use to change how they modify the queue. 
 For example, the predictive tuning strategy can use evidence from past tuning phases to filter the current tuning phase's queue.
-Tuning strategies can also use live information about the current state of the domain, such as density or homogeneity, to filter the queue. 
-For example, the rules-based tuning strategy can be used to filter out the Direct Sum container if the simulation has enough particles.
+Tuning strategies can also use live information (`LiveInfo`) about the current state of the domain, such as density, homogeneity, or particle distribution, to filter or rank the queue:
+- **Predictive Tuning** (`predictive-tuning`): extrapolates configuration performance from previous tuning phases to focus on candidates near the optimum.
+- **Slow Config Filter** (`slow-config-filter`) & **MPI Divide and Conquer** (`mpi-divide-and-conquer`): dynamically prune poor configurations or distribute the search space across similar MPI ranks.
+- **Rule-Based Tuning** (`rule-based-tuning`): applies user-defined rules (e.g., excluding `DirectSum` once particle counts exceed a threshold).
+- **Fuzzy Tuning** (`fuzzy-tuning`): uses a fuzzy logic rule system over `LiveInfo` domain characteristics to predict strong configurations without rigid hard thresholds.
+
+Note that the rule sets for Rule-Based and Fuzzy Tuning are not actively maintained and require enabling `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON` at CMake configure time (see [Building AutoPas](Building.md#rules-based-tuning-fuzzy-tuning)).
 Multiple strategies can be activated at the same time.
 They are all applied in every decision process in the order they are specified in the vector of `TuningStrategyOption`s passed to AutoPas.
 
-### Sampling, Selecting, and Smoothing
+### Sampling, Selecting, Early Stopping, and Smoothing
 For each evidence, AutoPas combines multiple subsequent measurements, called samples.
 This is necessary for two reasons.
 First, Verlet based algorithms require iterations with rebuild steps that take significantly longer than those without.
@@ -40,23 +45,28 @@ Thus at least two iterations are necessary to calculate a weighted average.
 Second, especially measurements from iterations, which take significantly less time than one second, tend to be noisy.
 This is tackled by reducing all measurements of a type (rebuilding vs. not-rebuilding) for one configuration with a [SelectorStrategy](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/options/SelectorStrategyOption.h).
 Whilst gathering many samples can help reduce the noise, it can also be costly due to having to gather many samples for sub-optimal configurations.
-To alleviate this, when data from at least two previous tuning phases already exists, a variation of [LOESS](https://en.wikipedia.org/wiki/Local_regression) can be applied to mitigate positive outliers. 
-Use this feature with caution since it can sometimes lead to undesirable tuning outcomes. 
-When in doubt, compare the reduced vs smoothed values from the `TuningDataLogger`. 
+Two mechanisms help mitigate this overhead:
+- **Early Stopping:** Configured via `AutoPas::setEarlyStoppingFactor()` (or `early-stopping-factor`), this aborts further resampling of a candidate configuration as soon as its preliminary runtime exceeds the current best configuration by the given factor.
+- **LOESS Smoothing:** When data from at least two previous tuning phases already exists, a variation of [LOESS](https://en.wikipedia.org/wiki/Local_regression) can be applied via `AutoPas::setUseLOESSSmoothening(true)` to mitigate positive outliers. Use this feature with caution since it can sometimes lead to undesirable tuning outcomes; when in doubt, compare the reduced vs. smoothed values from the `TuningDataLogger`.
+
+### Additional Tunable Parameters
+Beyond containers, traversals, data layouts, Newton3, load estimators, and cell size factors, AutoPas supports tuning or adapting:
+- **Vectorization Patterns:** Explicit SIMD functors (such as Google Highway kernels) can expose multiple SIMD register tiling patterns (`1xVectorLength`, `2xVectorLengthDiv2`, `VectorLengthDiv2x2`, `VectorLengthx1`) configured via `AutoPas::setAllowedVecPatterns()`.
+- **SoA & AoS Cell Sorting Thresholds:** AutoPas can optionally run an automatic startup microbenchmark (`AutoPas::setUseSortingThresholdBenchmark(true)`) for pairwise functors to determine optimal cell-sorting thresholds for AoS and SoA cell pairs. This requires the functor to implement `Functor::supportsSoASorting == true`.
+- **Dynamic Neighbor-List Rebuilding:** When compiled with `AUTOPAS_ENABLE_DYNAMIC_CONTAINERS=ON`, neighbor lists rebuild automatically based on particle displacement (`verletSkin / 2`) rather than only at a fixed interval (see [Container Interface Model](ContainerInterfaceModel.md#dynamic-rebuilding)).
 
 ## Tuning Metric
-AutoPas not only offers tuning for minimal runtime.
-The tuning metric can also be switched to minimize energy consumption.
-See [Building](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/Building.md) for instructions on how to compile support for this.
+AutoPas not only offers tuning for minimal runtime (`TuningMetricOption::time`).
+The tuning metric can also be switched to minimize energy consumption (`TuningMetricOption::energy`) using RAPL or LIKWID via PMT, which requires enabling `AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON` at CMake configure time.
+See [Building AutoPas](Building.md#energy-measurements-and-tuning) for instructions on how to compile and configure energy support.
 
 ## Multiple Interaction Types
-Since PR [751](https://github.com/AutoPas/AutoPas/pull/751), AutoPas also supports algorithms for 3-body interactions.
-Oftentimes, these are used additionally to standard pairwise interactions.
-For such simulations, the TuningManager orchestrates over two separate AutoTuners, one for pairwise and one for triwise interaction.
-After both AutoTuners have finished tuning, the optimal configurations are determined by aiming for an overall shortest runtime per time step.
-This takes into account that AutoPas would need to rebuild between every single Functor call in the case where the pairwise and triwise configurations use a different container or cell size factor.
+AutoPas supports algorithms for both pairwise (2-body) and triwise (3-body) interactions, which are often combined within the same simulation.
+For such simulations, the `TuningManager` orchestrates two separate `AutoTuner` instances — one for pairwise and one for triwise interactions.
+After both `AutoTuner`s have finished tuning, the optimal configurations are determined by aiming for the lowest combined cost per timestep.
+This takes into account that AutoPas must rebuild between functor calls whenever the pairwise and triwise configurations use a different container or cell size factor.
 
 ## Related Files and Folders
-- TuningManager.h
-- AutoTuner.h
-- TuningStrategyInterface.h
+- `src/autopas/tuning/TuningManager.h`
+- `src/autopas/tuning/AutoTuner.h`
+- `src/autopas/tuning/tuningStrategy/TuningStrategyInterface.h`

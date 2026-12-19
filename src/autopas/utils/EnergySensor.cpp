@@ -28,7 +28,8 @@ bool EnergySensor::init(bool tuningMetricIsEnergy) {
 #else
   if (tuningMetricIsEnergy) {
     autopas::utils::ExceptionHandler::exception(
-        "Energy tuning cannot be performed because AutoPas has been compiled with AUTOPAS_ENABLE_ENERGY_MEASUREM=OFF.");
+        "Energy tuning cannot be performed because AutoPas has been compiled with "
+        "AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=OFF.");
   }
   return false;
 #endif
