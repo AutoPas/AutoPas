@@ -8,23 +8,158 @@
 
 #include <testingHelpers/commonTypedefs.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "autopas/cells/FullParticleCell.h"
 #include "autopas/containers/octree/Octree.h"
 #include "autopas/containers/octree/OctreeDirection.h"
 #include "autopas/containers/octree/OctreeNodeInterface.h"
 #include "autopas/containers/octree/traversals/OTC18Traversal.h"
+#include "autopas/options/DataLayoutOption.h"
 #include "autopas/options/Newton3Option.h"
 #include "autopas/particles/ParticleDefinitions.h"
 #include "autopas/tuning/selectors/ContainerSelector.h"
 #include "autopas/tuning/selectors/TraversalSelector.h"
+#include "autopas/utils/WrapOpenMP.h"
 #include "mocks/MockPairwiseFunctor.h"
 #include "testingHelpers/EmptyPairwiseFunctor.h"
 #include "tests/forEach/ForEachTestHelper.h"
 
 using ::testing::_;
+
+/**
+ * Test whether the parallel octree traversal calculates the same forces as the sequential OTC01 traversal
+ * for both AoS and SoA data layouts.
+ */
+TEST_F(OctreeTest, testParallelTraversalForces) {
+  using namespace autopas;
+
+#ifndef AUTOPAS_USE_OPENMP
+  GTEST_SKIP() << "OpenMP is not enabled.";
+#else
+  constexpr double cutoff = 1.0;
+  constexpr double skin = 0.1;
+  constexpr size_t numParticles = 500;
+  constexpr size_t numHaloParticles = 50;
+
+  const std::array<double, 3> boxMin{0., 0., 0.};
+  const std::array<double, 3> boxMax{10., 10., 10.};
+
+  // Save the original OpenMP thread setting.
+  const int originalNumThreads = autopas_get_max_threads();
+
+  // Restore the original setting when leaving the test.
+  struct ThreadCountGuard {
+    int original;
+    ~ThreadCountGuard() { autopas_set_num_threads(original); }
+  } threadCountGuard{originalNumThreads};
+
+  // Use deterministic particle positions.
+  std::vector<std::array<double, 3>> positions;
+  positions.reserve(numParticles);
+
+  for (size_t i = 0; i < numParticles; ++i) {
+    positions.push_back({0.5 + (i % 10) * 0.85, 0.5 + ((i / 10) % 10) * 0.85, 0.5 + (i / 100) * 0.85});
+  }
+
+  // Halo particles near the positive x-boundary.
+  std::vector<std::array<double, 3>> haloPositions;
+  haloPositions.reserve(numHaloParticles);
+
+  for (size_t i = 0; i < numHaloParticles; ++i) {
+    haloPositions.push_back({10.2, 0.5 + (i % 10) * 0.85, 0.5 + (i / 10) * 0.85});
+  }
+
+  // Runs OTC01 with the specified number of threads
+  // and returns forces indexed by particle ID.
+  auto calculateForces = [&](DataLayoutOption dataLayout, int threadCount) {
+    autopas_set_num_threads(threadCount);
+
+    auto container = ContainerSelector<Molecule>::generateContainer(
+        ContainerOption::octree,
+        ContainerSelectorInfo{boxMin, boxMax, cutoff, 1.0, skin, 32, 8, 8, LoadEstimatorOption::none});
+
+    // Use the production LJ functor, not Google Mock.
+    LJFunctorType<true, false, FunctorN3Modes::Both, false> functor{cutoff};
+
+    functor.setParticleProperties(24.0, 1.0);
+    functor.setVecPattern(VectorizationPatternOption::p1xVec);
+
+    // Insert identical owned particles.
+    for (size_t i = 0; i < positions.size(); ++i) {
+      container->addParticle(Molecule(positions[i], {0., 0., 0.}, i));
+    }
+
+    // Insert identical halo particles.
+    for (size_t i = 0; i < haloPositions.size(); ++i) {
+      Molecule particle(haloPositions[i], {0., 0., 0.}, numParticles + i);
+
+      particle.setOwnershipState(OwnershipState::halo);
+      container->addHaloParticle(particle);
+    }
+
+    // Select the existing OTC01 traversal.
+    auto traversal = TraversalSelector::generateTraversal<FullParticleCell<Molecule>, decltype(functor)>(
+        TraversalOption::ot_c01, functor, container->getTraversalSelectorInfo(), dataLayout,
+        false  // Newton3 disabled
+    );
+
+    if (not traversal) {
+      throw std::runtime_error("Traversal creation failed");
+    }
+
+    // Execute interactions.
+    functor.initTraversal();
+    container->rebuildNeighborLists(traversal.get());
+    container->computeInteractions(traversal.get());
+    functor.endTraversal(false);
+
+    // Collect owned-particle forces.
+    std::vector<std::array<double, 3>> forces(numParticles);
+
+    size_t collected = 0;
+    for (auto it = container->begin(IteratorBehavior::owned); it.isValid(); ++it) {
+      forces.at(it->getID()) = it->getF();
+      ++collected;
+    }
+
+    if (collected != numParticles) {
+      throw std::runtime_error("Incorrect owned-particle count");
+    }
+
+    return forces;
+  };
+
+  // Test both AoS and SoA data layouts.
+  for (auto layout : {DataLayoutOption::aos, DataLayoutOption::soa}) {
+    // Reference: OTC01 running with one thread.
+    const auto sequentialForces = calculateForces(layout, 1);
+
+    // Parallel: same OTC01 traversal running with four threads.
+    const auto parallelForces = calculateForces(layout, 4);
+
+    ASSERT_EQ(sequentialForces.size(), parallelForces.size());
+
+    // Compare every force component.
+    for (size_t i = 0; i < sequentialForces.size(); ++i) {
+      for (size_t d = 0; d < 3; ++d) {
+        const double expected = sequentialForces[i][d];
+        const double actual = parallelForces[i][d];
+
+        const double tolerance = 1e-10 * std::max(1.0, std::abs(expected));
+
+        EXPECT_NEAR(actual, expected, tolerance) << "Particle: " << i << ", dimension: " << d
+                                                 << ", layout: " << (layout == DataLayoutOption::aos ? "AoS" : "SoA");
+      }
+    }
+  }
+#endif
+}
 
 /**
  * This test checks (pairwise) whether the boxes split on one layer are correctly aligned with themselves.

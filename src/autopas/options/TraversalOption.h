@@ -81,7 +81,8 @@ class TraversalOption : public Option<TraversalOption> {
 
     // Octree Traversals:
     /**
-     * OTC01Traversal : Simple DFS traversal without newton 3 optimization
+     * OTC01Traversal : Simple DFS traversal without newton 3 optimization. The owned leaves are processed in parallel
+     * with OpenMP.
      */
     ot_c01,
     /**
