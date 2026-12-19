@@ -322,13 +322,13 @@ TEST_F(ParticleBinStructureTest, estimatedNumNeighIntVsActualWithAssumptions) {
 
   size_t numNeighborInteractions = 0;
   for (size_t i = 0; i < numParticles; ++i) {
+    // Ignore particle pairs where the "i" particle is outside the box.
+    if (notInBox(particlePositions[i], boxMin, boxMax)) {
+      continue;
+    }
     for (size_t j = 0; j < numParticles; ++j) {
       // Skip self-interactions
       if (i == j) {
-        continue;
-      }
-      // Ignore particle pairs where the "i" particle is outside the box.
-      if (notInBox(particlePositions[i], boxMin, boxMax)) {
         continue;
       }
       const auto displacement = particlePositions[i] - particlePositions[j];

@@ -153,8 +153,53 @@ std::string Scenario::toString() const {
   return resStream.str();
 }
 
+void AutoPasConfigEndToEndTest::initScenarioData(const mykey_t &key) {
+  const auto &[scenario, haloMode, particleChangeMode, interactionType] = key;
+  constexpr double interactionLength = _cutoff + _skin;
+
+  // Initial particles. Only the subdomain mode fills the halo region.
+  _initialParticles = generateInitialParticles(scenario, haloMode == HaloMode::subdomainHalo ? interactionLength : 0.);
+
+  const auto numInitialOwned = static_cast<size_t>(std::ranges::count_if(
+      _initialParticles, [&](const Molecule &p) { return autopas::utils::inBox(p.getR(), _boxMin, scenario.boxMax); }));
+  const auto numParticlesToAdd = static_cast<size_t>(
+      std::round(static_cast<double>(numInitialOwned) * params[interactionType].additionPercentage / 100.));
+
+  // Precompute particles added in step 5 of each timestep. Their positions and IDs depend only on the timestep.
+  size_t nextId = _initialParticles.size();
+  for (size_t timestep = 0; timestep < _numTimesteps; ++timestep) {
+    _addedParticlesPerStep[timestep].clear();
+    if (particleChangeMode & ParticleChangeMode::addParticles) {
+      std::mt19937 generator(timestep);
+      _addedParticlesPerStep[timestep].reserve(numParticlesToAdd);
+      for (size_t i = 0; i < numParticlesToAdd; ++i) {
+        const auto pos = autopas::generators::UniformGenerator::randomPosition(generator, _boxMin, scenario.boxMax);
+        _addedParticlesPerStep[timestep].emplace_back(pos, std::array<double, 3>{0., 0., 0.}, nextId++);
+      }
+    }
+  }
+
+  // Precompute deterministic per-particle perturbations and deletion decisions for every timestep.
+  const bool deleteParticles = particleChangeMode & ParticleChangeMode::deleteParticles;
+  const double deletionFraction = params[interactionType].deletionPercentage / 100.;
+  size_t numIdsAtStepStart = _initialParticles.size();
+  for (size_t timestep = 0; timestep < _numTimesteps; ++timestep) {
+    _stepActions[timestep].resize(numIdsAtStepStart);
+    for (size_t id = 0; id < numIdsAtStepStart; ++id) {
+      const auto numbers = randomNumbers(id, timestep);
+      _stepActions[timestep][id] = {
+          .perturbation = {(numbers[0] - 0.5) * _perturbationWidth, (numbers[1] - 0.5) * _perturbationWidth,
+                           (numbers[2] - 0.5) * _perturbationWidth},
+          .isDeleted = deleteParticles and numbers[3] < deletionFraction,
+      };
+    }
+    numIdsAtStepStart += _addedParticlesPerStep[timestep].size();
+  }
+}
+
 std::optional<std::vector<AutoPasConfigEndToEndTest::StepResult>> AutoPasConfigEndToEndTest::simulate(
-    const autopas::Configuration &config, const mykey_t &key, const bool useSorting, std::string &rejectionMessage) {
+    const autopas::Configuration &config, const mykey_t &key, const bool useSorting,
+    std::string &rejectionMessage) const {
   const auto interactionType = std::get<autopas::InteractionTypeOption::Value>(key);
   try {
     if (interactionType == autopas::InteractionTypeOption::pairwise) {
@@ -182,7 +227,7 @@ std::optional<std::vector<AutoPasConfigEndToEndTest::StepResult>> AutoPasConfigE
 
 template <class Functor_T>
 std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::simulateImpl(
-    Functor_T &functor, const autopas::Configuration &config, const mykey_t &key, bool useSorting) {
+    Functor_T &functor, const autopas::Configuration &config, const mykey_t &key, bool useSorting) const {
   using namespace autopas::utils::ArrayMath::literals;
   const auto &[scenario, haloMode, particleChangeMode, interactionType] = key;
 
@@ -227,36 +272,26 @@ std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::si
   };
 
   // Initial particles. Only the subdomain mode fills the halo region.
-  const auto initialParticles =
-      generateInitialParticles(scenario, haloMode == HaloMode::subdomainHalo ? interactionLength : 0.);
-  for (const auto &p : initialParticles) {
+  for (const auto &p : _initialParticles) {
     addByPosition(p);
   }
-  const auto numInitialOwned = autoPas.getNumberOfParticles(autopas::IteratorBehavior::owned);
-  const auto numParticlesToAdd = static_cast<size_t>(
-      std::round(static_cast<double>(numInitialOwned) * params[interactionType].additionPercentage / 100.));
-  size_t nextId = initialParticles.size();
-  const double deletionFraction = params[interactionType].deletionPercentage / 100.;
-
-  // The perturbation of a particle: maps the first three random numbers from [0, 1) to [-width/2, width/2).
-  auto perturbation = [](const std::array<double, 4> &numbers) -> std::array<double, 3> {
-    return {(numbers[0] - 0.5) * _perturbationWidth, (numbers[1] - 0.5) * _perturbationWidth,
-            (numbers[2] - 0.5) * _perturbationWidth};
-  };
+  size_t nextId = _initialParticles.size();
   const bool deleteParticles = particleChangeMode & ParticleChangeMode::deleteParticles;
 
   std::vector<StepResult> results;
   for (size_t timestep = 0; timestep < _numTimesteps; ++timestep) {
+    const auto &actions = _stepActions[timestep];
+
     // 1. Perturb all owned particles and reset the forces.
     for (auto iter = autoPas.begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
-      iter->addR(perturbation(randomNumbers(iter->getID(), timestep)));
+      iter->addR(actions[iter->getID()].perturbation);
       iter->setF({0., 0., 0.});
     }
 
     // 2. Delete owned particles.
     if (deleteParticles) {
       for (auto iter = autoPas.begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
-        if (randomNumbers(iter->getID(), timestep)[3] < deletionFraction) {
+        if (actions[iter->getID()].isDeleted) {
           autoPas.deleteParticle(iter);
         }
       }
@@ -270,12 +305,12 @@ std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::si
     std::vector<Molecule> haloParticles;
     if (haloMode == HaloMode::subdomainHalo) {
       for (auto iter = autoPas.begin(autopas::IteratorBehavior::halo); iter.isValid(); ++iter) {
-        const auto numbers = randomNumbers(iter->getID(), timestep);
-        if (deleteParticles and numbers[3] < deletionFraction) {
+        const auto &action = actions[iter->getID()];
+        if (action.isDeleted) {
           continue;
         }
         auto haloParticle = *iter;
-        haloParticle.addR(perturbation(numbers));
+        haloParticle.addR(action.perturbation);
         haloParticle.setF({0., 0., 0.});
         haloParticles.push_back(haloParticle);
       }
@@ -308,13 +343,10 @@ std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::si
     }
 
     // 5. Add new particles. The positions only depend on the timestep, so all configurations add the same particles.
-    if (particleChangeMode & ParticleChangeMode::addParticles) {
-      std::mt19937 generator(timestep);
-      for (size_t i = 0; i < numParticlesToAdd; ++i) {
-        const auto pos = autopas::generators::UniformGenerator::randomPosition(generator, boxMin, boxMax);
-        autoPas.addParticle(Molecule(pos, {0., 0., 0.}, nextId++));
-      }
+    for (const auto &p : _addedParticlesPerStep[timestep]) {
+      autoPas.addParticle(p);
     }
+    nextId += _addedParticlesPerStep[timestep].size();
 
     // 6. Calculate forces.
     autoPas.computeInteractions(&functor);
@@ -337,7 +369,8 @@ std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::si
   return results;
 }
 
-std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::generateReference(const mykey_t &key) {
+std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::generateReference(
+    const mykey_t &key) const {
   const auto interactionType = std::get<autopas::InteractionTypeOption::Value>(key);
   // Calculate reference forces. For the reference forces we switch off sorting.
   const auto referenceConfig =
@@ -408,6 +441,7 @@ TEST_P(AutoPasConfigEndToEndTest, configTest) {
 
   constexpr double tolerance = 1.0e-10;
 
+  initScenarioData(key);
   const auto &reference = generateReference(key);
   ASSERT_EQ(reference.size(), _numTimesteps) << "No valid reference.";
 
@@ -418,6 +452,17 @@ TEST_P(AutoPasConfigEndToEndTest, configTest) {
     // Todo: Remove this when a triwise functor supports vectorization patterns (e.g., ATMFunctorHWY)
     if (interactionType == autopas::InteractionTypeOption::triwise and
         config.vecPattern != autopas::VectorizationPatternOption::NA) {
+      continue;
+    }
+    // Vectorization patterns only affect the functor's SoA kernel (set via functor.setVecPattern()), not containers,
+    // traversals, or particle exchange. Test all configurations with the default pattern (NA / p1xVec), and cover the
+    // remaining patterns on a representative SoA configuration with Newton3 both enabled and disabled.
+    const bool isDefaultVecPattern = config.vecPattern == autopas::VectorizationPatternOption::NA or
+                                     config.vecPattern == autopas::VectorizationPatternOption::p1xVec;
+    const bool isRepresentativeVecPatternConfig = config.container == autopas::ContainerOption::linkedCells and
+                                                  config.traversal == autopas::TraversalOption::lc_c08 and
+                                                  config.cellSizeFactor == 1.0;
+    if (not isDefaultVecPattern and not isRepresentativeVecPatternConfig) {
       continue;
     }
     SCOPED_TRACE(config.toShortString(false));

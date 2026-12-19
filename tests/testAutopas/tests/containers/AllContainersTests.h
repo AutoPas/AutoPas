@@ -59,20 +59,6 @@ class AllContainersTests : public AllContainersTestsBase, public ::testing::With
     };
     return paramToString;
   }
-};
-
-using ParamTypeBothUpdates = std::tuple<ContainerConfiguration, bool /*keep Lists Valid*/>;
-
-class AllContainersTestsBothUpdates : public AllContainersTestsBase,
-                                      public ::testing::WithParamInterface<ParamTypeBothUpdates> {
- public:
-  static auto getParamToStringFunction() {
-    static const auto paramToString = [](const testing::TestParamInfo<ParamType> &info) {
-      auto [containerConfig, keepListValid] = info.param;
-      return containerConfig.toShortString() + "_" + (keepListValid ? "keepListsValid" : "allowListInvalidation");
-    };
-    return paramToString;
-  }
 
  protected:
   void testUpdateContainerDeletesDummy(bool previouslyOwned);
