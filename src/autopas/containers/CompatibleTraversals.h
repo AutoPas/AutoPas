@@ -6,42 +6,42 @@
 
 #pragma once
 
+#include <algorithm>
+#include <iterator>
 #include <set>
+#include <string_view>
 
 #include "autopas/options/ContainerOption.h"
 #include "autopas/options/InteractionTypeOption.h"
 #include "autopas/options/TraversalOption.h"
 #include "autopas/utils/ExceptionHandler.h"
-#include "autopas/utils/StringUtils.h"
 
 namespace autopas::compatibleTraversals {
 
-/**
- * Anonymous namespace for internal helper functions.
- */
-namespace {
+namespace internal {
 /**
  * Helper function to filter all traversal options for a given prefix and interaction type.
  * @param prefix
  * @param interactionType
  * @return Set of all options that match the prefix and interaction type.
  */
-std::set<TraversalOption> filterAllOptions(const std::string &prefix, const InteractionTypeOption &interactionType) {
+inline std::set<TraversalOption> filterAllOptions(const std::string_view prefix,
+                                                  const InteractionTypeOption &interactionType) {
   const auto allOpts = TraversalOption::getAllOptionsOf(interactionType);
   std::set<TraversalOption> retSet;
   // If the lambda condition holds (=prefix matches) copy the option in the return set.
-  std::copy_if(allOpts.begin(), allOpts.end(), std::inserter(retSet, retSet.begin()),
-               [&](const auto &option) { return option.to_string().substr(0, prefix.length()) == prefix; });
+  std::ranges::copy_if(allOpts, std::inserter(retSet, retSet.begin()),
+                       [&](const auto &option) { return option.to_string().starts_with(prefix); });
   return retSet;
 }
-}  // namespace
+}  // namespace internal
 
 /**
  * Lists all traversal options applicable for the Direct Sum container.
  * @return set of all applicable traversal options.
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allDSCompatibleTraversals() {
-  static const auto s = filterAllOptions("ds_", InteractionTypeOption::pairwise);
+inline const std::set<TraversalOption> &allDSCompatibleTraversals() {
+  static const auto s = internal::filterAllOptions("ds_", InteractionTypeOption::pairwise);
   return s;
 }
 
@@ -49,8 +49,8 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Lists all triwise traversal options applicable for the Direct Sum container.
  * @return set of all applicable traversal options.
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allDSCompatibleTraversals3B() {
-  static const auto s = filterAllOptions("ds_", InteractionTypeOption::triwise);
+inline const std::set<TraversalOption> &allDSCompatibleTraversals3B() {
+  static const auto s = internal::filterAllOptions("ds_", InteractionTypeOption::triwise);
   return s;
 }
 
@@ -58,8 +58,8 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Lists all traversal options applicable for the Linked Cells container.
  * @return set of all applicable traversal options.
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allLCCompatibleTraversals() {
-  static const auto s = filterAllOptions("lc_", InteractionTypeOption::pairwise);
+inline const std::set<TraversalOption> &allLCCompatibleTraversals() {
+  static const auto s = internal::filterAllOptions("lc_", InteractionTypeOption::pairwise);
   return s;
 }
 
@@ -67,8 +67,8 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Lists all triwise traversal options applicable for the Linked Cells container.
  * @return set of all applicable traversal options.
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allLCCompatibleTraversals3B() {
-  static const auto s = filterAllOptions("lc_", InteractionTypeOption::triwise);
+inline const std::set<TraversalOption> &allLCCompatibleTraversals3B() {
+  static const auto s = internal::filterAllOptions("lc_", InteractionTypeOption::triwise);
   return s;
 }
 
@@ -77,16 +77,14 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Lists all traversal options applicable for the Reference Linked Cells container.
  * @return set of all applicable traversal options.
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allRLCCompatibleTraversals() {
-  return allLCCompatibleTraversals();
-}
+inline const std::set<TraversalOption> &allRLCCompatibleTraversals() { return allLCCompatibleTraversals(); }
 
 /**
  * Lists all traversal options applicable for the Verlet Cluster Lists container.
  * @return set of all applicable traversal options.
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allVCLCompatibleTraversals() {
-  static const auto s = filterAllOptions("vcl_", InteractionTypeOption::pairwise);
+inline const std::set<TraversalOption> &allVCLCompatibleTraversals() {
+  static const auto s = internal::filterAllOptions("vcl_", InteractionTypeOption::pairwise);
   return s;
 }
 
@@ -94,8 +92,8 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Lists all traversal options applicable for the Verlet Lists container.
  * @return set of all applicable traversal options.
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allVLCompatibleTraversals() {
-  static const auto s = filterAllOptions("vl_", InteractionTypeOption::pairwise);
+inline const std::set<TraversalOption> &allVLCompatibleTraversals() {
+  static const auto s = internal::filterAllOptions("vl_", InteractionTypeOption::pairwise);
   return s;
 }
 
@@ -103,8 +101,8 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Lists all traversal options applicable for the Verlet Lists Cells container.
  * @return set of all applicable traversal options.
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allVLCCompatibleTraversals() {
-  static const auto s = filterAllOptions("vlc_", InteractionTypeOption::pairwise);
+inline const std::set<TraversalOption> &allVLCCompatibleTraversals() {
+  static const auto s = internal::filterAllOptions("vlc_", InteractionTypeOption::pairwise);
   return s;
 }
 
@@ -112,8 +110,8 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Lists all traversal options applicable for the Var Verlet Lists As Build container.
  * @return set of all applicable traversal options.
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allVarVLAsBuildCompatibleTraversals() {
-  static const auto s = filterAllOptions("vvl_", InteractionTypeOption::pairwise);
+inline const std::set<TraversalOption> &allVarVLAsBuildCompatibleTraversals() {
+  static const auto s = internal::filterAllOptions("vvl_", InteractionTypeOption::pairwise);
   return s;
 }
 
@@ -121,8 +119,8 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Lists all traversal options applicable for the Pairwise Verlet Lists container.
  * @return set of all applicable traversal options.
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allVLPCompatibleTraversals() {
-  static const auto s = filterAllOptions("vlp_", InteractionTypeOption::pairwise);
+inline const std::set<TraversalOption> &allVLPCompatibleTraversals() {
+  static const auto s = internal::filterAllOptions("vlp_", InteractionTypeOption::pairwise);
   return s;
 }
 
@@ -130,8 +128,8 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Lists all traversal options applicable for the Octree container.
  * @return set of all applicable traversal options.
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allOTCompatibleTraversals() {
-  static const auto s = filterAllOptions("ot_", InteractionTypeOption::pairwise);
+inline const std::set<TraversalOption> &allOTCompatibleTraversals() {
+  static const auto s = internal::filterAllOptions("ot_", InteractionTypeOption::pairwise);
   return s;
 }
 
@@ -139,7 +137,7 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Provides a set of all traversals that only support Newton3 mode disabled.
  * @return
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allTraversalsSupportingOnlyNewton3Disabled() {
+inline const std::set<TraversalOption> &allTraversalsSupportingOnlyNewton3Disabled() {
   static const std::set<TraversalOption> s{TraversalOption::lc_c01,
                                            TraversalOption::lc_c01_combined_SoA,
                                            TraversalOption::vl_list_iteration,
@@ -154,7 +152,7 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Provides a set of all traversals that only support Newton3 mode enabled.
  * @return
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allTraversalsSupportingOnlyNewton3Enabled() {
+inline const std::set<TraversalOption> &allTraversalsSupportingOnlyNewton3Enabled() {
   static const std::set<TraversalOption> s{
       TraversalOption::ot_c18,
   };
@@ -164,7 +162,7 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Provides a set of all traversals that only support DataLayout AoS.
  * @return
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allTraversalsSupportingOnlyAoS() {
+inline const std::set<TraversalOption> &allTraversalsSupportingOnlyAoS() {
   static const std::set<TraversalOption> s{};
   return s;
 }
@@ -172,7 +170,7 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * Provides a set of all traversals that only support DataLayout SoA.
  * @return
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allTraversalsSupportingOnlySoA() {
+inline const std::set<TraversalOption> &allTraversalsSupportingOnlySoA() {
   static const std::set<TraversalOption> s{
       TraversalOption::lc_c01_combined_SoA,
       TraversalOption::lc_c04_combined_SoA,
@@ -186,8 +184,8 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * @param interactionTypeOption Interaction type for which compatible traversals are collected
  * @return set of all applicable traversal options.
  */
-[[maybe_unused]] static const std::set<TraversalOption> &allCompatibleTraversals(
-    ContainerOption containerOption, const InteractionTypeOption interactionTypeOption) {
+inline const std::set<TraversalOption> &allCompatibleTraversals(ContainerOption containerOption,
+                                                                const InteractionTypeOption interactionTypeOption) {
   switch (interactionTypeOption) {
     // Check compatible pairwise traversals
     case InteractionTypeOption::pairwise: {
@@ -220,6 +218,7 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
           return allOTCompatibleTraversals();
         }
       }
+      break;
     }
     // Check compatible triwise traversals
     case InteractionTypeOption::triwise: {
@@ -255,13 +254,13 @@ std::set<TraversalOption> filterAllOptions(const std::string &prefix, const Inte
  * @param traversalOption TraversalOption
  * @return set of all compatible container options.
  */
-[[maybe_unused]] static std::set<ContainerOption> allCompatibleContainers(TraversalOption traversalOption) {
+inline std::set<ContainerOption> allCompatibleContainers(TraversalOption traversalOption) {
   std::set<ContainerOption> result{};
 
   for (const auto &container : ContainerOption::getAllOptions()) {
     for (const auto &interactionType : InteractionTypeOption::getMostOptions()) {
-      const auto &allCompatible = compatibleTraversals::allCompatibleTraversals(container, interactionType);
-      if (allCompatible.find(traversalOption) != allCompatible.end()) {
+      const auto &allCompatible = allCompatibleTraversals(container, interactionType);
+      if (allCompatible.contains(traversalOption)) {
         result.insert(container);
       }
     }

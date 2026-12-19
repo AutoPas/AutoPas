@@ -80,9 +80,9 @@ inline bool usesLoadEstimator(const TraversalOption traversal) {
  * @param allowedOptions
  * @return applicable load estimators or {none}
  */
-inline std::set<LoadEstimatorOption> getApplicableLoadEstimators(
-    const ContainerOption container, const TraversalOption traversal,
-    const std::set<LoadEstimatorOption> &allowedOptions) {
+inline std::set<LoadEstimatorOption> getApplicableLoadEstimators(const ContainerOption container,
+                                                                 const TraversalOption traversal,
+                                                                 const std::set<LoadEstimatorOption> &allowedOptions) {
   if (usesLoadEstimator(traversal)) {
     const auto &compatible = allCompatibleLoadEstimators(container);
     std::set<LoadEstimatorOption> intersection;
