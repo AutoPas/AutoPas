@@ -65,16 +65,15 @@ TEST_F(ThermostatTest, BrownianMotionTest_NonZeroInitialVel) {
   testBrownianMotion(dummyMolecule, 1.5);
 }
 
+#if MD_FLEXIBLE_MODE == MULTISITE
 /**
  * For multi-site molecules, tests the application of Brownian Motion for the case that the molecule being applied to
  * has non-zero initial angular velocity but zero translational velocity.
  */
 TEST_F(ThermostatTest, BrownianMotionTest_NonZeroInitialAngVelWithZeroTransVel) {
-#if MD_FLEXIBLE_MODE == MULTISITE
   ParticleType dummyMolecule;
   dummyMolecule.setAngularVel({1, 1, 1});
   testBrownianMotion(dummyMolecule, 1.5);
-#endif
 }
 
 /**
@@ -82,13 +81,12 @@ TEST_F(ThermostatTest, BrownianMotionTest_NonZeroInitialAngVelWithZeroTransVel) 
  * has non-zero initial angular velocity and non-zero translational velocity.
  */
 TEST_F(ThermostatTest, BrownianMotionTest_NonZeroInitialAngVelWithNonZeroTransVel) {
-#if MD_FLEXIBLE_MODE == MULTISITE
   ParticleType dummyMolecule;
   dummyMolecule.setV({1, 1, 1});
   dummyMolecule.setAngularVel({1, 1, 1});
   testBrownianMotion(dummyMolecule, 1.5);
-#endif
 }
+#endif
 
 /**
  * Tests the application of Brownian Motion and the Thermostat for systems with multiple molecule types.
@@ -198,6 +196,16 @@ TEST_P(ThermostatTest, testApplyAndCalcTemperature) {
       << "Thermostat changed the temperature when current temperature was already on target!";
 }
 
+static auto printThermostatParamName = [](const auto &info) {
+  const auto [initialTemperature, targetTemperature, deltaTemperature] = info.param;
+  std::stringstream ss;
+  ss << "init" << initialTemperature << "_target" << targetTemperature << "_delta"
+     << (deltaTemperature < 0. ? "Neg" : "") << std::abs(deltaTemperature);
+  auto res = ss.str();
+  std::ranges::replace(res, '.', '_');
+  return res;
+};
+
 /**
  * Aspects to consider:
  *  - increase temperature
@@ -208,4 +216,5 @@ TEST_P(ThermostatTest, testApplyAndCalcTemperature) {
 INSTANTIATE_TEST_SUITE_P(Generated, ThermostatTest,
                          // tuple (initialTemperature, targetTemperature, deltaTemperature)
                          ::testing::Values(std::tuple(1., 2., .3), std::tuple(1., 2., .5), std::tuple(2., 1., -.3),
-                                           std::tuple(2., 1., -.5)));
+                                           std::tuple(2., 1., -.5)),
+                         printThermostatParamName);
