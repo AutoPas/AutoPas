@@ -707,6 +707,9 @@ TEST_P(AllContainersTests, testForEachAndReduceFindParticlesMovedSinceRebuild) {
     regions.emplace_back(regionMin, regionMin + getRandomVector() * 3.);
   }
 
+  // Sort by x coordinate so getExpectedIDs() only scans particles overlapping [regionMin[0], regionMax[0]).
+  std::ranges::sort(expectedParticles, {}, [](const auto &p) { return p.getR()[0]; });
+
   autopas::withStaticContainerType(*container, [&](auto &staticContainer) {
     for (autopas::IteratorBehavior behavior :
          {autopas::IteratorBehavior::owned, autopas::IteratorBehavior::halo, autopas::IteratorBehavior::ownedOrHalo}) {
@@ -714,11 +717,14 @@ TEST_P(AllContainersTests, testForEachAndReduceFindParticlesMovedSinceRebuild) {
       // Returns the sorted IDs of the alive particles of this behavior that are inside the region.
       auto getExpectedIDs = [&](const std::array<double, 3> &regionMin, const std::array<double, 3> &regionMax) {
         std::vector<size_t> expectedIDs;
-        for (auto &particle : expectedParticles) {
-          if (behavior.contains(particle) and autopas::utils::inBox(particle.getR(), regionMin, regionMax)) {
-            expectedIDs.push_back(particle.getID());
+        auto it =
+            std::ranges::lower_bound(expectedParticles, regionMin[0], {}, [](const auto &p) { return p.getR()[0]; });
+        for (; it != expectedParticles.end() and it->getR()[0] < regionMax[0]; ++it) {
+          if (behavior.contains(*it) and autopas::utils::inBox(it->getR(), regionMin, regionMax)) {
+            expectedIDs.push_back(it->getID());
           }
         }
+        std::ranges::sort(expectedIDs);
         return expectedIDs;
       };
 
@@ -732,25 +738,29 @@ TEST_P(AllContainersTests, testForEachAndReduceFindParticlesMovedSinceRebuild) {
       // The mismatches are collected so that a failure is one expectation per function instead of one per region.
       std::vector<std::string> forEachInRegionMismatches;
       std::vector<std::string> reduceInRegionMismatches;
+      std::vector<size_t> forEachInRegionIDs;
+      std::vector<size_t> reduceInRegionIDs;
       for (const auto &[regionMin, regionMax] : regions) {
         const auto expectedIDs = getExpectedIDs(regionMin, regionMax);
-        std::vector<size_t> forEachInRegionIDs;
+        forEachInRegionIDs.clear();
         staticContainer.forEachInRegion([&](auto &p) { forEachInRegionIDs.push_back(p.getID()); }, regionMin, regionMax,
                                         behavior);
-        std::vector<size_t> reduceInRegionIDs;
+        reduceInRegionIDs.clear();
         staticContainer.reduceInRegion([](auto &p, std::vector<size_t> &ids) { ids.push_back(p.getID()); },
                                        reduceInRegionIDs, regionMin, regionMax, behavior);
         std::ranges::sort(forEachInRegionIDs);
         std::ranges::sort(reduceInRegionIDs);
 
-        using autopas::utils::ArrayUtils::to_string;
-        const auto mismatchPrefix =
-            to_string(regionMin) + " to " + to_string(regionMax) + ": expected " + to_string(expectedIDs) + ", found ";
-        if (forEachInRegionIDs != expectedIDs) {
-          forEachInRegionMismatches.push_back(mismatchPrefix + to_string(forEachInRegionIDs));
-        }
-        if (reduceInRegionIDs != expectedIDs) {
-          reduceInRegionMismatches.push_back(mismatchPrefix + to_string(reduceInRegionIDs));
+        if (forEachInRegionIDs != expectedIDs or reduceInRegionIDs != expectedIDs) {
+          using autopas::utils::ArrayUtils::to_string;
+          const auto mismatchPrefix = to_string(regionMin) + " to " + to_string(regionMax) + ": expected " +
+                                      to_string(expectedIDs) + ", found ";
+          if (forEachInRegionIDs != expectedIDs) {
+            forEachInRegionMismatches.push_back(mismatchPrefix + to_string(forEachInRegionIDs));
+          }
+          if (reduceInRegionIDs != expectedIDs) {
+            reduceInRegionMismatches.push_back(mismatchPrefix + to_string(reduceInRegionIDs));
+          }
         }
       }
       EXPECT_THAT(forEachInRegionMismatches, ::testing::IsEmpty());
