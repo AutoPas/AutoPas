@@ -58,7 +58,9 @@ class Metric(nn.Module):
                 tempB = np.abs(np.fft.fftn(dataB[i]))
                 distance[i] = metrics.mean_squared_error(tempA, tempB)
             elif self.mode == "SSIM":
-                distance[i] = 1 - metrics.structural_similarity(dataA[i], dataB[i], data_range=255.0, multichannel=True) #invert as distance measure
+                # [SCENARIO-CHANGE-TRIGGER] changed: multichannel=True -> channel_axis=-1. Newer scikit-image versions removed the multichannel argument.
+                #distance[i] = 1 - metrics.structural_similarity(dataA[i], dataB[i], data_range=255.0, multichannel=True) #invert as distance measure
+                distance[i] = 1 - metrics.structural_similarity(dataA[i], dataB[i], data_range=255.0, channel_axis=-1) #invert as distance measure
             elif self.mode == "PSNR":
                 psnr = -metrics.peak_signal_noise_ratio(dataA[i], dataB[i], data_range=255) #invert as distance measure
                 distance[i] = psnr if not math.isinf(psnr) else -999
