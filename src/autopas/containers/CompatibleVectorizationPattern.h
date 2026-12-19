@@ -7,13 +7,12 @@
 
 #pragma once
 
-#include <array>
 #include <set>
-#include <vector>
 
 #include "autopas/options/ContainerOption.h"
 #include "autopas/options/DataLayoutOption.h"
 #include "autopas/options/VectorizationPatternOption.h"
+#include "autopas/utils/ExceptionHandler.h"
 
 namespace autopas::compatibleVectorizationPattern {
 
@@ -22,9 +21,9 @@ namespace autopas::compatibleVectorizationPattern {
  *
  * @param container
  * @param dataLayout
- * @return compatible load vectorization pattenrs
+ * @return compatible vectorization patterns
  */
-static const std::set<VectorizationPatternOption> &allCompatibleVectorizationPattern(
+[[nodiscard]] inline const std::set<VectorizationPatternOption> &allCompatibleVectorizationPattern(
     const ContainerOption container, const DataLayoutOption dataLayout) {
   switch (dataLayout) {
     case DataLayoutOption::aos: {
@@ -32,7 +31,7 @@ static const std::set<VectorizationPatternOption> &allCompatibleVectorizationPat
       static const std::set<VectorizationPatternOption> s{VectorizationPatternOption::NA};
       return s;
     }
-    case DataLayoutOption::soa:
+    case DataLayoutOption::soa: {
       switch (container) {
         case ContainerOption::verletLists:
         case ContainerOption::verletListsCells:
@@ -47,6 +46,7 @@ static const std::set<VectorizationPatternOption> &allCompatibleVectorizationPat
           return s;
         }
       }
+    }
     default: {
       utils::ExceptionHandler::exception("Unknown data layout {}.", dataLayout.to_string());
       static const std::set<VectorizationPatternOption> s{};
