@@ -420,6 +420,11 @@ TEST_P(ATMFunctorFlopCounterTest, testFLOPCountingSoAOMP) {
   }
 }
 
+static auto printATMFlopCounterParamName = [](const auto &info) {
+  auto [newton3, calculateGlobals] = info.param;
+  return std::string(newton3 ? "N3" : "NoN3") + "_" + (calculateGlobals ? "Globals" : "NoGlobals");
+};
+
 /**
  * We test AxilrodTellerMutoFunctor FLOP counting for a combination newton3 and calcGlobals.
  *
@@ -428,4 +433,5 @@ TEST_P(ATMFunctorFlopCounterTest, testFLOPCountingSoAOMP) {
 INSTANTIATE_TEST_SUITE_P(ATMFunctorFlopTestSuite, ATMFunctorFlopCounterTest,
                          /*  n3, calcGlob */
                          testing::Values(std::make_tuple(false, false), std::make_tuple(true, false),
-                                         std::make_tuple(false, true), std::make_tuple(true, true)));
+                                         std::make_tuple(false, true), std::make_tuple(true, true)),
+                         printATMFlopCounterParamName);
