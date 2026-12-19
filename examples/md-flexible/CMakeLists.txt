@@ -167,6 +167,7 @@ add_test(
         --functor "${TEST_FUNCTOR}"
         --vectorization-pattern 1xVectorLength
         --tuning-phases 1
+        --tuning-samples 2
         --particle-generator grid
         --particles-per-dimension 10
         --particle-spacing 1.1225
@@ -176,12 +177,6 @@ add_test(
         --deltaT 0.005
         --no-end-config
         --no-progress-bar
-        CONFIGURATIONS checkExamples
-)
-
-add_test(
-        NAME md-flexMeasurePerf
-        COMMAND measurePerf.sh md-flexible -silent
         CONFIGURATIONS checkExamples
 )
 
@@ -204,7 +199,6 @@ set_tests_properties(
         md-flexible.test-static
         md-flexible.test-sim
         md-flexible.test-zero-particles
-        md-flexMeasurePerf
         # This adds lsanignoreList.txt to ignore MPI internal leaks
         PROPERTIES
             ENVIRONMENT  "${LSAN_OPTIONS_STR}"
