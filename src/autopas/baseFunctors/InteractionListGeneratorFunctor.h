@@ -11,6 +11,7 @@
 #include "autopas/baseFunctors/PairwiseFunctor.h"
 #include "autopas/particles/OwnershipState.h"
 #include "autopas/utils/ArrayMath.h"
+#include "autopas/utils/ParticleConcept.h"
 #include "autopas/utils/SoA.h"
 namespace autopas {
 
@@ -34,7 +35,7 @@ concept NeighborListPolicyConcept = requires(Policy_T policy, size_t numParticle
  * @tparam Particle_T The type of Particle class used.
  * @tparam NeighborListPolicy_T Policy that defines how particle pointers are added to a neighbor list.
  */
-template <class Particle_T, NeighborListPolicyConcept<Particle_T> NeighborListPolicy_T>
+template <utils::ParticleType Particle_T, NeighborListPolicyConcept<Particle_T> NeighborListPolicy_T>
 class InteractionListGeneratorFunctor
     : public PairwiseFunctor<Particle_T, InteractionListGeneratorFunctor<Particle_T, NeighborListPolicy_T>> {
  public:

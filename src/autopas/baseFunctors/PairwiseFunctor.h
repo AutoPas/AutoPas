@@ -14,12 +14,10 @@
 #include "Functor.h"
 #include "autopas/options/DataLayoutOption.h"
 #include "autopas/utils/AlignedAllocator.h"
+#include "autopas/utils/ParticleConcept.h"
 #include "autopas/utils/SoAView.h"
 
 namespace autopas {
-
-template <class Particle>
-class VerletListHelpers;
 
 /**
  * Precomputed index bounds for iterating a pre-sorted pair of SoA buffers, soa1 as the outer (i) loop and soa2 as
@@ -62,7 +60,7 @@ struct SoASortingData {
  * @tparam Particle_T the type of Particle
  * @tparam CRTP_T the actual type of the functor
  */
-template <class Particle_T, class CRTP_T>
+template <utils::ParticleType Particle_T, class CRTP_T>
 class PairwiseFunctor : public Functor<Particle_T, CRTP_T> {
  public:
   /**

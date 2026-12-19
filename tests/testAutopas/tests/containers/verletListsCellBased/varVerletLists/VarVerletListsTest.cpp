@@ -12,6 +12,7 @@
 #include "autopas/containers/verletListsCellBased/varVerletLists/neighborLists/asBuild/VerletNeighborListAsBuild.h"
 #include "autopas/containers/verletListsCellBased/varVerletLists/traversals/VVLAsBuildTraversal.h"
 #include "autopas/options/DataLayoutOption.h"
+#include "autopas/utils/ParticleConcept.h"
 
 using ::testing::_;
 using ::testing::AtLeast;
@@ -250,7 +251,7 @@ TEST_F(VarVerletListsTest, testVerletListBuildHalo) {
   EXPECT_EQ(verletLists.getNumberOfNeighborPairs(), 1);
 }
 
-template <class Container, class ParticleFP64>
+template <class Container, autopas::utils::ParticleType ParticleFP64>
 bool moveUpdateAndExpectEqual(Container &container, ParticleFP64 &particle, std::array<double, 3> newPosition) {
   particle.setR(newPosition);
   /// @todo: uncomment

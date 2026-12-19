@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "autopas/AutoPasDecl.h"
+#include "autopas/utils/ParticleConcept.h"
 
 /**
  * Wraps a position that left the box back into it, as if all boundaries were periodic.
@@ -41,7 +42,7 @@ inline std::array<double, 3> wrapIntoBox(std::array<double, 3> pos, const std::a
  * @param interactionLength
  * @return The images, which all lie outside the box.
  */
-template <class Particle_T>
+template <autopas::utils::ParticleType Particle_T>
 std::vector<Particle_T> generatePeriodicImagesOfSingleParticle(const Particle_T &particle,
                                                                const std::array<double, 3> &boxMin,
                                                                const std::array<double, 3> &boxMax,
@@ -88,7 +89,7 @@ std::vector<Particle_T> generatePeriodicImagesOfSingleParticle(const Particle_T 
  * @param interactionLength
  * @return The images, which all lie outside the box.
  */
-template <class Particle_T>
+template <autopas::utils::ParticleType Particle_T>
 std::vector<Particle_T> generatePeriodicImages(autopas::AutoPas<Particle_T> &autoPas, const double interactionLength) {
   const auto &boxMin = autoPas.getBoxMin();
   const auto &boxMax = autoPas.getBoxMax();

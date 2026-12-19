@@ -13,6 +13,7 @@
 
 #include "autopas/baseFunctors/CellFunctor.h"
 #include "autopas/options/SortingDirectionOption.h"
+#include "autopas/utils/ParticleConcept.h"
 #include "autopas/utils/SortingThresholdInfo2B.h"
 #include "autopas/utils/Timer.h"
 #include "autopas/utils/generators/UniformGenerator.h"
@@ -85,7 +86,7 @@ class SortingThresholdBenchmark {
    * @param defaultParticle Template particle (e.g. sampled from the particle container) whose non-positional
    * properties are copied onto every particle generated for the benchmark cells.
    */
-  template <class Functor_T, class Particle_T>
+  template <class Functor_T, utils::ParticleType Particle_T>
   void runSoABenchmark(Functor_T &functor, const Particle_T &defaultParticle) {
     SortingThresholdInfo2B thresholds = SortingThresholdInfo2B(0);
     for (const auto &n3 : Newton3Option::getAllOptions()) {
@@ -114,7 +115,7 @@ class SortingThresholdBenchmark {
    * @param defaultParticle Template particle (e.g. sampled from the particle container) whose non-positional
    * properties are copied onto every particle generated for the benchmark cells.
    */
-  template <class Functor_T, class Particle_T>
+  template <class Functor_T, utils::ParticleType Particle_T>
   void runAoSBenchmark(Functor_T &functor, const Particle_T &defaultParticle) {
     SortingThresholdInfo2B thresholds = SortingThresholdInfo2B(0);
     for (const auto &n3 : Newton3Option::getAllOptions()) {
@@ -226,7 +227,7 @@ class SortingThresholdBenchmark {
    * @return The number of repetitions (out of _repetitions) in which the sorted path was measured as faster than
    * the unsorted path by at least _sortedWinMarginFraction.
    */
-  template <class Functor_T, class Particle_T, bool useSoA, bool bidirectional>
+  template <class Functor_T, utils::ParticleType Particle_T, bool useSoA, bool bidirectional>
   size_t executeRun(Functor_T &functor, const Particle_T &defaultParticle, SortingDirectionOption cellDirection,
                     size_t numParticles, Newton3Option newton3) {
     using BenchCell = FullParticleCell<Particle_T>;
@@ -370,7 +371,7 @@ class SortingThresholdBenchmark {
    * @param newton3 Whether the benchmarked CellFunctor should apply Newton3.
    * @return Smallest particle count at which sorted beats unsorted, or the infinity if never.
    */
-  template <class Functor_T, class Particle_T, bool useSoA, bool bidirectional>
+  template <class Functor_T, utils::ParticleType Particle_T, bool useSoA, bool bidirectional>
   size_t runSearch(Functor_T &functor, const Particle_T &defaultParticle, SortingDirectionOption cellDirection,
                    Newton3Option newton3) {
     size_t lowCount = 0;

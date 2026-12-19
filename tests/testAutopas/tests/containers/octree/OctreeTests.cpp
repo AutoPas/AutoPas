@@ -20,6 +20,7 @@
 #include "autopas/particles/ParticleDefinitions.h"
 #include "autopas/tuning/selectors/ContainerSelector.h"
 #include "autopas/tuning/selectors/TraversalSelector.h"
+#include "autopas/utils/ParticleConcept.h"
 #include "mocks/MockPairwiseFunctor.h"
 #include "testingHelpers/EmptyPairwiseFunctor.h"
 #include "tests/forEach/ForEachTestHelper.h"
@@ -207,7 +208,7 @@ TEST_F(OctreeTest, testChildIndexing) {
   ASSERT_EQ(ruf->getBoxMax(), max);
 }
 
-template <typename Particle_T>
+template <autopas::utils::ParticleType Particle_T>
 static void verifyFaceNeighbor(autopas::octree::Face face, autopas::OctreeNodeInterface<Particle_T> *node,
                                autopas::OctreeNodeInterface<Particle_T> *neighbor) {
   using namespace autopas;

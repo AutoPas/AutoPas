@@ -10,6 +10,7 @@
 
 #include "autopas/options/Option.h"
 #include "autopas/particles/OwnershipState.h"
+#include "autopas/utils/ParticleConcept.h"
 
 namespace autopas {
 inline namespace options {
@@ -124,12 +125,12 @@ class IteratorBehavior : public Option<IteratorBehavior> {
 
   /**
    * Check whether this iterator behavior covers the given particle
-   * @tparam ParticleType
+   * @tparam Particle_T
    * @param particle particle to be checked
    * @return true if this iterator behavior covers the given particle, false otherwise
    */
-  template <typename ParticleType>
-  bool contains(ParticleType &particle) {
+  template <utils::ParticleType Particle_T>
+  bool contains(Particle_T &particle) {
     switch (this->_value) {
       case options::IteratorBehavior::ownedOrHaloOrDummy:
         return true;
