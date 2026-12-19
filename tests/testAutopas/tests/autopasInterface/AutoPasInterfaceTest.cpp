@@ -467,8 +467,17 @@ using ::testing::UnorderedElementsAreArray;
 using ::testing::Values;
 using ::testing::ValuesIn;
 
-INSTANTIATE_TEST_SUITE_P(Generated, AutoPasInterfaceTest,
-                         ::testing::ValuesIn(generateAllValidConfigurations(autopas::InteractionTypeOption::pairwise)),
+INSTANTIATE_TEST_SUITE_P(Generated, AutoPasInterfaceTest, ::testing::ValuesIn([]() {
+                           auto configs = generateAllValidConfigurations(autopas::InteractionTypeOption::pairwise);
+                           // C04 traversals are not applicable with cellSizeFactor < 1.0.
+                           std::erase_if(configs, [](const autopas::Configuration &config) {
+                             return config.cellSizeFactor < 1.0 and
+                                    (config.traversal == autopas::TraversalOption::lc_c04 or
+                                     config.traversal == autopas::TraversalOption::lc_c04_HCP or
+                                     config.traversal == autopas::TraversalOption::lc_c04_combined_SoA);
+                           });
+                           return configs;
+                         }()),
                          AutoPasInterfaceTest::PrintToStringParamName());
 
 ////////////////////////////////////////////// FOR EVERY SINGLE CONTAINER //////////////////////////////////////////////

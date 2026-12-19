@@ -62,14 +62,14 @@ std::vector<size_t> getExpectedIds(autopas::IteratorBehavior behavior, Ids owned
 }
 
 /**
- * Test reduceInRegionSequential for every possible combination of [containerOption, cellSizeFactor, useConstIterator,
- * priorForceCalc, behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices and
- * checking if the sum of both index lists equal.
+ * Test reduceInRegionSequential for every possible combination of [containerOption, cellSizeFactor, priorForceCalc,
+ * behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices and checking if the
+ * sum of both index lists equal.
  */
 TEST_P(ContainerReduceTest, testReduceInRegion) {
   using namespace autopas::utils::ArrayMath::literals;
 
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
+  auto [containerConfig, priorForceCalc, behavior] = GetParam();
 
   // init autopas and fill it with some particles
   autopas::AutoPas<Molecule> autoPas;
@@ -122,14 +122,14 @@ TEST_P(ContainerReduceTest, testReduceInRegion) {
 }
 
 /**
- * Test reduceSequential for every possible combination of [containerOption, cellSizeFactor, useConstIterator,
- * priorForceCalc, behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices and
- * checking if the sum of both index lists equal.
+ * Test reduceSequential for every possible combination of [containerOption, cellSizeFactor, priorForceCalc, behavior]
+ * by adding found particles indices to list and comparing with 'handmade' expectedIndices and checking if the sum of
+ * both index lists equal.
  */
 TEST_P(ContainerReduceTest, testReduce) {
   using namespace autopas::utils::ArrayMath::literals;
 
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
+  auto [containerConfig, priorForceCalc, behavior] = GetParam();
 
   // init autopas and fill it with some particles
   autopas::AutoPas<Molecule> autoPas;
@@ -182,14 +182,14 @@ TEST_P(ContainerReduceTest, testReduce) {
 }
 
 /**
- * Test reduceInRegionParallel for every possible combination of [containerOption, cellSizeFactor, useConstIterator,
- * priorForceCalc, behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices and
- * checking if the sum of both index lists equal.
+ * Test reduceInRegionParallel for every possible combination of [containerOption, cellSizeFactor, priorForceCalc,
+ * behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices and checking if the
+ * sum of both index lists equal.
  */
 TEST_P(ContainerReduceTest, testReduceInRegionParallel) {
   using namespace autopas::utils::ArrayMath::literals;
 
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
+  auto [containerConfig, priorForceCalc, behavior] = GetParam();
 
   // init autopas and fill it with some particles
   autopas::AutoPas<Molecule> autoPas;
@@ -242,14 +242,14 @@ TEST_P(ContainerReduceTest, testReduceInRegionParallel) {
 }
 
 /**
- * Test reduceParallel for every possible combination of [containerOption, cellSizeFactor, useConstIterator,
- * priorForceCalc, behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices and
- * checking if the sum of both index lists equal.
+ * Test reduceParallel for every possible combination of [containerOption, cellSizeFactor, priorForceCalc, behavior] by
+ * adding found particles indices to list and comparing with 'handmade' expectedIndices and checking if the sum of both
+ * index lists equal.
  */
 TEST_P(ContainerReduceTest, testReduceParallel) {
   using namespace autopas::utils::ArrayMath::literals;
 
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
+  auto [containerConfig, priorForceCalc, behavior] = GetParam();
 
   // init autopas and fill it with some particles
   autopas::AutoPas<Molecule> autoPas;
@@ -315,11 +315,9 @@ std::vector<testingTuple> generateCompatibleTestParams() {
   std::vector<testingTuple> params{};
 
   for (const auto &containerConfig : generateAllValidContainerConfigurations()) {
-    for (const bool useConstIterator : {true, false}) {
-      for (const bool priorForceCalc : {true, false}) {
-        for (const auto behavior : autopas::IteratorBehavior::getMostOptions()) {
-          params.emplace_back(containerConfig, useConstIterator, priorForceCalc, behavior);
-        }
+    for (const bool priorForceCalc : {true, false}) {
+      for (const auto behavior : autopas::IteratorBehavior::getMostOptions()) {
+        params.emplace_back(containerConfig, priorForceCalc, behavior);
       }
     }
   }

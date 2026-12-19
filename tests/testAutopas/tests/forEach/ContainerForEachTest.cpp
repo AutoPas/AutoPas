@@ -71,13 +71,13 @@ std::vector<size_t> getExpectedIds(autopas::IteratorBehavior behavior, const std
 }
 
 /**
- * Test forEachInRegionSequential for every possible combination of [containerConfig, useConstIterator,
- * priorForceCalc, behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices.
+ * Test forEachInRegionSequential for every possible combination of [containerConfig, priorForceCalc, behavior] by
+ * adding found particles indices to list and comparing with 'handmade' expectedIndices.
  */
 TEST_P(ContainerForEachTest, testForEachInRegionSequential) {
   using namespace autopas::utils::ArrayMath::literals;
 
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
+  auto [containerConfig, priorForceCalc, behavior] = GetParam();
 
   // init autopas and fill it with some particles
   autopas::AutoPas<Molecule> autoPas;
@@ -119,13 +119,13 @@ TEST_P(ContainerForEachTest, testForEachInRegionSequential) {
 }
 
 /**
- * Test forEachSequential for every possible combination of [containerConfig, useConstIterator,
- * priorForceCalc, behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices.
+ * Test forEachSequential for every possible combination of [containerConfig, priorForceCalc, behavior] by adding found
+ * particles indices to list and comparing with 'handmade' expectedIndices.
  */
 TEST_P(ContainerForEachTest, testForEachSequential) {
   using namespace autopas::utils::ArrayMath::literals;
 
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
+  auto [containerConfig, priorForceCalc, behavior] = GetParam();
 
   // init autopas and fill it with some particles
   autopas::AutoPas<Molecule> autoPas;
@@ -165,13 +165,13 @@ TEST_P(ContainerForEachTest, testForEachSequential) {
 }
 
 /**
- * Test forEachInRegionParallel for every possible combination of [containerConfig, useConstIterator,
- * priorForceCalc, behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices.
+ * Test forEachInRegionParallel for every possible combination of [containerConfig, priorForceCalc, behavior] by adding
+ * found particles indices to list and comparing with 'handmade' expectedIndices.
  */
 TEST_P(ContainerForEachTest, testForEachInRegionParallel) {
   using namespace autopas::utils::ArrayMath::literals;
 
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
+  auto [containerConfig, priorForceCalc, behavior] = GetParam();
 
   // init autopas and fill it with some particles
   autopas::AutoPas<Molecule> autoPas;
@@ -213,13 +213,13 @@ TEST_P(ContainerForEachTest, testForEachInRegionParallel) {
 }
 
 /**
- * Test forEachParallel for every possible combination of [containerConfig, useConstIterator,
- * priorForceCalc, behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices.
+ * Test forEachParallel for every possible combination of [containerConfig, priorForceCalc, behavior] by adding found
+ * particles indices to list and comparing with 'handmade' expectedIndices.
  */
 TEST_P(ContainerForEachTest, testForEachParallel) {
   using namespace autopas::utils::ArrayMath::literals;
 
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
+  auto [containerConfig, priorForceCalc, behavior] = GetParam();
 
   // init autopas and fill it with some particles
   autopas::AutoPas<Molecule> autoPas;
@@ -265,6 +265,6 @@ using ::testing::ValuesIn;
 
 INSTANTIATE_TEST_SUITE_P(Generated, ContainerForEachTest,
                          Combine(ValuesIn(generateAllValidContainerConfigurations()),
-                                 /*use const*/ Values(true, false), /*prior force calc*/ Values(true, false),
+                                 /*prior force calc*/ Values(true, false),
                                  ValuesIn(autopas::IteratorBehavior::getMostOptions())),
                          ContainerForEachTest::PrintToStringParamName());
