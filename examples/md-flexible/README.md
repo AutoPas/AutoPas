@@ -110,8 +110,8 @@ descriptions see [`src/Objects`](https://autopas.github.io/doxygen_documentation
 For examples how to define and configure each object see [`input/AllOptions.yaml`](https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/input/AllOptions.yaml).
 
 For a basic homogeneous distribution of particles in a box, it is recommended to use the `CubeClosestPacked` object.
-When `centered` is set to `true` the particles will be generated slightly offset from the box boundaries and as such 
-should work with any boundary conditions.
+When `centered` is set to `true`, whole periodic unit cells are centered symmetrically within the box (offset from the
+box boundaries to form a properly aligned periodic lattice), so it works with any boundary conditions.
 See [`input/AllOptions.yaml`](https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/input/AllOptions.yaml) for more details.
 
 ### Output

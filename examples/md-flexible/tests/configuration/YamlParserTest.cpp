@@ -246,12 +246,12 @@ TEST_F(YamlParserTest, parseCubeClosestPackedStructureAndDensity) {
     EXPECT_FALSE(errors.empty());
   }
 
-  // Valid density
+  // Valid density (exact for 2x2x2 centered FCC unit cells in [4, 4, 4]: a = 2.0, 32 particles -> density = 0.5)
   {
     const auto node = YAML::Load(
         "structure: fcc\n"
         "box-length: [4, 4, 4]\n"
-        "particle-density: 0.984375\n"
+        "particle-density: 0.5\n"
         "bottomLeftCorner: [0, 0, 0]\n"
         "particle-type-id: 0\n"
         "velocity: [0, 0, 0]\n"
@@ -260,8 +260,8 @@ TEST_F(YamlParserTest, parseCubeClosestPackedStructureAndDensity) {
     const auto obj = MDFlexParser::YamlParser::parseCubeClosestPacked(config, node, errors);
     EXPECT_TRUE(errors.empty());
     EXPECT_EQ(obj.getLatticeStructure(), CubeClosestPacked::LatticeStructure::FCC);
-    EXPECT_DOUBLE_EQ(obj.getParticleDensity(), 0.984375);
-    EXPECT_DOUBLE_EQ(obj.getParticleSpacing(), std::cbrt(std::sqrt(2.0) / 0.984375));
+    EXPECT_DOUBLE_EQ(obj.getParticleDensity(), 0.5);
+    EXPECT_DOUBLE_EQ(obj.getParticleSpacing(), std::cbrt(std::sqrt(2.0) / 0.5));
   }
 
   // Both spacing and density -> error
@@ -328,9 +328,11 @@ TEST_F(YamlParserTest, parseCubeClosestPackedStructureAndDensity) {
     obj.generate(particles);
     ASSERT_GT(particles.size(), 0);
     const double a = std::sqrt(2.0) * 1.0;
-    EXPECT_NEAR(particles[0].getR()[0], 1.0 + a / 4.0, 1e-10);
-    EXPECT_NEAR(particles[0].getR()[1], 2.0 + a / 4.0, 1e-10);
-    EXPECT_NEAR(particles[0].getR()[2], 3.0 + a / 4.0, 1e-10);
+    // 2 whole unit cells fit in length 4.0, spanning 1.5 * a from first to last atom plane
+    const double expectedOffset = 0.5 * (4.0 - 1.5 * a);
+    EXPECT_NEAR(particles[0].getR()[0], 1.0 + expectedOffset, 1e-10);
+    EXPECT_NEAR(particles[0].getR()[1], 2.0 + expectedOffset, 1e-10);
+    EXPECT_NEAR(particles[0].getR()[2], 3.0 + expectedOffset, 1e-10);
   }
 }
 
