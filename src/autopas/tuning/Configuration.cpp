@@ -90,14 +90,20 @@ bool autopas::Configuration::hasCompatibleValues() const {
     }
   }
 
-  const auto allContainersSupportingSuper1CSF = compatibleCSFs::allContainersSupportingSuper1CSF();
+  const auto &allContainersSupportingSuper1CSF = compatibleCSFs::allContainersSupportingSuper1CSF();
   if ((not allContainersSupportingSuper1CSF.contains(container)) and cellSizeFactor > 1.0) {
     return false;
   }
 
-  const auto allContainersSupportingSub1CSF = compatibleCSFs::allContainersSupportingSub1CSF();
-  if ((not allContainersSupportingSub1CSF.contains(container)) and cellSizeFactor < 1.0) {
-    return false;
+  if (cellSizeFactor < 1.0) {
+    const auto &allContainersSupportingSub1CSF = compatibleCSFs::allContainersSupportingSub1CSF();
+    if (not allContainersSupportingSub1CSF.contains(container)) {
+      return false;
+    }
+    const auto &allTraversalsNotSupportingSub1CSF = compatibleCSFs::allTraversalsNotSupportingSub1CSF();
+    if (allTraversalsNotSupportingSub1CSF.contains(traversal)) {
+      return false;
+    }
   }
 
   // Check if the container supports the VectorizationPattern, and filter out actual patterns in the AoS case or the

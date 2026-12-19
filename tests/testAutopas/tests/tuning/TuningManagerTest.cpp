@@ -430,9 +430,9 @@ TEST_F(TuningManagerTest, testAllConfigurations) {
   //                        lc_c04_combined_SoA         (SoA x 4 vecPat, newton3 <=> noNewton3)         *     =   8
   //                        lc_c04_HCP                  (AoS <=> SoA x 4 vecPat, newton3 <=> noNewton3) *     =  10
   //   Subtotal:                                                                                              =  97
-  // Linked Cells supports all CSFs (i.e. 0.5, 1.0, 1.5) => Multiply by 3
-  // * C04 traversals will almost always not support CSF 0.5, but these will be excluded later.
-  configsPerContainer[autopas::ContainerOption::linkedCells] = 291;
+  // Linked Cells supports all CSFs (i.e. 0.5, 1.0, 1.5) => Multiply by 3, minus the 28 C04 configs at CSF 0.5
+  // * C04 traversals do not support CSF < 1.0 and are filtered out by Configuration::hasCompatibleValues().
+  configsPerContainer[autopas::ContainerOption::linkedCells] = 263;
 
   // Linked Cells References:
   // same as linked Cells but without the squaredParticlesPerCell load estimator for sliced_balanced (-10 * 3  = -30)
@@ -531,15 +531,9 @@ TEST_F(TuningManagerTest, testAllConfigurations) {
       << "The calculated number of configurations is not equal to the cross product search space!";
   // total number of possible configurations * number of samples + last iteration after tuning
 
-  // Manually determine how many configurations will not be applicable to the domain.
-  // As the domain is rather ordinary, this probably will only result from configurations with traversals not supporting
-  // CSF < 1.0, but where the container in general could support this.
-
-  // All LC C04 traversals with CSF 0.5 are expected to not be applicable
-  // => lc_c04 (10), lc_c04_combined_SoA (8), lc_c04_HCP (10) => 28 configurations
-  // Similarly for Linked Cells References => 28 more
-
-  constexpr size_t numConfigsExpectedNotApplicable{56};
+  // All valid configurations in this search space are applicable to this ordinary domain (C04 traversals with CSF < 1.0
+  // are already excluded by Configuration::hasCompatibleValues()).
+  constexpr size_t numConfigsExpectedNotApplicable{0};
 
   const size_t expectedNumberOfIterations =
       (numberOfConfigs - numConfigsExpectedNotApplicable) * autoTunerInfo.maxSamples + 1;

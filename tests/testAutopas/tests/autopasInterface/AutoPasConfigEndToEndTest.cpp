@@ -369,14 +369,6 @@ bool AutoPasConfigEndToEndTest::isExpectedSkip(const autopas::Configuration &con
     const auto allDataLayouts = autopas::DataLayoutOption::getAllOptions();
     const auto allNewton3Options = autopas::Newton3Option::getAllOptions();
 
-    // The c04 traversals are not applicable with cell size factor 0.5.
-    const std::set<autopas::TraversalOption> c04Traversals{autopas::TraversalOption::lc_c04,
-                                                           autopas::TraversalOption::lc_c04_HCP,
-                                                           autopas::TraversalOption::lc_c04_combined_SoA};
-    const auto c04SmallCells =
-        generateAllValidConfigurations(autopas::InteractionTypeOption::all, allContainers, c04Traversals,
-                                       allLoadEstimators, allDataLayouts, allNewton3Options, {0.5});
-
     // lc_c04 is not applicable with any cell size factor if some dimension is shorter than two interaction lengths.
     const auto c04ThinBoxes = generateAllValidConfigurations(autopas::InteractionTypeOption::all, allContainers,
                                                              {autopas::TraversalOption::lc_c04}, allLoadEstimators,
@@ -386,7 +378,6 @@ bool AutoPasConfigEndToEndTest::isExpectedSkip(const autopas::Configuration &con
     for (const auto &[interactionType, testParams] : params) {
       for (const auto &scenario : testParams.scenarios) {
         auto &skips = expectedSkips[scenario];
-        skips.insert(c04SmallCells.begin(), c04SmallCells.end());
         if (std::ranges::any_of(scenario.boxMax, [](double boxLength) { return boxLength < 2 * (_cutoff + _skin); })) {
           skips.insert(c04ThinBoxes.begin(), c04ThinBoxes.end());
         }

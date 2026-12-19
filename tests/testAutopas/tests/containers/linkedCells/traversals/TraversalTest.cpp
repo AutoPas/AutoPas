@@ -182,3 +182,22 @@ INSTANTIATE_TEST_SUITE_P(
       return res;
     }()),
     TraversalTest::PrintToStringParamName());
+
+/**
+ * Verifies that C04 traversals are rejected by Configuration::hasCompatibleValues() for cellSizeFactor < 1.0 and
+ * accepted for cellSizeFactor >= 1.0.
+ */
+TEST(TraversalCompatibilityTest, testC04Sub1CSFIncompatible) {
+  using namespace autopas;
+  for (const auto container : {ContainerOption::linkedCells, ContainerOption::linkedCellsReferences}) {
+    for (const auto traversal :
+         {TraversalOption::lc_c04, TraversalOption::lc_c04_HCP, TraversalOption::lc_c04_combined_SoA}) {
+      for (const double csf : {0.5, 1.0, 1.5}) {
+        const Configuration config(container, csf, traversal, LoadEstimatorOption::none, DataLayoutOption::soa,
+                                   Newton3Option::enabled, InteractionTypeOption::pairwise,
+                                   VectorizationPatternOption::p1xVec);
+        EXPECT_EQ(config.hasCompatibleValues(), csf >= 1.0) << config;
+      }
+    }
+  }
+}
