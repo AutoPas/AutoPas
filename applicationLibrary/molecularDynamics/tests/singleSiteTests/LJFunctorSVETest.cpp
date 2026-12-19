@@ -81,6 +81,23 @@ bool LJFunctorSVETest::AoSParticlesEqual(FMCell &cell1, FMCell &cell2) {
   return ret;
 }
 
+namespace {
+void setupMixedPPL(ParticlePropertiesLibrary<double, size_t> &PPL) {
+  PPL.addSiteType(0, 1.);
+  PPL.addLJParametersToSite(0, 1., 1.4);
+  PPL.addSiteType(1, 1.5);
+  PPL.addLJParametersToSite(1, 2., 1.3);
+  PPL.addSiteType(2, 2.);
+  PPL.addLJParametersToSite(2, 1.2, 1.2);
+  PPL.addSiteType(3, 2.5);
+  PPL.addLJParametersToSite(3, 2.2, 1.1);
+  PPL.addSiteType(4, 3.);
+  PPL.addLJParametersToSite(4, 1.5, 1.0);
+  PPL.calculateMixingCoefficients();
+}
+}  // namespace
+
+template <bool mixing>
 void LJFunctorSVETest::testLJFunctorVSLJFunctorSVETwoCells(bool newton3, bool doDeleteSomeParticles,
                                                            bool useUnalignedViews) {
   FMCell cell1SVE;
@@ -88,18 +105,31 @@ void LJFunctorSVETest::testLJFunctorVSLJFunctorSVETwoCells(bool newton3, bool do
 
   size_t numParticles = 7;
 
+  ParticlePropertiesLibrary<double, size_t> PPL{_cutoff};
+  if constexpr (mixing) {
+    setupMixedPPL(PPL);
+  }
+
   Molecule defaultParticle({0, 0, 0}, {0, 0, 0}, 0, 0);
   autopas::generators::UniformGenerator::fillWithParticles(
       cell1SVE, defaultParticle, _lowCorner, {_highCorner[0] / 2, _highCorner[1], _highCorner[2]}, numParticles);
   autopas::generators::UniformGenerator::fillWithParticles(
       cell2SVE, defaultParticle, {_highCorner[0] / 2, _lowCorner[1], _lowCorner[2]}, _highCorner, numParticles);
 
-  if (doDeleteSomeParticles) {
-    for (auto &particle : cell1SVE) {
-      if (particle.getID() == 3) autopas::internal::markParticleAsDeleted(particle);
+  for (auto &particle : cell1SVE) {
+    if (doDeleteSomeParticles and particle.getID() == 3) {
+      autopas::internal::markParticleAsDeleted(particle);
     }
-    for (auto &particle : cell2SVE) {
-      if (particle.getID() == 4) autopas::internal::markParticleAsDeleted(particle);
+    if constexpr (mixing) {
+      particle.setTypeId(particle.getID() % 5);
+    }
+  }
+  for (auto &particle : cell2SVE) {
+    if (doDeleteSomeParticles and particle.getID() == 4) {
+      autopas::internal::markParticleAsDeleted(particle);
+    }
+    if constexpr (mixing) {
+      particle.setTypeId(particle.getID() % 5);
     }
   }
 
@@ -108,11 +138,24 @@ void LJFunctorSVETest::testLJFunctorVSLJFunctorSVETwoCells(bool newton3, bool do
   FMCell cell2NoSVE(cell2SVE);
 
   constexpr bool shifting = true;
-  constexpr bool mixing = false;
-  mdLib::LJFunctor<Molecule, shifting, mixing, autopas::FunctorN3Modes::Both, true> ljFunctorNoSVE(_cutoff);
-  ljFunctorNoSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
-  mdLib::LJFunctorSVE<Molecule, shifting, mixing, autopas::FunctorN3Modes::Both, true> ljFunctorSVE(_cutoff);
-  ljFunctorSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
+  auto ljFunctorNoSVE = [&]() {
+    if constexpr (mixing) {
+      return mdLib::LJFunctor<Molecule, shifting, true, autopas::FunctorN3Modes::Both, true>(_cutoff, PPL);
+    } else {
+      return mdLib::LJFunctor<Molecule, shifting, false, autopas::FunctorN3Modes::Both, true>(_cutoff);
+    }
+  }();
+  auto ljFunctorSVE = [&]() {
+    if constexpr (mixing) {
+      return mdLib::LJFunctorSVE<Molecule, shifting, true, autopas::FunctorN3Modes::Both, true>(_cutoff, PPL);
+    } else {
+      return mdLib::LJFunctorSVE<Molecule, shifting, false, autopas::FunctorN3Modes::Both, true>(_cutoff);
+    }
+  }();
+  if constexpr (not mixing) {
+    ljFunctorNoSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
+    ljFunctorSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
+  }
 
   ljFunctorSVE.initTraversal();
   ljFunctorNoSVE.initTraversal();
@@ -160,30 +203,52 @@ void LJFunctorSVETest::testLJFunctorVSLJFunctorSVETwoCells(bool newton3, bool do
   EXPECT_NEAR(ljFunctorSVE.getVirial(), ljFunctorNoSVE.getVirial(), tolerance) << "global virial";
 }
 
+template <bool mixing>
 void LJFunctorSVETest::testLJFunctorVSLJFunctorSVEOneCell(bool newton3, bool doDeleteSomeParticles,
                                                           bool useUnalignedViews) {
   FMCell cellSVE;
 
   size_t numParticles = 7;
 
+  ParticlePropertiesLibrary<double, size_t> PPL{_cutoff};
+  if constexpr (mixing) {
+    setupMixedPPL(PPL);
+  }
+
   Molecule defaultParticle({0, 0, 0}, {0, 0, 0}, 0, 0);
   autopas::generators::UniformGenerator::fillWithParticles(cellSVE, defaultParticle, _lowCorner, _highCorner,
                                                            numParticles);
 
-  if (doDeleteSomeParticles) {
-    for (auto &particle : cellSVE) {
-      if (particle.getID() == 3) autopas::internal::markParticleAsDeleted(particle);
+  for (auto &particle : cellSVE) {
+    if (doDeleteSomeParticles and particle.getID() == 3) {
+      autopas::internal::markParticleAsDeleted(particle);
+    }
+    if constexpr (mixing) {
+      particle.setTypeId(particle.getID() % 5);
     }
   }
 
   // copy cells
   FMCell cellNoSVE(cellSVE);
   constexpr bool shifting = true;
-  constexpr bool mixing = false;
-  mdLib::LJFunctor<Molecule, shifting, mixing, autopas::FunctorN3Modes::Both, true> ljFunctorNoSVE(_cutoff);
-  ljFunctorNoSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
-  mdLib::LJFunctorSVE<Molecule, shifting, mixing, autopas::FunctorN3Modes::Both, true> ljFunctorSVE(_cutoff);
-  ljFunctorSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
+  auto ljFunctorNoSVE = [&]() {
+    if constexpr (mixing) {
+      return mdLib::LJFunctor<Molecule, shifting, true, autopas::FunctorN3Modes::Both, true>(_cutoff, PPL);
+    } else {
+      return mdLib::LJFunctor<Molecule, shifting, false, autopas::FunctorN3Modes::Both, true>(_cutoff);
+    }
+  }();
+  auto ljFunctorSVE = [&]() {
+    if constexpr (mixing) {
+      return mdLib::LJFunctorSVE<Molecule, shifting, true, autopas::FunctorN3Modes::Both, true>(_cutoff, PPL);
+    } else {
+      return mdLib::LJFunctorSVE<Molecule, shifting, false, autopas::FunctorN3Modes::Both, true>(_cutoff);
+    }
+  }();
+  if constexpr (not mixing) {
+    ljFunctorNoSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
+    ljFunctorSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
+  }
 
   ASSERT_TRUE(AoSParticlesEqual(cellSVE, cellNoSVE)) << "Cells not equal after copy initialization.";
 
@@ -219,6 +284,7 @@ void LJFunctorSVETest::testLJFunctorVSLJFunctorSVEOneCell(bool newton3, bool doD
   EXPECT_NEAR(ljFunctorSVE.getVirial(), ljFunctorNoSVE.getVirial(), tolerance) << "global virial";
 }
 
+template <bool mixing>
 void LJFunctorSVETest::testLJFunctorVSLJFunctorSVEVerlet(bool newton3, bool doDeleteSomeParticles) {
   using namespace autopas::utils::ArrayMath::literals;
 
@@ -226,14 +292,22 @@ void LJFunctorSVETest::testLJFunctorVSLJFunctorSVEVerlet(bool newton3, bool doDe
 
   constexpr size_t numParticles = 7;
 
+  ParticlePropertiesLibrary<double, size_t> PPL{_cutoff};
+  if constexpr (mixing) {
+    setupMixedPPL(PPL);
+  }
+
   Molecule defaultParticle({0, 0, 0}, {0, 0, 0}, 0, 0);
   autopas::generators::UniformGenerator::fillWithParticles(cellSVE, defaultParticle, _lowCorner, _highCorner,
                                                            numParticles);
 
-  if (doDeleteSomeParticles) {
-    // mark some particles as deleted to test if the functor handles them correctly
-    for (auto &particle : cellSVE) {
-      if (particle.getID() == 3) autopas::internal::markParticleAsDeleted(particle);
+  for (auto &particle : cellSVE) {
+    if (doDeleteSomeParticles and particle.getID() == 3) {
+      // mark some particles as deleted to test if the functor handles them correctly
+      autopas::internal::markParticleAsDeleted(particle);
+    }
+    if constexpr (mixing) {
+      particle.setTypeId(particle.getID() % 5);
     }
   }
 
@@ -255,13 +329,26 @@ void LJFunctorSVETest::testLJFunctorVSLJFunctorSVEVerlet(bool newton3, bool doDe
   // copy cells
   FMCell cellNoSVE(cellSVE);
   constexpr bool shifting = true;
-  constexpr bool mixing = false;
   constexpr bool calculateGlobals = true;
-  mdLib::LJFunctor<Molecule, shifting, mixing, autopas::FunctorN3Modes::Both, calculateGlobals> ljFunctorNoSVE(_cutoff);
-  ljFunctorNoSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
-  mdLib::LJFunctorSVE<Molecule, shifting, mixing, autopas::FunctorN3Modes::Both, calculateGlobals> ljFunctorSVE(
-      _cutoff);
-  ljFunctorSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
+  auto ljFunctorNoSVE = [&]() {
+    if constexpr (mixing) {
+      return mdLib::LJFunctor<Molecule, shifting, true, autopas::FunctorN3Modes::Both, calculateGlobals>(_cutoff, PPL);
+    } else {
+      return mdLib::LJFunctor<Molecule, shifting, false, autopas::FunctorN3Modes::Both, calculateGlobals>(_cutoff);
+    }
+  }();
+  auto ljFunctorSVE = [&]() {
+    if constexpr (mixing) {
+      return mdLib::LJFunctorSVE<Molecule, shifting, true, autopas::FunctorN3Modes::Both, calculateGlobals>(_cutoff,
+                                                                                                            PPL);
+    } else {
+      return mdLib::LJFunctorSVE<Molecule, shifting, false, autopas::FunctorN3Modes::Both, calculateGlobals>(_cutoff);
+    }
+  }();
+  if constexpr (not mixing) {
+    ljFunctorNoSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
+    ljFunctorSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
+  }
 
   ASSERT_TRUE(AoSParticlesEqual(cellSVE, cellNoSVE)) << "Cells not equal after copy initialization.";
 
@@ -295,30 +382,52 @@ void LJFunctorSVETest::testLJFunctorVSLJFunctorSVEVerlet(bool newton3, bool doDe
   EXPECT_NEAR(ljFunctorSVE.getVirial(), ljFunctorNoSVE.getVirial(), tolerance) << "global virial";
 }
 
+template <bool mixing>
 void LJFunctorSVETest::testLJFunctorVSLJFunctorSVEAoS(bool newton3, bool doDeleteSomeParticles) {
   FMCell cellSVE;
 
   constexpr size_t numParticles = 7;
 
+  ParticlePropertiesLibrary<double, size_t> PPL{_cutoff};
+  if constexpr (mixing) {
+    setupMixedPPL(PPL);
+  }
+
   Molecule defaultParticle({0, 0, 0}, {0, 0, 0}, 0, 0);
   autopas::generators::UniformGenerator::fillWithParticles(cellSVE, defaultParticle, _lowCorner, _highCorner,
                                                            numParticles);
 
-  if (doDeleteSomeParticles) {
-    // mark some particles as deleted to test if the functor handles them correctly
-    for (auto &particle : cellSVE) {
-      if (particle.getID() == 3) autopas::internal::markParticleAsDeleted(particle);
+  for (auto &particle : cellSVE) {
+    if (doDeleteSomeParticles and particle.getID() == 3) {
+      // mark some particles as deleted to test if the functor handles them correctly
+      autopas::internal::markParticleAsDeleted(particle);
+    }
+    if constexpr (mixing) {
+      particle.setTypeId(particle.getID() % 5);
     }
   }
 
   // copy cells
   FMCell cellNoSVE(cellSVE);
   constexpr bool shifting = true;
-  constexpr bool mixing = false;
-  mdLib::LJFunctor<Molecule, shifting, mixing, autopas::FunctorN3Modes::Both, true> ljFunctorNoSVE(_cutoff);
-  ljFunctorNoSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
-  mdLib::LJFunctorSVE<Molecule, shifting, mixing, autopas::FunctorN3Modes::Both, true> ljFunctorSVE(_cutoff);
-  ljFunctorSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
+  auto ljFunctorNoSVE = [&]() {
+    if constexpr (mixing) {
+      return mdLib::LJFunctor<Molecule, shifting, true, autopas::FunctorN3Modes::Both, true>(_cutoff, PPL);
+    } else {
+      return mdLib::LJFunctor<Molecule, shifting, false, autopas::FunctorN3Modes::Both, true>(_cutoff);
+    }
+  }();
+  auto ljFunctorSVE = [&]() {
+    if constexpr (mixing) {
+      return mdLib::LJFunctorSVE<Molecule, shifting, true, autopas::FunctorN3Modes::Both, true>(_cutoff, PPL);
+    } else {
+      return mdLib::LJFunctorSVE<Molecule, shifting, false, autopas::FunctorN3Modes::Both, true>(_cutoff);
+    }
+  }();
+  if constexpr (not mixing) {
+    ljFunctorNoSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
+    ljFunctorSVE.setParticleProperties(_epsilon * 24.0, _sigma * _sigma);
+  }
 
   ASSERT_TRUE(AoSParticlesEqual(cellSVE, cellNoSVE)) << "Cells not equal after copy initialization.";
 
@@ -346,49 +455,74 @@ void LJFunctorSVETest::testLJFunctorVSLJFunctorSVEAoS(bool newton3, bool doDelet
 }
 
 TEST_P(LJFunctorSVETest, testLJFunctorVSLJFunctorSVEAoS) {
-  auto [newton3, doDeleteSomeParticle] = GetParam();
-  testLJFunctorVSLJFunctorSVEAoS(newton3, doDeleteSomeParticle);
+  auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
+  if (mixing) {
+    testLJFunctorVSLJFunctorSVEAoS<true>(newton3, doDeleteSomeParticle);
+  } else {
+    testLJFunctorVSLJFunctorSVEAoS<false>(newton3, doDeleteSomeParticle);
+  }
 }
 
 TEST_P(LJFunctorSVETest, testLJFunctorVSLJFunctorSVEVerlet) {
-  auto [newton3, doDeleteSomeParticle] = GetParam();
-  testLJFunctorVSLJFunctorSVEVerlet(newton3, doDeleteSomeParticle);
+  auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
+  if (mixing) {
+    testLJFunctorVSLJFunctorSVEVerlet<true>(newton3, doDeleteSomeParticle);
+  } else {
+    testLJFunctorVSLJFunctorSVEVerlet<false>(newton3, doDeleteSomeParticle);
+  }
 }
 
 TEST_P(LJFunctorSVETest, testLJFunctorVSLJFunctorSVEOneCellAlignedAccess) {
-  auto [newton3, doDeleteSomeParticle] = GetParam();
-  testLJFunctorVSLJFunctorSVEOneCell(newton3, doDeleteSomeParticle, false);
+  auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
+  if (mixing) {
+    testLJFunctorVSLJFunctorSVEOneCell<true>(newton3, doDeleteSomeParticle, false);
+  } else {
+    testLJFunctorVSLJFunctorSVEOneCell<false>(newton3, doDeleteSomeParticle, false);
+  }
 }
 
 TEST_P(LJFunctorSVETest, testLJFunctorVSLJFunctorSVEOneCellUseUnalignedViews) {
-  auto [newton3, doDeleteSomeParticle] = GetParam();
-  testLJFunctorVSLJFunctorSVEOneCell(newton3, doDeleteSomeParticle, true);
+  auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
+  if (mixing) {
+    testLJFunctorVSLJFunctorSVEOneCell<true>(newton3, doDeleteSomeParticle, true);
+  } else {
+    testLJFunctorVSLJFunctorSVEOneCell<false>(newton3, doDeleteSomeParticle, true);
+  }
 }
 
 TEST_P(LJFunctorSVETest, testLJFunctorVSLJFunctorSVETwoCellsAlignedAccess) {
-  auto [newton3, doDeleteSomeParticle] = GetParam();
-  testLJFunctorVSLJFunctorSVETwoCells(newton3, doDeleteSomeParticle, false);
+  auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
+  if (mixing) {
+    testLJFunctorVSLJFunctorSVETwoCells<true>(newton3, doDeleteSomeParticle, false);
+  } else {
+    testLJFunctorVSLJFunctorSVETwoCells<false>(newton3, doDeleteSomeParticle, false);
+  }
 }
 
 TEST_P(LJFunctorSVETest, testLJFunctorVSLJFunctorSVETwoCellsUseUnalignedViews) {
-  auto [newton3, doDeleteSomeParticle] = GetParam();
-  testLJFunctorVSLJFunctorSVETwoCells(newton3, doDeleteSomeParticle, true);
+  auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
+  if (mixing) {
+    testLJFunctorVSLJFunctorSVETwoCells<true>(newton3, doDeleteSomeParticle, true);
+  } else {
+    testLJFunctorVSLJFunctorSVETwoCells<false>(newton3, doDeleteSomeParticle, true);
+  }
 }
 
 /**
  * Lambda to generate a readable string out of the parameters of this test.
  */
 static auto toString = [](const auto &info) {
-  auto [newton3, doDeleteSomeParticle] = info.param;
+  auto [mixing, newton3, doDeleteSomeParticle] = info.param;
   std::stringstream resStream;
-  resStream << (newton3 ? "N3" : "noN3") << "_" << (doDeleteSomeParticle ? "withDeletions" : "noDeletions");
+  resStream << (mixing ? "mixing" : "noMixing") << "_" << (newton3 ? "N3" : "noN3") << "_"
+            << (doDeleteSomeParticle ? "withDeletions" : "noDeletions");
   std::string res = resStream.str();
   std::replace(res.begin(), res.end(), '-', '_');
   std::replace(res.begin(), res.end(), '.', '_');
   return res;
 };
 
-INSTANTIATE_TEST_SUITE_P(Generated, LJFunctorSVETest, ::testing::Combine(::testing::Bool(), ::testing::Bool()),
-                         toString);
+INSTANTIATE_TEST_SUITE_P(Generated, LJFunctorSVETest,
+                         ::testing::Combine(::testing::Bool(), ::testing::Bool(), ::testing::Bool()), toString);
 
 #endif  // __ARM_FEATURE_SVE

@@ -308,8 +308,7 @@ inline void LCC04SoACellHandler<ParticleCell, PairwiseFunctor>::writeBufferIntoC
     if (start == end) {
       continue;
     }
-    buffer.resizeArrays(end);
-    auto bufferView = buffer.constructView(start, buffer.size());
+    auto bufferView = buffer.constructView(start, end);
 
     const unsigned long currentOffset = baseIndex + _baseOffsets[cellSlice][i];
     // clear old cell buffer
@@ -319,7 +318,7 @@ inline void LCC04SoACellHandler<ParticleCell, PairwiseFunctor>::writeBufferIntoC
       const auto pos = utils::ThreeDimensionalMapping::oneToThreeD(currentOffset, _cellsPerDimension);
       AutoPasLog(ERROR,
                  "Particle number in SoA buffer and cell doesn't match. current position: [{} {} {}] is: {} should: {}",
-                 pos[0], pos[1], pos[2], buffer.size(), cells[currentOffset].size());
+                 pos[0], pos[1], pos[2], bufferView.size(), cells[currentOffset].size());
     }
     // append new cell buffer
     cells[currentOffset]._particleSoABuffer.append(bufferView);

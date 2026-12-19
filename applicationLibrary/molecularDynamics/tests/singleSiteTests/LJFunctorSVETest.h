@@ -12,7 +12,7 @@
 #include "commonTypedefs.h"
 #include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
 
-using LJFunctorSVETestingTuple = std::tuple<bool /*newton3*/, bool /*doDeleteSomeParticles*/>;
+using LJFunctorSVETestingTuple = std::tuple<bool /*mixing*/, bool /*newton3*/, bool /*doDeleteSomeParticles*/>;
 
 class LJFunctorSVETest : public AutoPasTestBase, public ::testing::WithParamInterface<LJFunctorSVETestingTuple> {
  public:
@@ -30,10 +30,12 @@ class LJFunctorSVETest : public AutoPasTestBase, public ::testing::WithParamInte
    *
    * Checks SoAFunctorPair(soa1, soa2, newton3)
    *
+   * @tparam mixing
    * @param newton3
    * @param doDeleteSomeParticles
    * @param useUnalignedViews
    */
+  template <bool mixing>
   void testLJFunctorVSLJFunctorSVETwoCells(bool newton3, bool doDeleteSomeParticles, bool useUnalignedViews);
 
   /**
@@ -43,24 +45,30 @@ class LJFunctorSVETest : public AutoPasTestBase, public ::testing::WithParamInte
    *
    * Checks SoAFunctorSingle(soa, newton3)
    *
+   * @tparam mixing
    * @param newton3
    * @param doDeleteSomeParticles
    * @param useUnalignedViews
    */
+  template <bool mixing>
   void testLJFunctorVSLJFunctorSVEOneCell(bool newton3, bool doDeleteSomeParticles, bool useUnalignedViews);
 
   /**
    * Creates two cells, generates neighbor lists manually and then compares the SoAFunctorVerlet calls.
+   * @tparam mixing
    * @param newton3
    * @param doDeleteSomeParticles
    */
+  template <bool mixing>
   void testLJFunctorVSLJFunctorSVEVerlet(bool newton3, bool doDeleteSomeParticles);
 
   /**
    * Create two cells and compare AoSFunctor
+   * @tparam mixing
    * @param newton3
    * @param doDeleteSomeParticles
    */
+  template <bool mixing>
   void testLJFunctorVSLJFunctorSVEAoS(bool newton3, bool doDeleteSomeParticles);
 
   /**
