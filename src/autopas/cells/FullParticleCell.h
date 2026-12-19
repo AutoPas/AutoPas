@@ -111,6 +111,16 @@ class FullParticleCell : public ParticleCell<Particle_T> {
   }
 
   /**
+   * @copydoc forEach(Lambda)
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda) const {
+    const std::array<double, 3> dummy{};
+    forEachImpl<false, false>(forEachLambda, dummy, dummy);
+  }
+
+  /**
    * Executes code for every particle in this cell as defined by lambda function.
    * @tparam Lambda (Particle_T &p) -> void
    * @param forEachLambda code to be executed on particles
@@ -118,6 +128,16 @@ class FullParticleCell : public ParticleCell<Particle_T> {
    */
   template <typename Lambda>
   void forEach(Lambda forEachLambda, IteratorBehavior behavior) {
+    const std::array<double, 3> dummy{};
+    forEachImpl<true, false>(forEachLambda, dummy, dummy, behavior);
+  }
+
+  /**
+   * @copydoc forEach(Lambda, IteratorBehavior)
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda, IteratorBehavior behavior) const {
     const std::array<double, 3> dummy{};
     forEachImpl<true, false>(forEachLambda, dummy, dummy, behavior);
   }
@@ -137,6 +157,16 @@ class FullParticleCell : public ParticleCell<Particle_T> {
   }
 
   /**
+   * @copydoc forEach(Lambda, const std::array<double, 3> &, const std::array<double, 3> &, IteratorBehavior)
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
+               const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
+    forEachImpl<true, true>(forEachLambda, lowerCorner, higherCorner, behavior);
+  }
+
+  /**
    * Reduce properties of particles as defined by a lambda function.
    * @tparam Lambda (Particle_T p, A initialValue) -> void
    * @tparam A type of particle attribute to be reduced
@@ -145,6 +175,16 @@ class FullParticleCell : public ParticleCell<Particle_T> {
    */
   template <typename Lambda, typename A>
   void reduce(Lambda reduceLambda, A &result) {
+    const std::array<double, 3> dummy{};
+    reduceImpl<false, false>(reduceLambda, result, dummy, dummy);
+  }
+
+  /**
+   * @copydoc reduce(Lambda, A &)
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result) const {
     const std::array<double, 3> dummy{};
     reduceImpl<false, false>(reduceLambda, result, dummy, dummy);
   }
@@ -164,6 +204,16 @@ class FullParticleCell : public ParticleCell<Particle_T> {
   }
 
   /**
+   * @copydoc reduce(Lambda, A &, IteratorBehavior)
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result, IteratorBehavior behavior) const {
+    const std::array<double, 3> dummy{};
+    reduceImpl<true, false>(reduceLambda, result, dummy, dummy, behavior);
+  }
+
+  /**
    * Reduce properties of particles as defined by a lambda function.
    * @tparam Lambda (Particle_T p, A initialValue) -> void
    * @tparam A type of particle attribute to be reduced
@@ -176,6 +226,16 @@ class FullParticleCell : public ParticleCell<Particle_T> {
   template <typename Lambda, typename A>
   void reduce(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
               const std::array<double, 3> &higherCorner, IteratorBehavior behavior) {
+    reduceImpl<true, true>(reduceLambda, result, lowerCorner, higherCorner, behavior);
+  }
+
+  /**
+   * @copydoc reduce(Lambda, A &, const std::array<double, 3> &, const std::array<double, 3> &, IteratorBehavior)
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
+              const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
     reduceImpl<true, true>(reduceLambda, result, lowerCorner, higherCorner, behavior);
   }
 
@@ -311,11 +371,37 @@ class FullParticleCell : public ParticleCell<Particle_T> {
     }
   }
 
+  template <bool ownershipCheck, bool regionCheck, typename Lambda>
+  void forEachImpl(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
+                   const std::array<double, 3> &higherCorner,
+                   IteratorBehavior behavior = autopas::IteratorBehavior::ownedOrHaloOrDummy) const {
+    for (const Particle_T &p : _particles) {
+      if ((not ownershipCheck) or behavior.contains(p)) {
+        if ((not regionCheck) or utils::inBox(p.getR(), lowerCorner, higherCorner)) {
+          forEachLambda(p);
+        }
+      }
+    }
+  }
+
   template <bool ownershipCheck, bool regionCheck, typename Lambda, typename A>
   void reduceImpl(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
                   const std::array<double, 3> &higherCorner,
                   IteratorBehavior behavior = autopas::IteratorBehavior::ownedOrHaloOrDummy) {
     for (Particle_T &p : _particles) {
+      if ((not ownershipCheck) or behavior.contains(p)) {
+        if ((not regionCheck) or utils::inBox(p.getR(), lowerCorner, higherCorner)) {
+          reduceLambda(p, result);
+        }
+      }
+    }
+  }
+
+  template <bool ownershipCheck, bool regionCheck, typename Lambda, typename A>
+  void reduceImpl(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
+                  const std::array<double, 3> &higherCorner,
+                  IteratorBehavior behavior = autopas::IteratorBehavior::ownedOrHaloOrDummy) const {
+    for (const Particle_T &p : _particles) {
       if ((not ownershipCheck) or behavior.contains(p)) {
         if ((not regionCheck) or utils::inBox(p.getR(), lowerCorner, higherCorner)) {
           reduceLambda(p, result);

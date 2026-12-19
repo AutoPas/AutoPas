@@ -166,7 +166,7 @@ class OctreeInnerNode : public OctreeNodeInterface<Particle_T> {
   /**
    * @copydoc OctreeNodeInterface::hasChildren()
    */
-  bool hasChildren() override { return true; }
+  bool hasChildren() const override { return true; }
 
   /**
    * @copydoc OctreeNodeInterface::getChild()
@@ -227,12 +227,36 @@ class OctreeInnerNode : public OctreeNodeInterface<Particle_T> {
   }
 
   /**
+   * @copydoc forEach(Lambda)
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda) const {
+    for (const auto &child : _children) {
+      withStaticNodeType(static_cast<const OctreeNodeInterface<Particle_T> *>(child.get()),
+                         [&](auto nodePtr) { nodePtr->forEach(forEachLambda); });
+    }
+  }
+
+  /**
    * @copydoc OctreeNodeWrapper::reduce()
    */
   template <typename Lambda, typename A>
   void reduce(Lambda reduceLambda, A &result) {
     for (auto &child : _children) {
       withStaticNodeType(child, [&](auto nodePtr) { nodePtr->reduce(reduceLambda, result); });
+    }
+  }
+
+  /**
+   * @copydoc reduce(Lambda, A &)
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result) const {
+    for (const auto &child : _children) {
+      withStaticNodeType(static_cast<const OctreeNodeInterface<Particle_T> *>(child.get()),
+                         [&](auto nodePtr) { nodePtr->reduce(reduceLambda, result); });
     }
   }
 
@@ -258,6 +282,21 @@ class OctreeInnerNode : public OctreeNodeInterface<Particle_T> {
   }
 
   /**
+   * @copydoc forEach(Lambda, const std::array<double, 3> &, const std::array<double, 3> &, IteratorBehavior)
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
+               const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
+    for (const auto &child : _children) {
+      double vol = child->getEnclosedVolumeWith(lowerCorner, higherCorner);
+      if (vol > 0.0)
+        withStaticNodeType(static_cast<const OctreeNodeInterface<Particle_T> *>(child.get()),
+                           [&](auto nodePtr) { nodePtr->forEach(forEachLambda, lowerCorner, higherCorner, behavior); });
+    }
+  }
+
+  /**
    * Apply the reduce lambda to each particle in the region.
    *
    * @tparam Lambda Function type
@@ -277,6 +316,22 @@ class OctreeInnerNode : public OctreeNodeInterface<Particle_T> {
       if (vol > 0.0)
         withStaticNodeType(
             child, [&](auto nodePtr) { nodePtr->reduce(reduceLambda, result, lowerCorner, higherCorner, behavior); });
+    }
+  }
+
+  /**
+   * @copydoc reduce(Lambda, A &, const std::array<double, 3> &, const std::array<double, 3> &, IteratorBehavior)
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
+              const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
+    for (const auto &child : _children) {
+      double vol = child->getEnclosedVolumeWith(lowerCorner, higherCorner);
+      if (vol > 0.0)
+        withStaticNodeType(static_cast<const OctreeNodeInterface<Particle_T> *>(child.get()), [&](auto nodePtr) {
+          nodePtr->reduce(reduceLambda, result, lowerCorner, higherCorner, behavior);
+        });
     }
   }
 

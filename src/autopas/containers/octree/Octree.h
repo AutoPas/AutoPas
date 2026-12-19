@@ -523,6 +523,28 @@ class Octree : public CellBasedParticleContainer<OctreeNodeWrapper<Particle_T>>,
   }
 
   /**
+   * @copydoc forEach()
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda, IteratorBehavior behavior = IteratorBehavior::ownedOrHalo) const {
+    auto forEachBehaviorLambda = [&](const auto &p) {
+      if (behavior.contains(p)) {
+        forEachLambda(p);
+      }
+    };
+    if (behavior & IteratorBehavior::owned) this->_cells[OWNED].forEach(forEachBehaviorLambda);
+    if (behavior & IteratorBehavior::halo) this->_cells[HALO].forEach(forEachBehaviorLambda);
+    for (const auto &buffers : _particlesToAdd) {
+      for (const auto &buffer : buffers) {
+        buffer.forEach(forEachLambda, behavior);
+      }
+    }
+    if (not(behavior & IteratorBehavior::ownedOrHalo))
+      utils::ExceptionHandler::exception("Encountered invalid iterator behavior!");
+  }
+
+  /**
    * Reduce properties of particles as defined by a lambda function.
    * @tparam Lambda (Particle_T p, A initialValue) -> void
    * @tparam A type of particle attribute to be reduced
@@ -541,6 +563,28 @@ class Octree : public CellBasedParticleContainer<OctreeNodeWrapper<Particle_T>>,
     if (behavior & IteratorBehavior::halo) this->_cells[HALO].reduce(reduceBehaviorLambda, result);
     for (auto &buffers : _particlesToAdd) {
       for (auto &buffer : buffers) {
+        buffer.reduce(reduceLambda, result, behavior);
+      }
+    }
+    if (not(behavior & IteratorBehavior::ownedOrHalo))
+      utils::ExceptionHandler::exception("Encountered invalid iterator behavior!");
+  }
+
+  /**
+   * @copydoc reduce()
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result, IteratorBehavior behavior = IteratorBehavior::ownedOrHalo) const {
+    auto reduceBehaviorLambda = [&](const auto &p, A &res) {
+      if (behavior.contains(p)) {
+        reduceLambda(p, res);
+      }
+    };
+    if (behavior & IteratorBehavior::owned) this->_cells[OWNED].reduce(reduceBehaviorLambda, result);
+    if (behavior & IteratorBehavior::halo) this->_cells[HALO].reduce(reduceBehaviorLambda, result);
+    for (const auto &buffers : _particlesToAdd) {
+      for (const auto &buffer : buffers) {
         buffer.reduce(reduceLambda, result, behavior);
       }
     }
@@ -577,6 +621,35 @@ class Octree : public CellBasedParticleContainer<OctreeNodeWrapper<Particle_T>>,
   }
 
   /**
+   * @copydoc forEachInRegion()
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEachInRegion(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
+                       const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
+    using namespace autopas::utils::ArrayMath::literals;
+    // Particles can move out of their leaf by up to skin/2 between rebuilds, so leaves are searched with that margin.
+    const auto searchMin = lowerCorner - 0.5 * this->getVerletSkin();
+    const auto searchMax = higherCorner + 0.5 * this->getVerletSkin();
+    auto forEachInRegionLambda = [&](const auto &p) {
+      if (utils::inBox(p.getR(), lowerCorner, higherCorner)) {
+        forEachLambda(p);
+      }
+    };
+    if (behavior & IteratorBehavior::owned)
+      this->_cells[OWNED].forEachInRegion(forEachInRegionLambda, searchMin, searchMax);
+    if (behavior & IteratorBehavior::halo)
+      this->_cells[HALO].forEachInRegion(forEachInRegionLambda, searchMin, searchMax);
+    for (const auto &buffers : _particlesToAdd) {
+      for (const auto &buffer : buffers) {
+        buffer.forEach(forEachLambda, lowerCorner, higherCorner, behavior);
+      }
+    }
+    if (not(behavior & IteratorBehavior::ownedOrHalo))
+      utils::ExceptionHandler::exception("Encountered invalid iterator behavior!");
+  }
+
+  /**
    * @copydoc LinkedCells::reduceInRegion()
    */
   template <typename Lambda, typename A>
@@ -597,6 +670,35 @@ class Octree : public CellBasedParticleContainer<OctreeNodeWrapper<Particle_T>>,
       this->_cells[HALO].reduceInRegion(reduceInRegionLambda, result, searchMin, searchMax);
     for (auto &buffers : _particlesToAdd) {
       for (auto &buffer : buffers) {
+        buffer.reduce(reduceLambda, result, lowerCorner, higherCorner, behavior);
+      }
+    }
+    if (not(behavior & IteratorBehavior::ownedOrHalo))
+      utils::ExceptionHandler::exception("Encountered invalid iterator behavior!");
+  }
+
+  /**
+   * @copydoc reduceInRegion()
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduceInRegion(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
+                      const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
+    using namespace autopas::utils::ArrayMath::literals;
+    // Particles can move out of their leaf by up to skin/2 between rebuilds, so leaves are searched with that margin.
+    const auto searchMin = lowerCorner - 0.5 * this->getVerletSkin();
+    const auto searchMax = higherCorner + 0.5 * this->getVerletSkin();
+    auto reduceInRegionLambda = [&](const auto &p, A &res) {
+      if (utils::inBox(p.getR(), lowerCorner, higherCorner)) {
+        reduceLambda(p, res);
+      }
+    };
+    if (behavior & IteratorBehavior::owned)
+      this->_cells[OWNED].reduceInRegion(reduceInRegionLambda, result, searchMin, searchMax);
+    if (behavior & IteratorBehavior::halo)
+      this->_cells[HALO].reduceInRegion(reduceInRegionLambda, result, searchMin, searchMax);
+    for (const auto &buffers : _particlesToAdd) {
+      for (const auto &buffer : buffers) {
         buffer.reduce(reduceLambda, result, lowerCorner, higherCorner, behavior);
       }
     }

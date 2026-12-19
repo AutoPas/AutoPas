@@ -307,6 +307,25 @@ class LinkedCells : public CellBasedParticleContainer<FullParticleCell<Particle_
   }
 
   /**
+   * @copydoc forEach()
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda, IteratorBehavior behavior = IteratorBehavior::ownedOrHalo) const {
+    if (behavior == IteratorBehavior::ownedOrHaloOrDummy) {
+      for (const auto &cell : getCells()) {
+        cell.forEach(forEachLambda);
+      }
+    } else {
+      for (size_t index = 0; index < getCells().size(); index++) {
+        if (not _cellBlock.ignoreCellForIteration(index, behavior)) {
+          getCells()[index].forEach(forEachLambda, behavior);
+        }
+      }
+    }
+  }
+
+  /**
    * Reduce properties of particles as defined by a lambda function.
    * @tparam Lambda (ParticleType p, A initialValue) -> void
    * @tparam A type of particle attribute to be reduced
@@ -318,6 +337,25 @@ class LinkedCells : public CellBasedParticleContainer<FullParticleCell<Particle_
   void reduce(Lambda reduceLambda, A &result, IteratorBehavior behavior = IteratorBehavior::ownedOrHalo) {
     if (behavior == IteratorBehavior::ownedOrHaloOrDummy) {
       for (auto &cell : getCells()) {
+        cell.reduce(reduceLambda, result);
+      }
+    } else {
+      for (size_t index = 0; index < getCells().size(); index++) {
+        if (not _cellBlock.ignoreCellForIteration(index, behavior)) {
+          getCells()[index].reduce(reduceLambda, result, behavior);
+        }
+      }
+    }
+  }
+
+  /**
+   * @copydoc reduce()
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result, IteratorBehavior behavior = IteratorBehavior::ownedOrHalo) const {
+    if (behavior == IteratorBehavior::ownedOrHaloOrDummy) {
+      for (const auto &cell : getCells()) {
         cell.reduce(reduceLambda, result);
       }
     } else {
@@ -388,6 +426,40 @@ class LinkedCells : public CellBasedParticleContainer<FullParticleCell<Particle_
   }
 
   /**
+   * @copydoc forEachInRegion()
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEachInRegion(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
+                       const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
+    using namespace autopas::utils::ArrayMath::literals;
+
+    const auto startIndex3D = this->_cellBlock.get3DIndexOfPosition(lowerCorner - this->getVerletSkin());
+    const auto stopIndex3D = this->_cellBlock.get3DIndexOfPosition(higherCorner + this->getVerletSkin());
+
+    const size_t numCellsOfInterest = (stopIndex3D[0] - startIndex3D[0] + 1) * (stopIndex3D[1] - startIndex3D[1] + 1) *
+                                      (stopIndex3D[2] - startIndex3D[2] + 1);
+    std::vector<size_t> cellsOfInterest;
+    cellsOfInterest.reserve(numCellsOfInterest);
+
+    const auto &cellsPerDimensionWithHalo = this->_cellBlock.getCellsPerDimensionWithHalo();
+
+    for (size_t z = startIndex3D[2]; z <= stopIndex3D[2]; ++z) {
+      for (size_t y = startIndex3D[1]; y <= stopIndex3D[1]; ++y) {
+        for (size_t x = startIndex3D[0]; x <= stopIndex3D[0]; ++x) {
+          cellsOfInterest.push_back(utils::ThreeDimensionalMapping::threeToOneD({x, y, z}, cellsPerDimensionWithHalo));
+        }
+      }
+    }
+
+    for (auto cellIndex : cellsOfInterest) {
+      if (not _cellBlock.ignoreCellForIteration(cellIndex, behavior)) {
+        getCells()[cellIndex].forEach(forEachLambda, lowerCorner, higherCorner, behavior);
+      }
+    }
+  }
+
+  /**
    * Execute code on all particles in this container in a certain region as defined by a lambda function.
    * @tparam Lambda (ParticleType &p, A &result) -> void
    * @tparam A type of reduction Value
@@ -400,6 +472,39 @@ class LinkedCells : public CellBasedParticleContainer<FullParticleCell<Particle_
   template <typename Lambda, typename A>
   void reduceInRegion(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
                       const std::array<double, 3> &higherCorner, IteratorBehavior behavior) {
+    using namespace autopas::utils::ArrayMath::literals;
+    const auto startIndex3D = this->_cellBlock.get3DIndexOfPosition(lowerCorner - this->getVerletSkin());
+    const auto stopIndex3D = this->_cellBlock.get3DIndexOfPosition(higherCorner + this->getVerletSkin());
+
+    const size_t numCellsOfInterest = (stopIndex3D[0] - startIndex3D[0] + 1) * (stopIndex3D[1] - startIndex3D[1] + 1) *
+                                      (stopIndex3D[2] - startIndex3D[2] + 1);
+    std::vector<size_t> cellsOfInterest;
+    cellsOfInterest.reserve(numCellsOfInterest);
+
+    const auto &cellsPerDimensionWithHalo = this->_cellBlock.getCellsPerDimensionWithHalo();
+
+    for (size_t z = startIndex3D[2]; z <= stopIndex3D[2]; ++z) {
+      for (size_t y = startIndex3D[1]; y <= stopIndex3D[1]; ++y) {
+        for (size_t x = startIndex3D[0]; x <= stopIndex3D[0]; ++x) {
+          cellsOfInterest.push_back(utils::ThreeDimensionalMapping::threeToOneD({x, y, z}, cellsPerDimensionWithHalo));
+        }
+      }
+    }
+
+    for (auto cellIndex : cellsOfInterest) {
+      if (not _cellBlock.ignoreCellForIteration(cellIndex, behavior)) {
+        getCells()[cellIndex].reduce(reduceLambda, result, lowerCorner, higherCorner, behavior);
+      }
+    }
+  }
+
+  /**
+   * @copydoc reduceInRegion()
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduceInRegion(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
+                      const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
     using namespace autopas::utils::ArrayMath::literals;
     const auto startIndex3D = this->_cellBlock.get3DIndexOfPosition(lowerCorner - this->getVerletSkin());
     const auto stopIndex3D = this->_cellBlock.get3DIndexOfPosition(higherCorner + this->getVerletSkin());
@@ -443,6 +548,12 @@ class LinkedCells : public CellBasedParticleContainer<FullParticleCell<Particle_
    * @return Non-const reference.
    */
   std::vector<ParticleCellType> &getCells() { return this->_cells; }
+
+  /**
+   * @copydoc getCells()
+   * @note const version
+   */
+  [[nodiscard]] const std::vector<ParticleCellType> &getCells() const { return this->_cells; }
 
  protected:
   /**

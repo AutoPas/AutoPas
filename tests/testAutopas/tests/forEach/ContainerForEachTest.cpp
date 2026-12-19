@@ -5,6 +5,9 @@
  */
 #include "ContainerForEachTest.h"
 
+#include <type_traits>
+#include <utility>
+
 #include "ForEachTestHelper.h"
 #include "autopas/AutoPasDecl.h"
 #include "testingHelpers/EmptyPairwiseFunctor.h"
@@ -111,9 +114,26 @@ TEST_P(ContainerForEachTest, testForEachInRegionSequential) {
   ASSERT_THAT(expectedIDs, ::testing::Not(::testing::IsEmpty()));
 
   // actual test
-  auto bh = behavior;  // necessary for compiler, behavior not detected as variable
-  auto forEachInRegionLambda = [&, bh](auto lambda) {
-    autoPas.forEachInRegion(lambda, searchBoxMin, searchBoxMax, bh);
+  auto bh = behavior;                // necessary for compiler, behavior not detected as variable
+  bool useConst = useConstIterator;  // necessary for compiler, useConstIterator not detected as variable
+  auto forEachInRegionLambda = [&, bh, useConst](auto lambda) {
+    if (useConst) {
+      std::as_const(autoPas).forEachInRegion(
+          [&](auto &p) {
+            static_assert(std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                          "Expected const particle reference for const AutoPas::forEachInRegion.");
+            lambda(p);
+          },
+          searchBoxMin, searchBoxMax, bh);
+    } else {
+      autoPas.forEachInRegion(
+          [&](auto &p) {
+            static_assert(not std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                          "Expected non-const particle reference for non-const AutoPas::forEachInRegion.");
+            lambda(p);
+          },
+          searchBoxMin, searchBoxMax, bh);
+    }
   };
   ForEachTestHelper::forEachParticleTest(forEachInRegionLambda, expectedIDs);
 }
@@ -159,8 +179,27 @@ TEST_P(ContainerForEachTest, testForEachSequential) {
   ASSERT_THAT(expectedIDs, ::testing::Not(::testing::IsEmpty()));
 
   // actual test
-  auto bh = behavior;  // necessary for compiler, behavior not detected as variable
-  auto forEachLambda = [&, bh](auto lambda) { autoPas.forEach(lambda, bh); };
+  auto bh = behavior;                // necessary for compiler, behavior not detected as variable
+  bool useConst = useConstIterator;  // necessary for compiler, useConstIterator not detected as variable
+  auto forEachLambda = [&, bh, useConst](auto lambda) {
+    if (useConst) {
+      std::as_const(autoPas).forEach(
+          [&](auto &p) {
+            static_assert(std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                          "Expected const particle reference for const AutoPas::forEach.");
+            lambda(p);
+          },
+          bh);
+    } else {
+      autoPas.forEach(
+          [&](auto &p) {
+            static_assert(not std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                          "Expected non-const particle reference for non-const AutoPas::forEach.");
+            lambda(p);
+          },
+          bh);
+    }
+  };
   ForEachTestHelper::forEachParticleTest(forEachLambda, expectedIDs);
 }
 
@@ -205,9 +244,26 @@ TEST_P(ContainerForEachTest, testForEachInRegionParallel) {
   ASSERT_THAT(expectedIDs, ::testing::Not(::testing::IsEmpty()));
 
   // actual test
-  auto bh = behavior;  // necessary for compiler, behavior not detected as variable
-  auto forEachInRegionLambda = [&, bh](auto lambda) {
-    autoPas.forEachInRegionParallel(lambda, searchBoxMin, searchBoxMax, bh);
+  auto bh = behavior;                // necessary for compiler, behavior not detected as variable
+  bool useConst = useConstIterator;  // necessary for compiler, useConstIterator not detected as variable
+  auto forEachInRegionLambda = [&, bh, useConst](auto lambda) {
+    if (useConst) {
+      std::as_const(autoPas).forEachInRegionParallel(
+          [&](auto &p) {
+            static_assert(std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                          "Expected const particle reference for const AutoPas::forEachInRegionParallel.");
+            lambda(p);
+          },
+          searchBoxMin, searchBoxMax, bh);
+    } else {
+      autoPas.forEachInRegionParallel(
+          [&](auto &p) {
+            static_assert(not std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                          "Expected non-const particle reference for non-const AutoPas::forEachInRegionParallel.");
+            lambda(p);
+          },
+          searchBoxMin, searchBoxMax, bh);
+    }
   };
   ForEachTestHelper::forEachParticleTest(forEachInRegionLambda, expectedIDs);
 }
@@ -253,8 +309,27 @@ TEST_P(ContainerForEachTest, testForEachParallel) {
   ASSERT_THAT(expectedIDs, ::testing::Not(::testing::IsEmpty()));
 
   // actual test
-  auto bh = behavior;  // necessary for compiler, behavior not detected as variable
-  auto forEachLambda = [&, bh](auto lambda) { autoPas.forEachParallel(lambda, bh); };
+  auto bh = behavior;                // necessary for compiler, behavior not detected as variable
+  bool useConst = useConstIterator;  // necessary for compiler, useConstIterator not detected as variable
+  auto forEachLambda = [&, bh, useConst](auto lambda) {
+    if (useConst) {
+      std::as_const(autoPas).forEachParallel(
+          [&](auto &p) {
+            static_assert(std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                          "Expected const particle reference for const AutoPas::forEachParallel.");
+            lambda(p);
+          },
+          bh);
+    } else {
+      autoPas.forEachParallel(
+          [&](auto &p) {
+            static_assert(not std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                          "Expected non-const particle reference for non-const AutoPas::forEachParallel.");
+            lambda(p);
+          },
+          bh);
+    }
+  };
   ForEachTestHelper::forEachParticleTest(forEachLambda, expectedIDs);
 }
 

@@ -520,14 +520,14 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
     }
 
     // If the particles are sorted into the towers, we can simply use the iteration over towers.
-    for (auto &tower : _towerBlock) {
+    for (const auto &tower : _towerBlock) {
       tower.forEach(forEachLambda, behavior);
     }
 
     // if the particles are not sorted into the towers, we have to also iterate over _particlesToAdd.
     if (_isValid == ValidityState::invalid) {
-      for (auto &particlesToAddPerThread : _particlesToAdd) {
-        for (auto &particle : particlesToAddPerThread) {
+      for (const auto &particlesToAddPerThread : _particlesToAdd) {
+        for (const auto &particle : particlesToAddPerThread) {
           if (behavior.contains(particle)) {
             forEachLambda(particle);
           }
@@ -569,14 +569,14 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
     }
 
     // If the particles are sorted into the towers, we can simply use the iteration over towers.
-    for (auto tower : _towerBlock) {
+    for (const auto &tower : _towerBlock) {
       tower.reduce(reduceLambda, result, behavior);
     }
 
     if (_isValid == ValidityState::invalid) {
       // if the particles are not sorted into the towers, we have to also iterate over _particlesToAdd.
-      for (auto &particlesToAddPerThread : _particlesToAdd) {
-        for (auto &particle : particlesToAddPerThread) {
+      for (const auto &particlesToAddPerThread : _particlesToAdd) {
+        for (const auto &particle : particlesToAddPerThread) {
           if (behavior.contains(particle)) {
             reduceLambda(particle, result);
           }
@@ -698,7 +698,7 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
       if (_towerBlock.ignoreCellForIteration(i, behavior)) {
         continue;
       }
-      auto &tower = _towerBlock[i];
+      const auto &tower = _towerBlock[i];
       const auto [towerLowCorner, towerHighCorner] = _towerBlock.getTowerBoundingBox(i);
       // particles can move over cell borders. Calculate the volume this cell's particles can be.
       const auto towerLowCornerSkin = utils::ArrayMath::subScalar(towerLowCorner, this->getVerletSkin() * 0.5);
@@ -710,8 +710,8 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
 
     if (_isValid == ValidityState::invalid) {
       // If the particles are not sorted into the towers, we have to also iterate over _particlesToAdd.
-      for (auto &particlesToAddPerThread : _particlesToAdd) {
-        for (auto &particle : particlesToAddPerThread) {
+      for (const auto &particlesToAddPerThread : _particlesToAdd) {
+        for (const auto &particle : particlesToAddPerThread) {
           if (behavior.contains(particle)) {
             if (utils::inBox(particle.getR(), lowerCorner, higherCorner)) {
               forEachLambda(particle);
@@ -774,7 +774,7 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
       if (_towerBlock.ignoreCellForIteration(i, behavior)) {
         continue;
       }
-      auto &tower = _towerBlock[i];
+      const auto &tower = _towerBlock[i];
       const auto [towerLowCorner, towerHighCorner] = _towerBlock.getTowerBoundingBox(i);
       // particles can move over cell borders. Calculate the volume this cell's particles can be.
       const auto towerLowCornerSkin = utils::ArrayMath::subScalar(towerLowCorner, this->getVerletSkin() * 0.5);
@@ -786,8 +786,8 @@ class VerletClusterLists : public ParticleContainerInterface<Particle_T>, public
 
     if (_isValid == ValidityState::invalid) {
       // If the particles are not sorted into the towers, we have to also iterate over _particlesToAdd.
-      for (auto &particlesToAddPerThread : _particlesToAdd) {
-        for (auto &particle : particlesToAddPerThread) {
+      for (const auto &particlesToAddPerThread : _particlesToAdd) {
+        for (const auto &particle : particlesToAddPerThread) {
           if (behavior.contains(particle)) {
             if (utils::inBox(particle.getR(), lowerCorner, higherCorner)) {
               reduceLambda(particle, result);

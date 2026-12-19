@@ -120,6 +120,16 @@ class ReferenceParticleCell : public ParticleCell<Particle_T> {
   }
 
   /**
+   * @copydoc forEach(Lambda, IteratorBehavior)
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda, IteratorBehavior behavior) const {
+    const std::array<double, 3> dummy{};
+    forEachImpl<false>(forEachLambda, dummy, dummy, behavior);
+  }
+
+  /**
    * Executes code for every particle in this cell as defined by lambda function.
    * @tparam Lambda (Particle_T &p) -> void
    * @param forEachLambda code to be executed on particles
@@ -130,6 +140,16 @@ class ReferenceParticleCell : public ParticleCell<Particle_T> {
   template <typename Lambda>
   void forEach(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
                const std::array<double, 3> &higherCorner, IteratorBehavior behavior) {
+    forEachImpl<true>(forEachLambda, lowerCorner, higherCorner, behavior);
+  }
+
+  /**
+   * @copydoc forEach(Lambda, const std::array<double, 3> &, const std::array<double, 3> &, IteratorBehavior)
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
+               const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
     forEachImpl<true>(forEachLambda, lowerCorner, higherCorner, behavior);
   }
   /**
@@ -147,6 +167,16 @@ class ReferenceParticleCell : public ParticleCell<Particle_T> {
   }
 
   /**
+   * @copydoc reduce(Lambda, A &, IteratorBehavior)
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result, IteratorBehavior behavior) const {
+    const std::array<double, 3> dummy{};
+    reduceImpl<true, false>(reduceLambda, result, dummy, dummy, behavior);
+  }
+
+  /**
    * Reduce properties of particles as defined by a lambda function.
    * @tparam Lambda (Particle_T p, A initialValue) -> void
    * @tparam A type of particle attribute to be reduced
@@ -159,6 +189,16 @@ class ReferenceParticleCell : public ParticleCell<Particle_T> {
   template <typename Lambda, typename A>
   void reduce(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
               const std::array<double, 3> &higherCorner, IteratorBehavior behavior) {
+    reduceImpl<true, true>(reduceLambda, result, lowerCorner, higherCorner, behavior);
+  }
+
+  /**
+   * @copydoc reduce(Lambda, A &, const std::array<double, 3> &, const std::array<double, 3> &, IteratorBehavior)
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
+              const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
     reduceImpl<true, true>(reduceLambda, result, lowerCorner, higherCorner, behavior);
   }
 
@@ -327,6 +367,25 @@ class ReferenceParticleCell : public ParticleCell<Particle_T> {
     }
   }
 
+  template <bool regionCheck, typename Lambda>
+  void forEachImpl(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
+                   const std::array<double, 3> &higherCorner,
+                   IteratorBehavior behavior = autopas::IteratorBehavior::ownedOrHaloOrDummy) const {
+    const Particle_T *particles = getParticleStorageBuffer();
+    // Check the storage rather than its buffer, which may legitimately be nullptr if the storage is empty.
+    if (_particleStorage == nullptr) {
+      utils::ExceptionHandler::exception("ReferenceParticleCell::forEachImpl: No particle storage has been set!");
+    }
+    for (size_t index : _particles) {
+      const Particle_T &p = particles[index];
+      if (behavior.contains(p)) {
+        if ((not regionCheck) or utils::inBox(p.getR(), lowerCorner, higherCorner)) {
+          forEachLambda(p);
+        }
+      }
+    }
+  }
+
   template <bool ownershipCheck, bool regionCheck, typename Lambda, typename A>
   void reduceImpl(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
                   const std::array<double, 3> &higherCorner,
@@ -338,6 +397,25 @@ class ReferenceParticleCell : public ParticleCell<Particle_T> {
     }
     for (size_t index : _particles) {
       Particle_T &p = particles[index];
+      if ((not ownershipCheck) or behavior.contains(p)) {
+        if ((not regionCheck) or utils::inBox(p.getR(), lowerCorner, higherCorner)) {
+          reduceLambda(p, result);
+        }
+      }
+    }
+  }
+
+  template <bool ownershipCheck, bool regionCheck, typename Lambda, typename A>
+  void reduceImpl(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
+                  const std::array<double, 3> &higherCorner,
+                  IteratorBehavior behavior = autopas::IteratorBehavior::ownedOrHaloOrDummy) const {
+    const Particle_T *particles = getParticleStorageBuffer();
+    // Check the storage rather than its buffer, which may legitimately be nullptr if the storage is empty.
+    if (_particleStorage == nullptr) {
+      utils::ExceptionHandler::exception("ReferenceParticleCell::reduceImpl: No particle storage has been set!");
+    }
+    for (size_t index : _particles) {
+      const Particle_T &p = particles[index];
       if ((not ownershipCheck) or behavior.contains(p)) {
         if ((not regionCheck) or utils::inBox(p.getR(), lowerCorner, higherCorner)) {
           reduceLambda(p, result);

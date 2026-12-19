@@ -112,7 +112,7 @@ class OctreeNodeInterface {
    * https://stackoverflow.com/a/49296405/7019073
    * @return true iff the node is a leaf, false otherwise.
    */
-  virtual bool hasChildren() = 0;
+  virtual bool hasChildren() const = 0;
 
   /**
    * Get a child by its index from the node.

@@ -239,6 +239,26 @@ class DirectSum : public CellBasedParticleContainer<FullParticleCell<Particle_T>
   }
 
   /**
+   * @copydoc forEach()
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda, IteratorBehavior behavior) const {
+    if (behavior & IteratorBehavior::owned) {
+      getOwnedCell().forEach(forEachLambda, behavior);
+    }
+    if (behavior & IteratorBehavior::halo) {
+      for (auto cellIt = ++this->_cells.cbegin(); cellIt != this->_cells.cend(); cellIt++) {
+        cellIt->forEach(forEachLambda, behavior);
+      }
+    }
+    // sanity check
+    if (not(behavior & IteratorBehavior::ownedOrHalo)) {
+      utils::ExceptionHandler::exception("Encountered invalid iterator behavior!");
+    }
+  }
+
+  /**
    * @copydoc LinkedCells::reduce()
    */
   template <typename Lambda, typename A>
@@ -248,6 +268,26 @@ class DirectSum : public CellBasedParticleContainer<FullParticleCell<Particle_T>
     }
     if (behavior & IteratorBehavior::halo) {
       for (auto cellIt = ++this->_cells.begin(); cellIt != this->_cells.end(); cellIt++) {
+        cellIt->reduce(reduceLambda, result, behavior);
+      }
+    }
+    // sanity check
+    if (not(behavior & IteratorBehavior::ownedOrHalo)) {
+      utils::ExceptionHandler::exception("Encountered invalid iterator behavior!");
+    }
+  }
+
+  /**
+   * @copydoc reduce()
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result, IteratorBehavior behavior) const {
+    if (behavior & IteratorBehavior::owned) {
+      getOwnedCell().reduce(reduceLambda, result, behavior);
+    }
+    if (behavior & IteratorBehavior::halo) {
+      for (auto cellIt = ++this->_cells.cbegin(); cellIt != this->_cells.cend(); cellIt++) {
         cellIt->reduce(reduceLambda, result, behavior);
       }
     }
@@ -298,6 +338,27 @@ class DirectSum : public CellBasedParticleContainer<FullParticleCell<Particle_T>
   }
 
   /**
+   * @copydoc forEachInRegion()
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEachInRegion(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
+                       const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
+    if (behavior & IteratorBehavior::owned) {
+      getOwnedCell().forEach(forEachLambda, lowerCorner, higherCorner, behavior);
+    }
+    if (behavior & IteratorBehavior::halo) {
+      for (auto cellIt = ++this->_cells.cbegin(); cellIt != this->_cells.cend(); cellIt++) {
+        cellIt->forEach(forEachLambda, lowerCorner, higherCorner, behavior);
+      }
+    }
+    // sanity check
+    if (not(behavior & IteratorBehavior::ownedOrHalo)) {
+      utils::ExceptionHandler::exception("Encountered invalid iterator behavior!");
+    }
+  }
+
+  /**
    * @copydoc LinkedCells::reduceInRegion()
    */
   template <typename Lambda, typename A>
@@ -308,6 +369,27 @@ class DirectSum : public CellBasedParticleContainer<FullParticleCell<Particle_T>
     }
     if (behavior & IteratorBehavior::halo) {
       for (auto cellIt = ++this->_cells.begin(); cellIt != this->_cells.end(); cellIt++) {
+        cellIt->reduce(reduceLambda, result, lowerCorner, higherCorner, behavior);
+      }
+    }
+    // sanity check
+    if (not(behavior & IteratorBehavior::ownedOrHalo)) {
+      utils::ExceptionHandler::exception("Encountered invalid iterator behavior!");
+    }
+  }
+
+  /**
+   * @copydoc reduceInRegion()
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduceInRegion(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
+                      const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
+    if (behavior & IteratorBehavior::owned) {
+      getOwnedCell().reduce(reduceLambda, result, lowerCorner, higherCorner, behavior);
+    }
+    if (behavior & IteratorBehavior::halo) {
+      for (auto cellIt = ++this->_cells.cbegin(); cellIt != this->_cells.cend(); cellIt++) {
         cellIt->reduce(reduceLambda, result, lowerCorner, higherCorner, behavior);
       }
     }
@@ -486,6 +568,8 @@ class DirectSum : public CellBasedParticleContainer<FullParticleCell<Particle_T>
   }
 
   ParticleCellType &getOwnedCell() { return this->_cells[0]; };
+
+  const ParticleCellType &getOwnedCell() const { return this->_cells[0]; };
 
   ParticleCellType &getHaloCell() { return this->_cells[1]; };
 };

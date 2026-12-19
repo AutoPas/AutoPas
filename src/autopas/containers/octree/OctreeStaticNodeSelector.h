@@ -36,4 +36,17 @@ decltype(auto) withStaticNodeType(const std::unique_ptr<OctreeNodeInterface<Part
     return function(dynamic_cast<OctreeLeafNode<Particle_T> *>(nodePtr));
   }
 }
+
+/**
+ * @copydoc withStaticNodeType()
+ * @note const version
+ */
+template <typename Particle_T, typename FunctionType>
+decltype(auto) withStaticNodeType(const OctreeNodeInterface<Particle_T> *nodePtr, FunctionType &&function) {
+  if (nodePtr->hasChildren()) {
+    return function(dynamic_cast<const OctreeInnerNode<Particle_T> *>(nodePtr));
+  } else {
+    return function(dynamic_cast<const OctreeLeafNode<Particle_T> *>(nodePtr));
+  }
+}
 }  // namespace autopas

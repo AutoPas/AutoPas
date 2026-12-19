@@ -393,10 +393,46 @@ class LinkedCellsReferences : public CellBasedParticleContainer<ReferenceParticl
   }
 
   /**
+   * @copydoc forEach()
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda, IteratorBehavior behavior = IteratorBehavior::ownedOrHaloOrDummy) const {
+    if (behavior == IteratorBehavior::ownedOrHaloOrDummy) {
+      // iterate over all particles, so execute directly on particle vector
+      _particleList.forEach(forEachLambda);
+    } else {
+      for (size_t index = 0; index < getCells().size(); index++) {
+        if (!_cellBlock.ignoreCellForIteration(index, behavior)) {
+          getCells()[index].forEach(forEachLambda, behavior);
+        }
+      }
+    }
+  }
+
+  /**
    * @copydoc LinkedCells::reduce()
    */
   template <typename Lambda, typename A>
   void reduce(Lambda reduceLambda, A &result, IteratorBehavior behavior = IteratorBehavior::ownedOrHaloOrDummy) {
+    if (behavior == IteratorBehavior::ownedOrHaloOrDummy) {
+      // iterate over all particles, so execute directly on particle vector
+      _particleList.reduce(reduceLambda, result);
+    } else {
+      for (size_t index = 0; index < getCells().size(); index++) {
+        if (!_cellBlock.ignoreCellForIteration(index, behavior)) {
+          getCells()[index].reduce(reduceLambda, result, behavior);
+        }
+      }
+    }
+  }
+
+  /**
+   * @copydoc reduce()
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result, IteratorBehavior behavior = IteratorBehavior::ownedOrHaloOrDummy) const {
     if (behavior == IteratorBehavior::ownedOrHaloOrDummy) {
       // iterate over all particles, so execute directly on particle vector
       _particleList.reduce(reduceLambda, result);
@@ -463,11 +499,79 @@ class LinkedCellsReferences : public CellBasedParticleContainer<ReferenceParticl
   }
 
   /**
+   * @copydoc forEachInRegion()
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEachInRegion(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
+                       const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
+    using namespace autopas::utils::ArrayMath::literals;
+
+    // We increase the search region by skin, as particles can move over cell borders.
+    const auto startIndex3D = this->_cellBlock.get3DIndexOfPosition(lowerCorner - this->getVerletSkin());
+    const auto stopIndex3D = this->_cellBlock.get3DIndexOfPosition(higherCorner + this->getVerletSkin());
+
+    size_t numCellsOfInterest = (stopIndex3D[0] - startIndex3D[0] + 1) * (stopIndex3D[1] - startIndex3D[1] + 1) *
+                                (stopIndex3D[2] - startIndex3D[2] + 1);
+    std::vector<size_t> cellsOfInterest(numCellsOfInterest);
+
+    int i = 0;
+    for (size_t z = startIndex3D[2]; z <= stopIndex3D[2]; ++z) {
+      for (size_t y = startIndex3D[1]; y <= stopIndex3D[1]; ++y) {
+        for (size_t x = startIndex3D[0]; x <= stopIndex3D[0]; ++x) {
+          cellsOfInterest[i++] =
+              utils::ThreeDimensionalMapping::threeToOneD({x, y, z}, this->_cellBlock.getCellsPerDimensionWithHalo());
+        }
+      }
+    }
+
+    for (size_t index : cellsOfInterest) {
+      if (!_cellBlock.ignoreCellForIteration(index, behavior)) {
+        getCells()[index].forEach(forEachLambda, lowerCorner, higherCorner, behavior);
+      }
+    }
+  }
+
+  /**
    * @copydoc LinkedCells::reduceInRegion()
    */
   template <typename Lambda, typename A>
   void reduceInRegion(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
                       const std::array<double, 3> &higherCorner, IteratorBehavior behavior) {
+    using namespace autopas::utils::ArrayMath::literals;
+
+    // We increase the search region by skin, as particles can move over cell borders.
+    const auto startIndex3D = this->_cellBlock.get3DIndexOfPosition(lowerCorner - this->getVerletSkin());
+    const auto stopIndex3D = this->_cellBlock.get3DIndexOfPosition(higherCorner + this->getVerletSkin());
+
+    size_t numCellsOfInterest = (stopIndex3D[0] - startIndex3D[0] + 1) * (stopIndex3D[1] - startIndex3D[1] + 1) *
+                                (stopIndex3D[2] - startIndex3D[2] + 1);
+    std::vector<size_t> cellsOfInterest(numCellsOfInterest);
+
+    int i = 0;
+    for (size_t z = startIndex3D[2]; z <= stopIndex3D[2]; ++z) {
+      for (size_t y = startIndex3D[1]; y <= stopIndex3D[1]; ++y) {
+        for (size_t x = startIndex3D[0]; x <= stopIndex3D[0]; ++x) {
+          cellsOfInterest[i++] =
+              utils::ThreeDimensionalMapping::threeToOneD({x, y, z}, this->_cellBlock.getCellsPerDimensionWithHalo());
+        }
+      }
+    }
+
+    for (size_t index : cellsOfInterest) {
+      if (!_cellBlock.ignoreCellForIteration(index, behavior)) {
+        getCells()[index].reduce(reduceLambda, result, lowerCorner, higherCorner, behavior);
+      }
+    }
+  }
+
+  /**
+   * @copydoc reduceInRegion()
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduceInRegion(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
+                      const std::array<double, 3> &higherCorner, IteratorBehavior behavior) const {
     using namespace autopas::utils::ArrayMath::literals;
 
     // We increase the search region by skin, as particles can move over cell borders.
@@ -512,6 +616,12 @@ class LinkedCellsReferences : public CellBasedParticleContainer<ReferenceParticl
    * @return the data
    */
   std::vector<ParticleCellType> &getCells() { return this->_cells; }
+
+  /**
+   * @copydoc getCells()
+   * @note const version
+   */
+  [[nodiscard]] const std::vector<ParticleCellType> &getCells() const { return this->_cells; }
 
  protected:
   /**

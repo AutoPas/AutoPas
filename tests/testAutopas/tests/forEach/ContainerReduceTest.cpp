@@ -5,6 +5,9 @@
  */
 #include "ContainerReduceTest.h"
 
+#include <type_traits>
+#include <utility>
+
 #include "ForEachTestHelper.h"
 #include "autopas/AutoPasDecl.h"
 #include "autopas/containers/CompatibleCellSizeFactors.h"
@@ -106,13 +109,29 @@ TEST_P(ContainerReduceTest, testReduceInRegion) {
   std::vector<size_t> particleIDsFound;
   size_t reductionValue = 0ul;
 
-  autoPas.reduceInRegion(
-      [&](auto &p, size_t &rv) {
-        auto id = p.getID();
-        rv += id;
-        particleIDsFound.push_back(id);
-      },
-      reductionValue, searchBoxMin, searchBoxMax, behavior);
+  auto reduceLambda = [&](auto &p, size_t &rv) {
+    auto id = p.getID();
+    rv += id;
+    particleIDsFound.push_back(id);
+  };
+
+  if (useConstIterator) {
+    std::as_const(autoPas).reduceInRegion(
+        [&](auto &p, size_t &rv) {
+          static_assert(std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                        "Expected const particle reference for const AutoPas::reduceInRegion.");
+          reduceLambda(p, rv);
+        },
+        reductionValue, searchBoxMin, searchBoxMax, behavior);
+  } else {
+    autoPas.reduceInRegion(
+        [&](auto &p, size_t &rv) {
+          static_assert(not std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                        "Expected non-const particle reference for non-const AutoPas::reduceInRegion.");
+          reduceLambda(p, rv);
+        },
+        reductionValue, searchBoxMin, searchBoxMax, behavior);
+  }
 
   // check that everything was found
   EXPECT_THAT(particleIDsFound, ::testing::UnorderedElementsAreArray(expectedIDs));
@@ -166,13 +185,29 @@ TEST_P(ContainerReduceTest, testReduce) {
   std::vector<size_t> particleIDsFound;
   size_t reductionValue = 0ul;
 
-  autoPas.reduce(
-      [&](auto &p, size_t &rv) {
-        auto id = p.getID();
-        rv += id;
-        particleIDsFound.push_back(id);
-      },
-      reductionValue, behavior);
+  auto reduceLambda = [&](auto &p, size_t &rv) {
+    auto id = p.getID();
+    rv += id;
+    particleIDsFound.push_back(id);
+  };
+
+  if (useConstIterator) {
+    std::as_const(autoPas).reduce(
+        [&](auto &p, size_t &rv) {
+          static_assert(std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                        "Expected const particle reference for const AutoPas::reduce.");
+          reduceLambda(p, rv);
+        },
+        reductionValue, behavior);
+  } else {
+    autoPas.reduce(
+        [&](auto &p, size_t &rv) {
+          static_assert(not std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                        "Expected non-const particle reference for non-const AutoPas::reduce.");
+          reduceLambda(p, rv);
+        },
+        reductionValue, behavior);
+  }
 
   // check that everything was found
   EXPECT_THAT(particleIDsFound, ::testing::UnorderedElementsAreArray(expectedIDs));
@@ -226,13 +261,29 @@ TEST_P(ContainerReduceTest, testReduceInRegionParallel) {
   std::vector<size_t> particleIDsFound;
   size_t reductionValue = 0ul;
 
-  autoPas.reduceInRegionParallel(
-      [&](auto &p, size_t &rv) {
-        auto id = p.getID();
-        rv += id;
-        particleIDsFound.push_back(id);
-      },
-      reductionValue, searchBoxMin, searchBoxMax, behavior);
+  auto reduceLambda = [&](auto &p, size_t &rv) {
+    auto id = p.getID();
+    rv += id;
+    particleIDsFound.push_back(id);
+  };
+
+  if (useConstIterator) {
+    std::as_const(autoPas).reduceInRegionParallel(
+        [&](auto &p, size_t &rv) {
+          static_assert(std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                        "Expected const particle reference for const AutoPas::reduceInRegionParallel.");
+          reduceLambda(p, rv);
+        },
+        reductionValue, searchBoxMin, searchBoxMax, behavior);
+  } else {
+    autoPas.reduceInRegionParallel(
+        [&](auto &p, size_t &rv) {
+          static_assert(not std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                        "Expected non-const particle reference for non-const AutoPas::reduceInRegionParallel.");
+          reduceLambda(p, rv);
+        },
+        reductionValue, searchBoxMin, searchBoxMax, behavior);
+  }
 
   // check that everything was found
   EXPECT_THAT(particleIDsFound, ::testing::UnorderedElementsAreArray(expectedIDs));
@@ -286,13 +337,29 @@ TEST_P(ContainerReduceTest, testReduceParallel) {
   std::vector<size_t> particleIDsFound;
   size_t reductionValue = 0ul;
 
-  autoPas.reduceParallel(
-      [&](auto &p, size_t &rv) {
-        auto id = p.getID();
-        rv += id;
-        particleIDsFound.push_back(id);
-      },
-      reductionValue, behavior);
+  auto reduceLambda = [&](auto &p, size_t &rv) {
+    auto id = p.getID();
+    rv += id;
+    particleIDsFound.push_back(id);
+  };
+
+  if (useConstIterator) {
+    std::as_const(autoPas).reduceParallel(
+        [&](auto &p, size_t &rv) {
+          static_assert(std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                        "Expected const particle reference for const AutoPas::reduceParallel.");
+          reduceLambda(p, rv);
+        },
+        reductionValue, behavior);
+  } else {
+    autoPas.reduceParallel(
+        [&](auto &p, size_t &rv) {
+          static_assert(not std::is_const_v<std::remove_reference_t<decltype(p)>>,
+                        "Expected non-const particle reference for non-const AutoPas::reduceParallel.");
+          reduceLambda(p, rv);
+        },
+        reductionValue, behavior);
+  }
 
   // check that everything was found
   EXPECT_THAT(particleIDsFound, ::testing::UnorderedElementsAreArray(expectedIDs));

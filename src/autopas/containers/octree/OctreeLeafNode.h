@@ -148,7 +148,7 @@ class OctreeLeafNode : public OctreeNodeInterface<Particle_T>, public FullPartic
   /**
    * @copydoc OctreeNodeInterface::hasChildren()
    */
-  bool hasChildren() override { return false; }
+  bool hasChildren() const override { return false; }
 
   /**
    * @copydoc OctreeNodeInterface::getChild()

@@ -121,6 +121,17 @@ class ParticleVector {
   }
 
   /**
+   * @copydoc forEach()
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda) const {
+    for (const Particle_T &p : _particleListImp) {
+      forEachLambda(p);
+    }
+  }
+
+  /**
    * Iterate over all particles and execute lambda function on them.
    * @param reduceLambda lambda function that defines how to modify particles
    * @param result reference to variable where result will be stored after operation
@@ -128,6 +139,17 @@ class ParticleVector {
   template <typename Lambda, typename A>
   void reduce(Lambda reduceLambda, A &result) {
     for (Particle_T &p : _particleListImp) {
+      reduceLambda(p, result);
+    }
+  }
+
+  /**
+   * @copydoc reduce()
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result) const {
+    for (const Particle_T &p : _particleListImp) {
       reduceLambda(p, result);
     }
   }

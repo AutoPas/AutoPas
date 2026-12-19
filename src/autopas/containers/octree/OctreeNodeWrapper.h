@@ -272,6 +272,16 @@ class OctreeNodeWrapper : public ParticleCell<Particle_T> {
   }
 
   /**
+   * @copydoc forEach()
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEach(Lambda forEachLambda) const {
+    withStaticNodeType(static_cast<const OctreeNodeInterface<Particle_T> *>(_pointer.get()),
+                       [&](auto nodePtr) { nodePtr->forEach(forEachLambda); });
+  }
+
+  /**
    * Apply the reduce lambda to each particle.
    *
    * @tparam Lambda Function type
@@ -282,6 +292,16 @@ class OctreeNodeWrapper : public ParticleCell<Particle_T> {
   template <typename Lambda, typename A>
   void reduce(Lambda reduceLambda, A &result) {
     withStaticNodeType(_pointer, [&](auto nodePtr) { nodePtr->reduce(reduceLambda, result); });
+  }
+
+  /**
+   * @copydoc reduce()
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduce(Lambda reduceLambda, A &result) const {
+    withStaticNodeType(static_cast<const OctreeNodeInterface<Particle_T> *>(_pointer.get()),
+                       [&](auto nodePtr) { nodePtr->reduce(reduceLambda, result); });
   }
 
   /**
@@ -303,6 +323,18 @@ class OctreeNodeWrapper : public ParticleCell<Particle_T> {
   }
 
   /**
+   * @copydoc forEachInRegion()
+   * @note const version
+   */
+  template <typename Lambda>
+  void forEachInRegion(Lambda forEachLambda, const std::array<double, 3> &lowerCorner,
+                       const std::array<double, 3> &higherCorner) const {
+    withStaticNodeType(static_cast<const OctreeNodeInterface<Particle_T> *>(_pointer.get()), [&](auto nodePtr) {
+      nodePtr->forEach(forEachLambda, lowerCorner, higherCorner, IteratorBehavior::ownedOrHalo);
+    });
+  }
+
+  /**
    * Apply the reduce lambda to each particle in the region.
    *
    * @tparam Lambda Function type
@@ -318,6 +350,18 @@ class OctreeNodeWrapper : public ParticleCell<Particle_T> {
     withStaticNodeType(_pointer, [&](auto nodePtr) {
       // The iterator behavior is set to ownedOrHalo to include all particles inside this subtree. The baseclass
       // (Octree) decides whether this instance of OctreeNodeWrapper should be included in the iteration or not.
+      nodePtr->reduce(reduceLambda, result, lowerCorner, higherCorner, IteratorBehavior::ownedOrHalo);
+    });
+  }
+
+  /**
+   * @copydoc reduceInRegion()
+   * @note const version
+   */
+  template <typename Lambda, typename A>
+  void reduceInRegion(Lambda reduceLambda, A &result, const std::array<double, 3> &lowerCorner,
+                      const std::array<double, 3> &higherCorner) const {
+    withStaticNodeType(static_cast<const OctreeNodeInterface<Particle_T> *>(_pointer.get()), [&](auto nodePtr) {
       nodePtr->reduce(reduceLambda, result, lowerCorner, higherCorner, IteratorBehavior::ownedOrHalo);
     });
   }
