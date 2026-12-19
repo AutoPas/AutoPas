@@ -10,8 +10,7 @@
 
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the container choices.
  */
@@ -92,7 +91,8 @@ class ContainerOption : public Option<ContainerOption> {
    * @return
    */
   static std::set<ContainerOption> getDiscouragedOptions() {
-    return {Value::directSum, Value::linkedCellsReferences, Value::varVerletListsAsBuild, Value::octree};
+    return {ContainerOption::directSum, ContainerOption::linkedCellsReferences, ContainerOption::varVerletListsAsBuild,
+            ContainerOption::octree};
   }
 
   /**
@@ -117,5 +117,4 @@ class ContainerOption : public Option<ContainerOption> {
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options
