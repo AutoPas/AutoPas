@@ -70,6 +70,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       config.functorOption3B,
       config.generatorOption,
       config.globalForce,
+      config.gravity,
       config.iterations,
       config.loadBalancer,
       config.loadBalancingInterval,
@@ -816,6 +817,18 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         }
         break;
       }
+      case decltype(config.gravity)::getoptChar: {
+        // when passing via cli gravity can only be in z-direction. For fancier gravity use yaml input.
+        try {
+          auto grav = stod(strArg);
+          config.gravity.value = {0, 0, grav};
+        } catch (const exception &) {
+          cerr << "Error parsing gravity: " << optarg << endl;
+          cerr << "Expecting one double as gravity along the z-axis." << endl;
+          displayHelp = true;
+        }
+        break;
+      }
       case decltype(config.boundaryOption)::getoptChar: {
         auto parsedOption = options::BoundaryTypeOption::parseOptionExact((strArg));
         config.boundaryOption.value = {parsedOption, parsedOption, parsedOption};
@@ -870,14 +883,13 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
     }
   }
 
-  // only create objects if nothing was set by a yaml file and there was no checkpoint
-  if (config.checkpointfile.value.empty() and config.particleObjects.empty()) {
+  if (config.generatorOption.value.has_value()) {
     // common settings for any object type:
     unsigned int typeID = 0;
     std::array<double, 3> bottomLeftCorner = {0, 0, 0};
     std::array<double, 3> velocity = {0, 0, 0};
 
-    switch (config.generatorOption.value) {
+    switch (*config.generatorOption.value) {
       case MDFlexConfig::GeneratorOption::grid: {
         if (config.particleDensity.value > 0) {
           config.particleObjects.push_back(std::make_shared<CubeGrid>(
