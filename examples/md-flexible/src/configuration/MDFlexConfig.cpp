@@ -263,8 +263,9 @@ std::string MDFlexConfig::to_string() const {
   printOption(tuningSamples);
   printOption(earlyStoppingFactor);
   printOption(useLOESSSmoothening);
-  if (tuningStrategyOptionsContainAnyOf(
-          {autopas::TuningStrategyOption::randomSearch, autopas::TuningStrategyOption::simulatedAnnealing})) {
+  if (tuningStrategyOptionsContainAnyOf({autopas::TuningStrategyOption::randomSearch,
+                                         autopas::TuningStrategyOption::simulatedAnnealing,
+                                         autopas::TuningStrategyOption::geneticAlgorithm})) {
     printOption(tuningMaxEvidence);
     printOption(tuningStrategySeed);
   }
@@ -288,6 +289,11 @@ std::string MDFlexConfig::to_string() const {
     printOption(saEndTemperature);
     printOption(saExclusionFactor);
     printOption(saLevelChangeVariance);
+  }
+  if (tuningStrategyOptionsContainAnyOf({autopas::TuningStrategyOption::geneticAlgorithm})) {
+    printOption(gaNumElites);
+    printOption(gaImmigrantsPerPhase);
+    printOption(gaCrossoverProbability);
   }
 
   if (getInteractionTypes().contains(autopas::InteractionTypeOption::pairwise)) {

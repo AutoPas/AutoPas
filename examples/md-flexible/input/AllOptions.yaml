@@ -32,6 +32,9 @@ sa-initial-temperature               :  0.2
 sa-end-temperature                   :  0.01
 sa-exclusion-factor                  :  3.0
 sa-level-change-variance             :  0.75
+ga-num-elites                        :  5
+ga-immigrants-per-phase              :  1
+ga-crossover-probability             :  0.5
 energy-sensor                        :  rapl  # alternatively: likwid
 cutoff                               :  1
 box-min                              :  [-1.75, -1.75, -1.75]

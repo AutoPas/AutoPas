@@ -494,6 +494,24 @@ class MDFlexConfig {
   MDFlexOption<double, __LINE__> saLevelChangeVariance{
       0.75, "sa-level-change-variance", true, "For simulated annealing: Variance of the level normal distributions."};
   /**
+   * gaNumElites
+   */
+  MDFlexOption<size_t, __LINE__> gaNumElites{5, "ga-num-elites", true,
+                                             "For genetic algorithm: Number of specimens in elite population."};
+  /**
+   * gaImmigrantsPerPhase
+   */
+  MDFlexOption<size_t, __LINE__> gaImmigrantsPerPhase{
+      1, "ga-immigrants-per-phase", true,
+      "For genetic algorithm: Number of specimens immigrating to population in each tuning phase."};
+  /**
+   * gaCrossoverProbability
+   */
+  MDFlexOption<double, __LINE__> gaCrossoverProbability{
+      0.5, "ga-crossover-probability", true,
+      "For genetic algorithm: Probability of crossover happening between genes of parent specimens on offspring "
+      "creation. Setting the probability to 0 turns the tuning strategy into evolutionary programming."};
+  /**
    * vtkOutputFolder
    */
   MDFlexOption<std::string, __LINE__> vtkOutputFolder{"output", "vtk-output-folder", true,

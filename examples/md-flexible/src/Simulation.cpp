@@ -178,6 +178,9 @@ Simulation::Simulation(const MDFlexConfig &configuration,
   _autoPasContainer->setSimulatedAnnealingEndTemperature(_configuration.saEndTemperature.value);
   _autoPasContainer->setSimulatedAnnealingExclusionFactor(_configuration.saExclusionFactor.value);
   _autoPasContainer->setSimulatedAnnealingLevelChangeVariance(_configuration.saLevelChangeVariance.value);
+  _autoPasContainer->setGeneticAlgorithmNumElites(_configuration.gaNumElites.value);
+  _autoPasContainer->setGeneticAlgorithmImmigrantsPerPhase(_configuration.gaImmigrantsPerPhase.value);
+  _autoPasContainer->setGeneticAlgorithmCrossoverProbability(_configuration.gaCrossoverProbability.value);
   _autoPasContainer->setRuleFileName(_configuration.ruleFilename.value);
   _autoPasContainer->setFuzzyRuleFileName(_configuration.fuzzyRuleFilename.value);
   _autoPasContainer->setSelectorStrategy(_configuration.selectorStrategy.value);
@@ -363,7 +366,8 @@ std::tuple<size_t, bool> Simulation::estimateNumberOfIterations() const {
       if (std::any_of(_configuration.tuningStrategyOptions.value.begin(),
                       _configuration.tuningStrategyOptions.value.end(), [](const auto &stratOpt) {
                         return stratOpt == autopas::TuningStrategyOption::randomSearch ||
-                               stratOpt == autopas::TuningStrategyOption::simulatedAnnealing;
+                               stratOpt == autopas::TuningStrategyOption::simulatedAnnealing ||
+                               stratOpt == autopas::TuningStrategyOption::geneticAlgorithm;
                       })) {
         return static_cast<size_t>(_configuration.tuningMaxEvidence.value);
       } else {

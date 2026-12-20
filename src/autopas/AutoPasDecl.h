@@ -841,6 +841,50 @@ class AutoPas {
   }
 
   /**
+   * Get the number of elites for genetic algorithm
+   * @return
+   */
+  [[nodiscard]] size_t getGeneticAlgorithmNumElites() const { return _tuningStrategyFactoryInfo.gaNumElites; }
+
+  /**
+   * Set the number of elites for genetic algorithm
+   * @param gaNumElites
+   */
+  void setGeneticAlgorithmNumElites(size_t gaNumElites) { _tuningStrategyFactoryInfo.gaNumElites = gaNumElites; }
+
+  /**
+   * Get the number of immigrants per tuning phase for genetic algorithm
+   * @return
+   */
+  [[nodiscard]] size_t getGeneticAlgorithmImmigrantsPerPhase() const {
+    return _tuningStrategyFactoryInfo.gaImmigrantsPerPhase;
+  }
+
+  /**
+   * Set the number of immigrants per tuning phase for genetic algorithm
+   * @param gaImmigrantsPerPhase
+   */
+  void setGeneticAlgorithmImmigrantsPerPhase(size_t gaImmigrantsPerPhase) {
+    _tuningStrategyFactoryInfo.gaImmigrantsPerPhase = gaImmigrantsPerPhase;
+  }
+
+  /**
+   * Get the crossover probability for genetic algorithm
+   * @return
+   */
+  [[nodiscard]] double getGeneticAlgorithmCrossoverProbability() const {
+    return _tuningStrategyFactoryInfo.gaCrossoverProbability;
+  }
+
+  /**
+   * Set the crossover probability for genetic algorithm
+   * @param gaCrossoverProbability
+   */
+  void setGeneticAlgorithmCrossoverProbability(double gaCrossoverProbability) {
+    _tuningStrategyFactoryInfo.gaCrossoverProbability = gaCrossoverProbability;
+  }
+
+  /**
    * Get the range for the optimum in which has to be to be tested
    * @return
    */

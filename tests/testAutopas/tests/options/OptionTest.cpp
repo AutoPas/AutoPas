@@ -95,6 +95,7 @@ TEST(OptionTest, parseTuningStrategyOptionsTest) {
       {autopas::TuningStrategyOption::sortByName, "sortbyname"},
       {autopas::TuningStrategyOption::tuningStrategyLogger, "tuningstratLogger"},
       {autopas::TuningStrategyOption::simulatedAnnealing, "simulated-annealing"},
+      {autopas::TuningStrategyOption::geneticAlgorithm, "genetic-algorithm"},
   };
 
   EXPECT_EQ(mapEnumString.size(), autopas::TuningStrategyOption::getOptionNames().size());

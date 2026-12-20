@@ -106,6 +106,9 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       config.saEndTemperature,
       config.saExclusionFactor,
       config.saLevelChangeVariance,
+      config.gaNumElites,
+      config.gaImmigrantsPerPhase,
+      config.gaCrossoverProbability,
       config.useLOESSSmoothening,
       config.useThermostat,
       config.useTuningLogger,
@@ -346,6 +349,41 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
           }
         } catch (const exception &) {
           cerr << "Error parsing level change variance: " << optarg << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.gaNumElites)::getoptChar: {
+        try {
+          config.gaNumElites.value = static_cast<unsigned int>(stoul(strArg));
+          if (config.gaNumElites.value == 0) {
+            cerr << "Number of elites in population has to be greater than zero." << endl;
+            displayHelp = true;
+          }
+        } catch (const exception &) {
+          cerr << "Error parsing number of elites: " << optarg << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.gaImmigrantsPerPhase)::getoptChar: {
+        try {
+          config.gaImmigrantsPerPhase.value = static_cast<unsigned int>(stoul(strArg));
+        } catch (const exception &) {
+          cerr << "Error parsing number of immigrants per phase: " << optarg << endl;
+          displayHelp = true;
+        }
+        break;
+      }
+      case decltype(config.gaCrossoverProbability)::getoptChar: {
+        try {
+          config.gaCrossoverProbability.value = stod(strArg);
+          if (config.gaCrossoverProbability.value < 0 or config.gaCrossoverProbability.value > 1.0) {
+            cerr << "Crossover probability has to be in [0,1]." << endl;
+            displayHelp = true;
+          }
+        } catch (const exception &) {
+          cerr << "Error parsing crossover probability: " << optarg << endl;
           displayHelp = true;
         }
         break;

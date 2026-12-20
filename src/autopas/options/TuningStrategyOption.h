@@ -67,6 +67,10 @@ class TuningStrategyOption : public Option<TuningStrategyOption> {
      * small subset of the parameter space.
      */
     simulatedAnnealing,
+    /**
+     * @todo docs
+     */
+    geneticAlgorithm,
   };
 
   /**
@@ -117,6 +121,7 @@ class TuningStrategyOption : public Option<TuningStrategyOption> {
         {TuningStrategyOption::sortByName, "sort-by-name"},
         {TuningStrategyOption::mpiDivideAndConquer, "mpi-divide-and-conquer"},
         {TuningStrategyOption::simulatedAnnealing, "simulated-annealing"},
+        {TuningStrategyOption::geneticAlgorithm, "genetic-algorithm"},
     };
   }
 

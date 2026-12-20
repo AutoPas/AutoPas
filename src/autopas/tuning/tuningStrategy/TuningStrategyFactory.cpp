@@ -7,6 +7,7 @@
 #include "TuningStrategyFactory.h"
 
 #include "autopas/options/TuningStrategyOption.h"
+#include "autopas/tuning/tuningStrategy/GeneticAlgorithm.h"
 #include "autopas/tuning/tuningStrategy/MPIParallelizedStrategy.h"
 #include "autopas/tuning/tuningStrategy/PredictiveTuning.h"
 #include "autopas/tuning/tuningStrategy/RandomSearch.h"
@@ -39,6 +40,13 @@ std::unique_ptr<TuningStrategyInterface> generateTuningStrategy(const std::set<C
       tuningStrategy =
           std::make_unique<SimulatedAnnealing>(info.maxEvidence, seed, info.saInitialTemperature, info.saEndTemperature,
                                                info.saExclusionFactor, info.saLevelChangeVariance);
+      break;
+    }
+
+    case TuningStrategyOption::geneticAlgorithm: {
+      const auto seed = info.tuningStrategySeed == 0 ? std::random_device()() : info.tuningStrategySeed;
+      tuningStrategy = std::make_unique<GeneticAlgorithm>(info.maxEvidence, seed, info.gaNumElites,
+                                                          info.gaImmigrantsPerPhase, info.gaCrossoverProbability);
       break;
     }
 

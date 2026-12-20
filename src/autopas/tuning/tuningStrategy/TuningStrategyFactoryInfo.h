@@ -66,6 +66,12 @@ struct TuningStrategyFactoryInfo {
    */
   double saLevelChangeVariance{0.75};
 
+  // Genetic Algorithm Options
+  // @todo docs
+  size_t gaNumElites{5};
+  size_t gaImmigrantsPerPhase{1};
+  double gaCrossoverProbability{0.5};
+
   // Slow Config Filter Options
   /**
    * Any configuration that is slower than the fastest times this factor will be blacklisted.

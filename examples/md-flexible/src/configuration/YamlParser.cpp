@@ -529,6 +529,27 @@ bool MDFlexParser::YamlParser::parseYamlFile(MDFlexConfig &config) {
         if (config.saLevelChangeVariance.value <= 0.0) {
           throw std::runtime_error("Level change variance has to be greater than zero.");
         }
+      } else if (key == config.gaNumElites.name) {
+        expected = "Unsigned Integer > 0";
+        description = config.gaNumElites.description;
+
+        config.gaNumElites.value = node[key].as<unsigned long>();
+        if (config.gaNumElites.value == 0) {
+          throw std::runtime_error("Number of elites in population has to be greater than zero.");
+        }
+      } else if (key == config.gaImmigrantsPerPhase.name) {
+        expected = "Unsigned Integer";
+        description = config.gaImmigrantsPerPhase.description;
+
+        config.gaImmigrantsPerPhase.value = node[key].as<unsigned long>();
+      } else if (key == config.gaCrossoverProbability.name) {
+        expected = "Floating point value in [0,1]";
+        description = config.gaCrossoverProbability.description;
+
+        config.gaCrossoverProbability.value = node[key].as<double>();
+        if (config.gaCrossoverProbability.value < 0 or config.gaCrossoverProbability.value > 1.0) {
+          throw std::runtime_error("Crossover probability has to be in [0,1].");
+        }
       } else if (key == config.relativeOptimumRange.name) {
         expected = "Floating point value >= 1";
         description = config.relativeOptimumRange.description;
