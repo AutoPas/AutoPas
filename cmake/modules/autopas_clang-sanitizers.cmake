@@ -11,7 +11,7 @@ if (
     set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fno-omit-frame-pointer")
     set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -fno-omit-frame-pointer")
 else ()
-    message(STATUS "clang sanitizers disabled")
+    message(STATUS "sanitizers disabled")
 endif ()
 
 if (AUTOPAS_ENABLE_ADDRESS_SANITIZER)

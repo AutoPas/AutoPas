@@ -6,14 +6,14 @@ file(
 )
 
 # Split shared core sources from executable-only sources (main, Simulation, computeInteractions instantiations)
-# so md-flexible and mdFlexTests compile the 12 shared source files only once.
+# so md-flexible and mdFlexTests compile the shared source files only once.
+set(MDFlexExe_REGEX ".*/(main\\.cpp|Simulation\\.(cpp|h)|templateInstantiations/computeInteractions.*\\.cpp)$")
+
 set(MDFlexCore_SRC ${MDFlex_SRC})
-list(FILTER MDFlexCore_SRC EXCLUDE REGEX ".*/main\\.cpp$")
-list(FILTER MDFlexCore_SRC EXCLUDE REGEX ".*/templateInstantiations/computeInteractions.*\\.cpp$")
-list(FILTER MDFlexCore_SRC EXCLUDE REGEX ".*/Simulation\\.(cpp|h)$")
+list(FILTER MDFlexCore_SRC EXCLUDE REGEX "${MDFlexExe_REGEX}")
 
 set(MDFlexExe_SRC ${MDFlex_SRC})
-list(FILTER MDFlexExe_SRC INCLUDE REGEX ".*/(main\\.cpp|Simulation\\.(cpp|h)|templateInstantiations/computeInteractions.*\\.cpp)$")
+list(FILTER MDFlexExe_SRC INCLUDE REGEX "${MDFlexExe_REGEX}")
 
 include(autopas_yaml-cpp)
 include(autopas_all)
@@ -51,7 +51,7 @@ target_compile_definitions(
 )
 
 add_executable(md-flexible ${MDFlexExe_SRC})
-target_link_libraries(md-flexible PUBLIC md-flexible-core)
+target_link_libraries(md-flexible PRIVATE md-flexible-core)
 
 # --- display warnings if single-/multi-site mode is used with a functor type that has not been implemented ---
 string(TOLOWER "${MD_FLEXIBLE_MODE}" MD_FLEXIBLE_MODE_lower)

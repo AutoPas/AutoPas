@@ -20,12 +20,12 @@ target_compile_definitions(
 
 target_include_directories(
     mdFlexTests
-    PUBLIC ${PROJECT_SOURCE_DIR}/tests/testingHelpers ${PROJECT_SOURCE_DIR}/tests/testAutopas
+    PRIVATE ${PROJECT_SOURCE_DIR}/tests/testingHelpers ${PROJECT_SOURCE_DIR}/tests/testAutopas
 )
 
 target_link_libraries(
-  mdFlexTests
-  PUBLIC
+    mdFlexTests
+    PRIVATE
     md-flexible-core
     gmock
 )
@@ -37,11 +37,9 @@ if (MD_FLEXIBLE_USE_MPI)
     else ()
         set_property(TARGET mdFlexTests PROPERTY CROSSCOMPILING_EMULATOR ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${AUTOPAS_TESTS_NUM_MPI_RANKS})
     endif ()
-endif ()
-
-if (MD_FLEXIBLE_USE_MPI)
     set(mdflex_max_shards 1)
-else ()
+else()
     set(mdflex_max_shards 4)
 endif ()
+
 autopas_add_gtest_target(TARGET mdFlexTests PREFIX "mdFlexTests" MAX_SHARDS ${mdflex_max_shards})
