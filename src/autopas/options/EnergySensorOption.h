@@ -6,16 +6,12 @@
 
 #pragma once
 
-#include <set>
-
 #include "autopas/options/Option.h"
 
-namespace autopas {
-
+namespace autopas::inline options {
 /**
  * Class representing the different energy sensor options
  */
-
 class EnergySensorOption : public Option<EnergySensorOption> {
  public:
   /**
@@ -33,12 +29,12 @@ class EnergySensorOption : public Option<EnergySensorOption> {
   };
 
   /**
-   * Cosntructor
+   * Constructor
    */
   EnergySensorOption() = default;
 
   /**
-   * Cosntructor with selected option
+   * Constructor with selected option
    * @param option
    */
   constexpr EnergySensorOption(Value option) : _value(option) {}
@@ -65,4 +61,4 @@ class EnergySensorOption : public Option<EnergySensorOption> {
   Value _value{Value(-1)};
 };
 
-}  // namespace autopas
+}  // namespace autopas::inline options

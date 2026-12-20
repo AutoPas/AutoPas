@@ -143,7 +143,7 @@ class Option {
 
     // convert all needles to options.
     OutputContainer foundOptions;
-    std::transform(needles, std::inserter(foundOptions, foundOptions.begin()), [&](const auto &needle) {
+    std::ranges::transform(needles, std::inserter(foundOptions, foundOptions.begin()), [&](const auto &needle) {
       // first find the best matching string
       const auto matchingString = utils::StringUtils::matchStrings(haystack, needle);
       // then find the corresponding enum and add it to the return set

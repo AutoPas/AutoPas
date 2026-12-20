@@ -22,7 +22,7 @@ namespace autopas::compatibleVectorizationPattern {
  * @param dataLayout
  * @return compatible vectorization patterns
  */
-const std::set<VectorizationPatternOption> &allCompatibleVectorizationPattern(
-    ContainerOption container, DataLayoutOption dataLayout);
+const std::set<VectorizationPatternOption> &allCompatibleVectorizationPattern(ContainerOption container,
+                                                                              DataLayoutOption dataLayout);
 
 }  // namespace autopas::compatibleVectorizationPattern

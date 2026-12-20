@@ -10,10 +10,9 @@
 
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
- * Class representing the traversal choices.
+ * Class representing the data layout choices.
  */
 class DataLayoutOption : public Option<DataLayoutOption> {
  public:
@@ -55,7 +54,7 @@ class DataLayoutOption : public Option<DataLayoutOption> {
   static std::set<DataLayoutOption> getDiscouragedOptions() { return {}; }
 
   /**
-   * Provides a way to iterate over the possible choices of TraversalOption.
+   * Provides a way to iterate over the possible choices of DataLayoutOption.
    * @return map option -> string representation
    */
   static const std::map<DataLayoutOption, std::string> &getOptionNames() {
@@ -69,5 +68,4 @@ class DataLayoutOption : public Option<DataLayoutOption> {
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

@@ -6,12 +6,11 @@
 
 #pragma once
 
-#include <vector>
+#include <set>
 
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the choices for timing samples to be aggregated.
  */
@@ -59,7 +58,7 @@ class SelectorStrategyOption : public Option<SelectorStrategyOption> {
   static std::set<SelectorStrategyOption> getDiscouragedOptions() { return {}; }
 
   /**
-   * Provides a way to iterate over the possible choices of TraversalOption.
+   * Provides a way to iterate over the possible choices of SelectorStrategyOption.
    * @return map option -> string representation
    */
   static const std::map<SelectorStrategyOption, std::string> &getOptionNames() {
@@ -74,5 +73,4 @@ class SelectorStrategyOption : public Option<SelectorStrategyOption> {
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

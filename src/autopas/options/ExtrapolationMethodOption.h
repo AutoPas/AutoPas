@@ -6,12 +6,9 @@
 
 #pragma once
 
-#include <set>
-
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the choices of possible extrapolation methods for predictiveTuning.
  */
@@ -73,5 +70,4 @@ class ExtrapolationMethodOption : public Option<ExtrapolationMethodOption> {
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

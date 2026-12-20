@@ -6,13 +6,14 @@
 
 #pragma once
 
+#include <algorithm>
+#include <iterator>
 #include <set>
 
 #include "autopas/options/InteractionTypeOption.h"
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the traversal choices.
  */
@@ -225,7 +226,7 @@ class TraversalOption : public Option<TraversalOption> {
    * @return
    */
   static std::set<TraversalOption> getDiscouragedOptions() {
-    return {Value::ds_sequential, Value::vcl_cluster_iteration};
+    return {TraversalOption::ds_sequential, TraversalOption::vcl_cluster_iteration};
   }
 
   /**
@@ -239,7 +240,8 @@ class TraversalOption : public Option<TraversalOption> {
    * @return
    */
   static std::set<TraversalOption> getAllTriwiseOptions() {
-    return {Value::ds_sequential, Value::lc_c01, Value::lc_c08, Value::lc_sliced, Value::lc_sliced_c02, Value::lc_c04};
+    return {TraversalOption::ds_sequential, TraversalOption::lc_c01,        TraversalOption::lc_c08,
+            TraversalOption::lc_sliced,     TraversalOption::lc_sliced_c02, TraversalOption::lc_c04};
   }
 
   /**
@@ -250,8 +252,8 @@ class TraversalOption : public Option<TraversalOption> {
     std::set<TraversalOption> mostPairwiseOptions;
     auto allOptions = getAllOptions();
     auto discouragedOptions = getDiscouragedOptions();
-    std::set_difference(allOptions.begin(), allOptions.end(), discouragedOptions.begin(), discouragedOptions.end(),
-                        std::inserter(mostPairwiseOptions, mostPairwiseOptions.begin()));
+    std::ranges::set_difference(allOptions, discouragedOptions,
+                                std::inserter(mostPairwiseOptions, mostPairwiseOptions.begin()));
     return mostPairwiseOptions;
   }
 
@@ -263,8 +265,8 @@ class TraversalOption : public Option<TraversalOption> {
     std::set<TraversalOption> mostTriwiseOptions;
     auto allOptions = getAllTriwiseOptions();
     auto discouragedOptions = getDiscouragedOptions();
-    std::set_difference(allOptions.begin(), allOptions.end(), discouragedOptions.begin(), discouragedOptions.end(),
-                        std::inserter(mostTriwiseOptions, mostTriwiseOptions.begin()));
+    std::ranges::set_difference(allOptions, discouragedOptions,
+                                std::inserter(mostTriwiseOptions, mostTriwiseOptions.begin()));
     return mostTriwiseOptions;
   }
 
@@ -273,11 +275,11 @@ class TraversalOption : public Option<TraversalOption> {
    * @param interactionType
    * @return
    */
-  static std::set<TraversalOption> getAllOptionsOf(const autopas::InteractionTypeOption &interactionType) {
+  static std::set<TraversalOption> getAllOptionsOf(const InteractionTypeOption &interactionType) {
     switch (interactionType) {
-      case autopas::InteractionTypeOption::pairwise:
+      case InteractionTypeOption::pairwise:
         return getAllPairwiseOptions();
-      case autopas::InteractionTypeOption::triwise:
+      case InteractionTypeOption::triwise:
         return getAllTriwiseOptions();
       default:
         return {};
@@ -346,5 +348,4 @@ class TraversalOption : public Option<TraversalOption> {
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

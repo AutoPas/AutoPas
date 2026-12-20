@@ -16,6 +16,7 @@
 
 #include "autopas/containers/CellBorderAndFlagManager.h"
 #include "autopas/options/IteratorBehavior.h"
+#include "autopas/particles/OwnershipState.h"
 #include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/ExceptionHandler.h"
 #include "autopas/utils/ParticleCellHelpers.h"

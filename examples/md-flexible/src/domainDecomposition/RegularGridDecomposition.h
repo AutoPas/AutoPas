@@ -158,7 +158,7 @@ class RegularGridDecomposition final : public DomainDecomposition {
   /**
    * Defines which load balancer will be used.
    */
-  LoadBalancerOption _loadBalancerOption;
+  options::LoadBalancerOption _loadBalancerOption;
 
   /**
    * Stores the domain cutoff width.

@@ -8,10 +8,9 @@
 
 #include <set>
 
-#include "Option.h"
+#include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the choices for the Newton 3 optimization.
  */
@@ -55,7 +54,7 @@ class Newton3Option : public Option<Newton3Option> {
   static std::set<Newton3Option> getDiscouragedOptions() { return {}; }
 
   /**
-   * Provides a way to iterate over the possible choices of TraversalOption.
+   * Provides a way to iterate over the possible choices of Newton3Option.
    * @return map option -> string representation
    */
   static const std::map<Newton3Option, std::string> &getOptionNames() {
@@ -69,5 +68,4 @@ class Newton3Option : public Option<Newton3Option> {
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

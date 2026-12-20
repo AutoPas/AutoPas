@@ -33,6 +33,10 @@ class BoundaryTypeOption : public autopas::Option<BoundaryTypeOption> {
      */
     none
   };
+
+  /**
+   * Constructor.
+   */
   BoundaryTypeOption() = default;
 
   /**
@@ -54,7 +58,7 @@ class BoundaryTypeOption : public autopas::Option<BoundaryTypeOption> {
   static std::set<BoundaryTypeOption> getDiscouragedOptions() { return {}; }
 
   /**
-   * Provides a way to iterate over the possible choices of TuningStrategy.
+   * Provides a way to iterate over the possible choices of BoundaryTypeOption.
    * @return map option -> string representation
    */
   static const std::map<BoundaryTypeOption, std::string> &getOptionNames() {

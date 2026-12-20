@@ -43,7 +43,7 @@ bool usesLoadEstimator(TraversalOption traversal);
  * @param allowedOptions
  * @return applicable load estimators or {none}
  */
-std::set<LoadEstimatorOption> getApplicableLoadEstimators(
-    ContainerOption container, TraversalOption traversal, const std::set<LoadEstimatorOption> &allowedOptions);
+std::set<LoadEstimatorOption> getApplicableLoadEstimators(ContainerOption container, TraversalOption traversal,
+                                                          const std::set<LoadEstimatorOption> &allowedOptions);
 
 }  // namespace autopas::loadEstimators

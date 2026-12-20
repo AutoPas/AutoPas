@@ -10,8 +10,7 @@
 
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 
 /**
  * Class representing the choices of possible vectorization patterns for the Pairwise Functors
@@ -128,5 +127,4 @@ class VectorizationPatternOption : public Option<VectorizationPatternOption> {
   Value _value{Value(-1)};
 };
 
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

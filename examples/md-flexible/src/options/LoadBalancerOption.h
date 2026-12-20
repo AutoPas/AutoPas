@@ -7,8 +7,10 @@
 
 #include "autopas/options/Option.h"
 
+namespace options {
+
 /**
- * Class representing the choices for load balancing during the MD-Flexible simulationt.
+ * Class representing the choices for load balancing during the MD-Flexible simulation.
  * Users can choose between the Inverted Pressure method or ALL's Tensor method.
  */
 class LoadBalancerOption : public autopas::Option<LoadBalancerOption> {
@@ -27,7 +29,8 @@ class LoadBalancerOption : public autopas::Option<LoadBalancerOption> {
      */
     all,
 
-    /** * Don't use any load balancer.
+    /**
+     * Don't use any load balancer.
      */
     none
   };
@@ -67,3 +70,5 @@ class LoadBalancerOption : public autopas::Option<LoadBalancerOption> {
    */
   Value _value{Value(-1)};
 };
+
+}  // namespace options

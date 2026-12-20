@@ -10,7 +10,7 @@
 
 #include "autopas/options/Option.h"
 
-namespace autopas {
+namespace autopas::inline options {
 
 /**
  * Class representing the load estimator choices.
@@ -74,4 +74,4 @@ class LoadEstimatorOption : public Option<LoadEstimatorOption> {
  private:
   Value _value{Value(-1)};
 };
-}  // namespace autopas
+}  // namespace autopas::inline options

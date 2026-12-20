@@ -10,15 +10,15 @@
 
 #include "autopas/options/Option.h"
 
-namespace autopas {
+namespace autopas::inline options {
 
 /**
- * Class representing the load estimator choices.
+ * Class representing the tuning metric choices.
  */
 class TuningMetricOption : public Option<TuningMetricOption> {
  public:
   /**
-   * Possible choices for the load estimation algorithm.
+   * Possible choices for the tuning metric.
    */
   enum Value {
     /**
@@ -55,7 +55,7 @@ class TuningMetricOption : public Option<TuningMetricOption> {
   static std::set<TuningMetricOption> getDiscouragedOptions() { return {}; }
 
   /**
-   * Provides a way to iterate over the possible choices of LoadEstimatorOption.
+   * Provides a way to iterate over the possible choices of TuningMetricOption.
    * @return map option -> string representation
    */
   static const std::map<TuningMetricOption, std::string> &getOptionNames() {
@@ -69,4 +69,4 @@ class TuningMetricOption : public Option<TuningMetricOption> {
  private:
   Value _value{Value(-1)};
 };
-}  // namespace autopas
+}  // namespace autopas::inline options
