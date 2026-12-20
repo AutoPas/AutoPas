@@ -17,8 +17,10 @@
 #include "autopas/options/LoadEstimatorOption.h"
 #include "autopas/options/Newton3Option.h"
 #include "autopas/options/TraversalOption.h"
+#include "autopas/options/VectorizationPatternOption.h"
 #include "autopas/tuning/Configuration.h"
 #include "autopas/tuning/utils/SearchSpaceGenerators.h"
+#include "autopas/utils/ExceptionHandler.h"
 #include "autopas/utils/NumberSetFinite.h"
 
 /**
@@ -40,7 +42,7 @@
  * @return
  */
 inline std::set<autopas::Configuration> generateAllValidConfigurations(
-    autopas::InteractionTypeOption interactionType,
+    const autopas::InteractionTypeOption interactionType,
     const std::set<autopas::ContainerOption> &allowedContainerOptions = autopas::ContainerOption::getAllOptions(),
     const std::set<autopas::TraversalOption> &allowedTraversalOptions = autopas::TraversalOption::getAllOptions(),
     const std::set<autopas::LoadEstimatorOption> &allowedLoadEstimatorOptions =
@@ -50,7 +52,7 @@ inline std::set<autopas::Configuration> generateAllValidConfigurations(
     const std::set<double> &allowedCellSizeFactors = {0.5, 1.0, 1.5},
     const std::set<autopas::VectorizationPatternOption> &allowedVectorPatterns =
         autopas::VectorizationPatternOption::getAllOptions(),
-    bool throwIfNone = true) {
+    const bool throwIfNone = true) {
   const autopas::NumberSetFinite<double> csfs(allowedCellSizeFactors);
   if (interactionType == autopas::InteractionTypeOption::all) {
     std::set<autopas::Configuration> allConfigs;
@@ -89,14 +91,15 @@ inline std::set<autopas::Configuration> generateAllValidConfigurations(
  * @return An arbitrary valid configuration matching the given constraints, or std::nullopt if none exists.
  */
 inline std::optional<autopas::Configuration> getArbitraryConfiguration(
-    std::optional<autopas::InteractionTypeOption> interactionType = std::nullopt,
-    std::optional<autopas::ContainerOption> containerOption = std::nullopt,
-    std::optional<autopas::TraversalOption> traversalOption = std::nullopt,
-    std::optional<autopas::LoadEstimatorOption> loadEstimatorOption = std::nullopt,
-    std::optional<autopas::DataLayoutOption> dataLayoutOption = std::nullopt,
-    std::optional<autopas::Newton3Option> newton3Option = std::nullopt,
-    std::optional<double> cellSizeFactor = std::nullopt,
-    std::optional<autopas::VectorizationPatternOption> vectorPattern = std::nullopt, bool throwIfNone = true) {
+    const std::optional<autopas::InteractionTypeOption> interactionType = std::nullopt,
+    const std::optional<autopas::ContainerOption> containerOption = std::nullopt,
+    const std::optional<autopas::TraversalOption> traversalOption = std::nullopt,
+    const std::optional<autopas::LoadEstimatorOption> loadEstimatorOption = std::nullopt,
+    const std::optional<autopas::DataLayoutOption> dataLayoutOption = std::nullopt,
+    const std::optional<autopas::Newton3Option> newton3Option = std::nullopt,
+    const std::optional<double> cellSizeFactor = std::nullopt,
+    const std::optional<autopas::VectorizationPatternOption> vectorPattern = std::nullopt,
+    const bool throwIfNone = true) {
   const auto configurations = generateAllValidConfigurations(
       interactionType.value_or(autopas::InteractionTypeOption::all),
       containerOption.has_value() ? std::set<autopas::ContainerOption>{*containerOption}
@@ -190,10 +193,11 @@ struct ContainerConfiguration {
    * @param interactionType If provided, restrict to this interaction type, otherwise consider all interaction types.
    * @param throwIfNone If true (default), throw when no valid configuration exists; if false, return std::nullopt.
    * @return An arbitrary valid full configuration using this container and cell size factor, or std::nullopt if none
-   * exists..
+   * exists.
    */
   [[nodiscard]] std::optional<autopas::Configuration> generateFullConfig(
-      std::optional<autopas::InteractionTypeOption> interactionType = std::nullopt, bool throwIfNone = true) const {
+      const std::optional<autopas::InteractionTypeOption> interactionType = std::nullopt,
+      const bool throwIfNone = true) const {
     return getArbitraryConfiguration(interactionType, container, std::nullopt, std::nullopt, std::nullopt, std::nullopt,
                                      cellSizeFactor, std::nullopt, throwIfNone);
   }

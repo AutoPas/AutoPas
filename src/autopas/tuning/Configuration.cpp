@@ -1,5 +1,5 @@
 /**
- * @file Configuration.h
+ * @file Configuration.cpp
  * @author F. Gratl
  * @date 17. Nov 2022
  */
@@ -7,6 +7,9 @@
 #include "Configuration.h"
 
 #include "autopas/containers/CompatibleCellSizeFactors.h"
+#include "autopas/containers/CompatibleLoadEstimators.h"
+#include "autopas/containers/CompatibleTraversals.h"
+#include "autopas/containers/CompatibleVectorizationPattern.h"
 #include "autopas/utils/StringUtils.h"
 
 std::string autopas::Configuration::toString() const {
@@ -16,6 +19,23 @@ std::string autopas::Configuration::toString() const {
          " , Newton 3: " + newton3.to_string() + " , VectorizationPattern: " + vecPattern.to_string() + "}";
 }
 
+std::string autopas::Configuration::toShortString(const bool fixedLength, const bool forParameterizedTestName) const {
+  const std::string delimiter = forParameterizedTestName ? "_" : " , ";
+  auto result = (forParameterizedTestName ? "" : "{") + interactionType.to_string() + delimiter +
+                container.to_string(fixedLength) + delimiter + std::to_string(cellSizeFactor) + delimiter +
+                traversal.to_string(fixedLength) + delimiter + loadEstimator.to_string(fixedLength) + delimiter +
+                dataLayout.to_string(fixedLength) + delimiter + newton3.to_string(fixedLength) + delimiter +
+                vecPattern.to_string(fixedLength) + (forParameterizedTestName ? "" : "}");
+
+  // For parameterized test names, no punctuation is allowed except "_"
+  if (forParameterizedTestName) {
+    std::ranges::replace(result, '.', '_');
+    std::ranges::replace(result, '-', '_');
+    std::ranges::replace(result, '/', '_');
+  }
+
+  return result;
+}
 std::string autopas::Configuration::getCSVHeader() const { return getCSVRepresentation(true); }
 
 std::string autopas::Configuration::getCSVLine() const { return getCSVRepresentation(false); }
