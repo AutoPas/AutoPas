@@ -6,6 +6,7 @@
 #include "Simulation.h"
 
 #include <algorithm>
+#include <optional>
 
 #include "TypeDefinitions.h"
 #include "autopas/AutoPasDecl.h"
@@ -538,8 +539,13 @@ void Simulation::updateAngularVelocities() {
 void Simulation::updateThermostat() {
   if (_configuration.useThermostat.value and (_iteration % _configuration.thermostatInterval.value) == 0) {
     _timers.thermostat.start();
+    const std::optional<Thermostat::BoxRegion> region =
+        _configuration.useThermostatRegion
+            ? std::optional<Thermostat::BoxRegion>({_configuration.thermostatBoxMin.value,
+                                                    _configuration.thermostatBoxMax.value})
+            : std::nullopt;
     Thermostat::apply(*_autoPasContainer, *(_configuration.getParticlePropertiesLibrary()),
-                      _configuration.targetTemperature.value, _configuration.deltaTemp.value);
+                      _configuration.targetTemperature.value, _configuration.deltaTemp.value, region);
     _timers.thermostat.stop();
   }
 }

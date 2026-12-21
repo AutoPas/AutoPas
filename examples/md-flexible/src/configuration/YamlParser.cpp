@@ -929,6 +929,37 @@ bool MDFlexParser::YamlParser::parseYamlFile(MDFlexConfig &config) {
           errors.push_back(makeErrorMsg(mark, key, e.what(), expected, description));
         }
 
+        // Parse optional regional thermostat bounding box (boxMin and boxMax must be given together).
+        const bool hasBoxMin = static_cast<bool>(node[key][config.thermostatBoxMin.name]);
+        const bool hasBoxMax = static_cast<bool>(node[key][config.thermostatBoxMax.name]);
+        if (hasBoxMin != hasBoxMax) {
+          mark = node[key].Mark();
+          expected = "Both boxMin and boxMax specified as [x, y, z].";
+          description = config.thermostatBoxMin.description;
+          errors.push_back(makeErrorMsg(mark, key, "Both boxMin and boxMax must be provided for a thermostat region.",
+                                        expected, description));
+        } else if (hasBoxMin and hasBoxMax) {
+          try {
+            mark = node[key][config.thermostatBoxMin.name].Mark();
+            expected = "Array of 3 Floating-Point Values [x, y, z]";
+            description = config.thermostatBoxMin.description;
+            config.thermostatBoxMin.value = node[key][config.thermostatBoxMin.name].as<std::array<double, 3>>();
+
+            mark = node[key][config.thermostatBoxMax.name].Mark();
+            description = config.thermostatBoxMax.description;
+            config.thermostatBoxMax.value = node[key][config.thermostatBoxMax.name].as<std::array<double, 3>>();
+
+            for (size_t d = 0; d < 3; ++d) {
+              if (config.thermostatBoxMin.value[d] >= config.thermostatBoxMax.value[d]) {
+                throw std::runtime_error("thermostat boxMin must be strictly less than boxMax in all dimensions.");
+              }
+            }
+            config.useThermostatRegion = true;
+          } catch (const std::exception &e) {
+            errors.push_back(makeErrorMsg(mark, key, e.what(), expected, description));
+          }
+        }
+
       } else if (key == config.loadBalancer.name) {
         expected = "YAML-sequence of possible values.";
         description = config.loadBalancer.description;

@@ -6,7 +6,11 @@
 
 #include "YamlParserTest.h"
 
+#include <unistd.h>
 #include <yaml-cpp/yaml.h>
+
+#include <filesystem>
+#include <fstream>
 
 #include "commonTypedefs.h"
 #include "src/configuration/YamlParser.h"
@@ -379,4 +383,83 @@ TEST_F(YamlParserTest, parseCubeGridAlignment) {
     EXPECT_NEAR(particles[0].getR()[1], 2.5, 1e-10);
     EXPECT_NEAR(particles[0].getR()[2], 3.5, 1e-10);
   }
+}
+
+/**
+ * Tests parsing optional regional thermostat boxMin/boxMax settings in YAML.
+ */
+TEST_F(YamlParserTest, parseThermostatRegionYaml) {
+  const auto tempPath =
+      std::filesystem::temp_directory_path() / ("mdflex_thermostat_region_test_" + std::to_string(getpid()) + ".yaml");
+  auto writeYaml = [&](const std::string &content) {
+    std::ofstream out(tempPath);
+    out << content;
+  };
+
+  // Valid regional thermostat config.
+  {
+    writeYaml(
+        "thermostat:\n"
+        "  initialTemperature: 0.5\n"
+        "  targetTemperature: 5.0\n"
+        "  deltaTemperature: 0.5\n"
+        "  thermostatInterval: 10\n"
+        "  addBrownianMotion: true\n"
+        "  boxMin: [1.0, 2.0, 3.0]\n"
+        "  boxMax: [4.0, 5.0, 6.0]\n");
+    MDFlexConfig config;
+    config.yamlFilename.value = tempPath.string();
+    EXPECT_TRUE(MDFlexParser::YamlParser::parseYamlFile(config));
+    EXPECT_TRUE(config.useThermostatRegion);
+    EXPECT_EQ(config.thermostatBoxMin.value, (std::array<double, 3>{1.0, 2.0, 3.0}));
+    EXPECT_EQ(config.thermostatBoxMax.value, (std::array<double, 3>{4.0, 5.0, 6.0}));
+  }
+
+  // Legacy thermostat config without region keeps useThermostatRegion false.
+  {
+    writeYaml(
+        "thermostat:\n"
+        "  initialTemperature: 0.5\n"
+        "  targetTemperature: 5.0\n"
+        "  deltaTemperature: 0.5\n"
+        "  thermostatInterval: 10\n"
+        "  addBrownianMotion: true\n");
+    MDFlexConfig config;
+    config.yamlFilename.value = tempPath.string();
+    EXPECT_TRUE(MDFlexParser::YamlParser::parseYamlFile(config));
+    EXPECT_FALSE(config.useThermostatRegion);
+  }
+
+  // Only boxMin provided (missing boxMax) must fail.
+  {
+    writeYaml(
+        "thermostat:\n"
+        "  initialTemperature: 0.5\n"
+        "  targetTemperature: 5.0\n"
+        "  deltaTemperature: 0.5\n"
+        "  thermostatInterval: 10\n"
+        "  addBrownianMotion: true\n"
+        "  boxMin: [1.0, 2.0, 3.0]\n");
+    MDFlexConfig config;
+    config.yamlFilename.value = tempPath.string();
+    EXPECT_FALSE(MDFlexParser::YamlParser::parseYamlFile(config));
+  }
+
+  // boxMin >= boxMax must fail.
+  {
+    writeYaml(
+        "thermostat:\n"
+        "  initialTemperature: 0.5\n"
+        "  targetTemperature: 5.0\n"
+        "  deltaTemperature: 0.5\n"
+        "  thermostatInterval: 10\n"
+        "  addBrownianMotion: true\n"
+        "  boxMin: [5.0, 2.0, 3.0]\n"
+        "  boxMax: [4.0, 5.0, 6.0]\n");
+    MDFlexConfig config;
+    config.yamlFilename.value = tempPath.string();
+    EXPECT_FALSE(MDFlexParser::YamlParser::parseYamlFile(config));
+  }
+
+  std::filesystem::remove(tempPath);
 }

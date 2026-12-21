@@ -415,6 +415,12 @@ std::string MDFlexConfig::to_string() const {
     printOption(thermostatInterval, -indentWidth);
     os << indent;
     printOption(addBrownianMotion, -indentWidth);
+    if (useThermostatRegion) {
+      os << indent;
+      printOption(thermostatBoxMin, -indentWidth);
+      os << indent;
+      printOption(thermostatBoxMax, -indentWidth);
+    }
   }
 
   if (not vtkFileName.value.empty()) {

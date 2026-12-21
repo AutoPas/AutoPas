@@ -826,6 +826,26 @@ class MDFlexConfig {
       true, "addBrownianMotion", true,
       "Thermostat option. Whether the particle velocities should be initialized using "
       "Brownian motion. Possible Values: (true false) Default: true"};
+  /**
+   * useThermostatRegion
+   */
+  bool useThermostatRegion{false};
+  /**
+   * thermostatBoxMin
+   */
+  MDFlexOption<std::array<double, 3>, 0> thermostatBoxMin{
+      {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN(),
+       std::numeric_limits<double>::quiet_NaN()},
+      "boxMin", true,
+      "Thermostat option. Optional lower front left corner of the box region where the thermostat is applied."};
+  /**
+   * thermostatBoxMax
+   */
+  MDFlexOption<std::array<double, 3>, 0> thermostatBoxMax{
+      {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN(),
+       std::numeric_limits<double>::quiet_NaN()},
+      "boxMax", true,
+      "Thermostat option. Optional upper back right corner of the box region where the thermostat is applied."};
 
   /**
    * Global external force
