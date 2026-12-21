@@ -140,6 +140,9 @@ class AutoPas {
 
   /**
    * Force the internal tuner to enter a new tuning phase upon the next call to computeInteractions().
+   *
+   * @warning In a multi-rank simulation, with either MPI-parallelized tuning or aligned tuning phases enabled, all
+   * ranks must call forceRetune in the same iteration, otherwise AutoPas will hang.
    */
   void forceRetune();
 
