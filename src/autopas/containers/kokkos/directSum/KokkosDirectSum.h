@@ -146,9 +146,10 @@ class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public Ko
       IteratorBehavior behavior = IteratorBehavior::ownedOrHalo,
       utils::optRef<typename ContainerIterator<Particle_T, true, false>::ParticleVecType> additionalVectors =
           std::nullopt) override {
+
+    _ownedParticles.template convertTo<utils::kokkos::HostExecSpace, false>(DataLayoutOption::aos);
+    _haloParticles.template convertTo<utils::kokkos::HostExecSpace, false>(DataLayoutOption::aos);
     // TODO: implement
-    // 1. Convert particles to AoS layout
-    // 2. Sync particles to Host
     return {};
   }
 
@@ -249,8 +250,7 @@ class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public Ko
     // This is called once the ContainerIterator finishes the iteration (begin or getRegionIterator) when isValid() is
     // false Consequently, the initial data layout has to be restored
     if (_dataLayout != DataLayoutOption::aos) {
-      // TODO: implement
-      // Convert to owned and halo to _dataLayout
+      _ownedParticles.template convertTo<utils::kokkos::HostExecSpace, false>(_dataLayout);
     }
   };
 
