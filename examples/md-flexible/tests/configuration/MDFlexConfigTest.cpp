@@ -8,6 +8,8 @@
 
 #include <gmock/gmock-matchers.h>
 
+#include "src/configuration/CLIParser.h"
+
 using ::testing::ElementsAreArray;
 
 TEST_F(MDFlexConfigTest, GridBoxMinMax) {
@@ -285,4 +287,34 @@ TEST_F(MDFlexConfigTest, printGravityOption) {
   configuration.gravity.value = {1.0, 2.0, 3.0};
   const std::string configStr = configuration.to_string();
   EXPECT_NE(configStr.find("gravity"), std::string::npos);
+}
+
+/**
+ * Test parsing --energy-sensor from CLI arguments (including ensuring no fallthrough to rule-filename
+ * and safe handling of invalid sensor values).
+ */
+TEST_F(MDFlexConfigTest, parseEnergySensorCLI) {
+  {
+    std::vector<std::string> arguments = {"md-flexible", "--energy-sensor", "rapl"};
+    char *argv[3] = {arguments[0].data(), arguments[1].data(), arguments[2].data()};
+    MDFlexConfig config;
+    const auto rc = MDFlexParser::CLIParser::parseInput(3, argv, config);
+    EXPECT_EQ(rc, MDFlexParser::exitCodes::success);
+    EXPECT_EQ(config.energySensorOption.value, autopas::EnergySensorOption::rapl);
+  }
+  {
+    std::vector<std::string> arguments = {"md-flexible", "--energy-sensor", "likwid"};
+    char *argv[3] = {arguments[0].data(), arguments[1].data(), arguments[2].data()};
+    MDFlexConfig config;
+    const auto rc = MDFlexParser::CLIParser::parseInput(3, argv, config);
+    EXPECT_EQ(rc, MDFlexParser::exitCodes::success);
+    EXPECT_EQ(config.energySensorOption.value, autopas::EnergySensorOption::likwid);
+  }
+  {
+    std::vector<std::string> arguments = {"md-flexible", "--energy-sensor", "nonexistent_sensor"};
+    char *argv[3] = {arguments[0].data(), arguments[1].data(), arguments[2].data()};
+    MDFlexConfig config;
+    const auto rc = MDFlexParser::CLIParser::parseInput(3, argv, config);
+    EXPECT_EQ(rc, MDFlexParser::exitCodes::parsingError);
+  }
 }

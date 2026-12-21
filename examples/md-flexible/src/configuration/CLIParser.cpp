@@ -648,8 +648,10 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
                << "Passed: " << strArg << endl
                << "Parsed: " << autopas::utils::ArrayUtils::to_string(parsedOptions) << endl;
           displayHelp = true;
+        } else {
+          config.energySensorOption.value = *parsedOptions.begin();
         }
-        config.energySensorOption.value = *parsedOptions.begin();
+        break;
       }
       case decltype(config.ruleFilename)::getoptChar: {
         config.ruleFilename.value = optarg;

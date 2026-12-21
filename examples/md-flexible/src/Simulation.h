@@ -5,9 +5,11 @@
  */
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <tuple>
 
@@ -251,9 +253,24 @@ class Simulation {
   };
 
   /**
-   * Sensor for energy measurement
+   * Whether this rank is the representative leader for measuring energy on its shared-memory node.
    */
-  autopas::utils::EnergySensor _totalEnergySensor;
+  bool _isNodeEnergyLeader{false};
+
+  /**
+   * Whether total energy measurement is active on this rank.
+   */
+  bool _energyMeasurementActive{false};
+
+  /**
+   * Timestamp of the last periodic energy sensor poll (to handle RAPL counter wrap-arounds).
+   */
+  std::chrono::steady_clock::time_point _lastEnergyPollTime{};
+
+  /**
+   * Sensor for total energy measurement (only initialized on one rank per shared-memory node).
+   */
+  std::optional<autopas::utils::EnergySensor> _totalEnergySensor;
 
   /**
    * The timers used during the simulation.

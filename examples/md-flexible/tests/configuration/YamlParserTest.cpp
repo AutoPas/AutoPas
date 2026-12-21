@@ -6,7 +6,11 @@
 
 #include "YamlParserTest.h"
 
+#include <unistd.h>
 #include <yaml-cpp/yaml.h>
+
+#include <filesystem>
+#include <fstream>
 
 #include "commonTypedefs.h"
 #include "src/configuration/YamlParser.h"
@@ -379,4 +383,39 @@ TEST_F(YamlParserTest, parseCubeGridAlignment) {
     EXPECT_NEAR(particles[0].getR()[1], 2.5, 1e-10);
     EXPECT_NEAR(particles[0].getR()[2], 3.5, 1e-10);
   }
+}
+
+/**
+ * Tests parsing valid and invalid energy-sensor values in YAML input.
+ */
+TEST_F(YamlParserTest, parseEnergySensorYaml) {
+  const auto tempPath =
+      std::filesystem::temp_directory_path() / ("mdflex_energy_sensor_test_" + std::to_string(getpid()) + ".yaml");
+  auto writeYaml = [&](const std::string &content) {
+    std::ofstream out(tempPath);
+    out << content;
+  };
+
+  {
+    writeYaml("energy-sensor: likwid\n");
+    MDFlexConfig config;
+    config.yamlFilename.value = tempPath.string();
+    EXPECT_TRUE(MDFlexParser::YamlParser::parseYamlFile(config));
+    EXPECT_EQ(config.energySensorOption.value, autopas::EnergySensorOption::likwid);
+  }
+  {
+    writeYaml("energy-sensor: [rapl]\n");
+    MDFlexConfig config;
+    config.yamlFilename.value = tempPath.string();
+    EXPECT_TRUE(MDFlexParser::YamlParser::parseYamlFile(config));
+    EXPECT_EQ(config.energySensorOption.value, autopas::EnergySensorOption::rapl);
+  }
+  {
+    writeYaml("energy-sensor: nonexistent_sensor\n");
+    MDFlexConfig config;
+    config.yamlFilename.value = tempPath.string();
+    EXPECT_FALSE(MDFlexParser::YamlParser::parseYamlFile(config));
+  }
+
+  std::filesystem::remove(tempPath);
 }

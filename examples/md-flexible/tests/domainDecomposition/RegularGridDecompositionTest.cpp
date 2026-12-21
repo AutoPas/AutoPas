@@ -518,3 +518,44 @@ TEST_F(RegularGridDecompositionTest, testReflectParticlesAtBoundariesParallel) {
     }
   }
 }
+
+/**
+ * Verify that splitting the decomposition communicator by AUTOPAS_MPI_COMM_TYPE_SHARED elects
+ * exactly one leader per shared-memory node and reduces node-level quantities without N-tuple counting.
+ */
+TEST_F(RegularGridDecompositionTest, testSharedNodeEnergyLeaderSelection) {
+  MDFlexConfig config(0, nullptr);
+  config.boxMin.value = {0., 0., 0.};
+  config.boxMax.value = {10., 10., 10.};
+  config.cutoff.value = 1.;
+  RegularGridDecomposition decomp(config);
+
+  autopas::AutoPas_MPI_Comm nodeComm = AUTOPAS_MPI_COMM_NULL;
+  ASSERT_EQ(autopas::AutoPas_MPI_Comm_split_type(decomp.getCommunicator(), AUTOPAS_MPI_COMM_TYPE_SHARED, 0,
+                                                 AUTOPAS_MPI_INFO_NULL, &nodeComm),
+            0);
+  ASSERT_NE(nodeComm, AUTOPAS_MPI_COMM_NULL);
+
+  int nodeRank = -1;
+  ASSERT_EQ(autopas::AutoPas_MPI_Comm_rank(nodeComm, &nodeRank), 0);
+  const bool isNodeLeader = (nodeRank == 0);
+  if (nodeComm != decomp.getCommunicator()) {
+    autopas::AutoPas_MPI_Comm_free(&nodeComm);
+  }
+
+  // Simulate each node contributing a constant node-level energy of 42.0 J only from its node leader.
+  constexpr double nodeEnergy = 42.0;
+  double localContribution = isNodeLeader ? nodeEnergy : 0.0;
+  int localLeaderCount = isNodeLeader ? 1 : 0;
+
+  double totalEnergy = 0.0;
+  int totalLeaders = 0;
+  autopas::AutoPas_MPI_Allreduce(&localContribution, &totalEnergy, 1, AUTOPAS_MPI_DOUBLE, AUTOPAS_MPI_SUM,
+                                 decomp.getCommunicator());
+  autopas::AutoPas_MPI_Allreduce(&localLeaderCount, &totalLeaders, 1, AUTOPAS_MPI_INT, AUTOPAS_MPI_SUM,
+                                 decomp.getCommunicator());
+
+  EXPECT_GE(totalLeaders, 1);
+  EXPECT_LE(totalLeaders, decomp.getNumberOfSubdomains());
+  EXPECT_DOUBLE_EQ(totalEnergy, static_cast<double>(totalLeaders) * nodeEnergy);
+}

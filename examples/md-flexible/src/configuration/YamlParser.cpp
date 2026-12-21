@@ -401,6 +401,9 @@ bool MDFlexParser::YamlParser::parseYamlFile(MDFlexConfig &config) {
         description = config.energySensorOption.description;
         const auto parsedOptions = autopas::EnergySensorOption::parseOptions(
             parseSequenceOneElementExpected(node[key], "Pass Exactly one energy sensor!"));
+        if (parsedOptions.size() != 1) {
+          throw std::runtime_error("Unknown energy sensor option!");
+        }
         config.energySensorOption.value = *parsedOptions.begin();
       } else if (key == config.pauseSimulationDuringTuning.name) {
         expected = "Boolean Value";
