@@ -17,6 +17,8 @@
 #include "autopas/tuning/tuningStrategy/SortByName.h"
 #include "autopas/tuning/utils/AutoTunerInfo.h"
 #include "autopas/tuning/utils/SearchSpaceGenerators.h"
+#include "autopas/utils/EnergySensor.h"
+#include "autopas/utils/ExceptionHandler.h"
 #include "testingHelpers/ArbitraryConfigurations.h"
 #include "testingHelpers/GenerateValidConfigurations.h"
 #include "testingHelpers/commonTypedefs.h"
@@ -394,4 +396,40 @@ TEST_F(AutoTunerTest, testTrivialSearchSpace) {
 
   EXPECT_FALSE(autoTuner.inTuningPhase())
       << "Tuner should not have entered a tuning phase when search space is trivial.";
+}
+
+/**
+ * Test EnergySensor lazy initialization and graceful handling when energy measurement is optional vs required,
+ * as well as AutoTuner construction with TuningMetricOption::time.
+ */
+TEST_F(AutoTunerTest, testEnergySensorInitAndGracefulHandling) {
+  // Constructing AutoTuner with TuningMetricOption::time must never abort/throw even if RAPL is unreadable.
+  autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
+  constexpr autopas::AutoTunerInfo autoTunerInfo{
+      .tuningMetric = autopas::TuningMetricOption::time,
+      .maxSamples = 3,
+      .energySensor = autopas::EnergySensorOption::rapl,
+  };
+  const auto searchSpace = {arbitraryConfigurations::_arbitrary_config_2B_3};
+  autopas::AutoTuner autoTuner{tuningStrategies, searchSpace, autoTunerInfo, 20, ""};
+#ifndef AUTOPAS_LOG_ITERATIONS
+  EXPECT_FALSE(autoTuner.canMeasureEnergy());
+#endif
+
+  // An uninitialized EnergySensor safely returns false / -1.
+  autopas::utils::EnergySensor sensor{autopas::EnergySensorOption::rapl};
+  EXPECT_FALSE(sensor.isInitialized());
+  EXPECT_FALSE(sensor.startMeasurement());
+  EXPECT_FALSE(sensor.poll());
+  EXPECT_FALSE(sensor.endMeasurement());
+  EXPECT_DOUBLE_EQ(sensor.getJoules(), -1.0);
+  EXPECT_DOUBLE_EQ(sensor.getWatts(), -1.0);
+  EXPECT_DOUBLE_EQ(sensor.getEnergyDeltaT(), -1.0);
+  EXPECT_EQ(sensor.getNanoJoules(), -1l);
+
+#ifndef AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
+  // Optional init returns false without throwing; required init calls ExceptionHandler.
+  EXPECT_FALSE(sensor.init(false));
+  EXPECT_THROW(sensor.init(true), autopas::utils::ExceptionHandler::AutoPasException);
+#endif
 }

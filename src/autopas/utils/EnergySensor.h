@@ -57,11 +57,25 @@ class EnergySensor {
   EnergySensor &operator=(EnergySensor &&other);
 
   /**
-   * Initializes the EnergySenor.
-   * @param tuningMetricIsEnergy whether energy is selected as the tuning metric.
-   * @return Bool whether energy measurement is turned on.
+   * Initializes the EnergySensor.
+   * @param required Whether energy measurement is strictly required (throws/aborts via ExceptionHandler on failure)
+   *                 or optional (logs a warning and returns false on failure).
+   * @return Bool whether energy measurement is turned on and initialized.
    */
-  bool init(bool tuningMetricIsEnergy);
+  bool init(bool required);
+
+  /**
+   * Checks whether the underlying PMT sensor is initialized and ready for measurements.
+   * @return true if initialized, false otherwise.
+   */
+  [[nodiscard]] bool isInitialized() const;
+
+  /**
+   * Polls the underlying PMT sensor without overwriting _start or _end.
+   * Useful for long-running measurements to keep RAPL counter wrap-around offsets up to date.
+   * @return true if _sensor is available, false otherwise.
+   */
+  bool poll();
 
   /**
    * Start measurements. Sets _start

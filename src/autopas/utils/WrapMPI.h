@@ -99,11 +99,18 @@ namespace autopas {
 /** Wrapper for MPI_MAX_ERROR_STRING */
 #define AUTOPAS_MPI_MAX_ERROR_STRING MPI_MAX_ERROR_STRING
 
+/** Wrapper for MPI_COMM_TYPE_SHARED */
+#define AUTOPAS_MPI_COMM_TYPE_SHARED MPI_COMM_TYPE_SHARED
+
+/** Wrapper for MPI_INFO_NULL */
+#define AUTOPAS_MPI_INFO_NULL MPI_INFO_NULL
+
 using AutoPas_MPI_Comm = MPI_Comm;
 using AutoPas_MPI_Datatype = MPI_Datatype;
 using AutoPas_MPI_Op = MPI_Op;
 using AutoPas_MPI_Status = MPI_Status;
 using AutoPas_MPI_Request = MPI_Request;
+using AutoPas_MPI_Info = MPI_Info;
 
 #else
 
@@ -118,6 +125,18 @@ enum AutoPas_MPI_Comm {
 #define AUTOPAS_MPI_COMM_NULL autopas::AutoPas_MPI_Comm::COMM_NULL
 /** Wrapper for MPI_COMM_WORLD */
 #define AUTOPAS_MPI_COMM_WORLD autopas::AutoPas_MPI_Comm::COMM_WORLD
+
+/**
+ * Dummy for MPI_Info.
+ */
+enum AutoPas_MPI_Info {
+  INFO_NULL = 0,
+};
+/** Wrapper for MPI_INFO_NULL */
+#define AUTOPAS_MPI_INFO_NULL autopas::AutoPas_MPI_Info::INFO_NULL
+
+/** Dummy for MPI_COMM_TYPE_SHARED */
+#define AUTOPAS_MPI_COMM_TYPE_SHARED 0
 
 /**
  * Dummy for MPI_Datatype.
@@ -619,6 +638,18 @@ inline int AutoPas_MPI_Allgather(void *buffer_send, int count_send, AutoPas_MPI_
 inline int AutoPas_MPI_Comm_split(AutoPas_MPI_Comm old_communicator, int color, int key,
                                   AutoPas_MPI_Comm *new_communicator);
 
+/**
+ * Wrapper for MPI_Comm_split_type
+ * @param old_communicator: old communicator (handle)
+ * @param split_type: type of processes to be grouped together
+ * @param key: determines rank order in new communicator
+ * @param info: info argument (handle)
+ * @param new_communicator: pointer to new communicator
+ * @return MPI error value
+ */
+inline int AutoPas_MPI_Comm_split_type(AutoPas_MPI_Comm old_communicator, int split_type, int key, AutoPas_MPI_Info info,
+                                       AutoPas_MPI_Comm *new_communicator);
+
 #if defined(AUTOPAS_INCLUDE_MPI)
 
 inline int AutoPas_MPI_Init(int *argc, char ***argv) { return MPI_Init(argc, argv); }
@@ -643,6 +674,11 @@ inline int AutoPas_MPI_Comm_free(AutoPas_MPI_Comm *comm) { return MPI_Comm_free(
 
 inline int AutoPas_MPI_Comm_split(AutoPas_MPI_Comm comm, int color, int key, AutoPas_MPI_Comm *newcomm) {
   return MPI_Comm_split(comm, color, key, newcomm);
+}
+
+inline int AutoPas_MPI_Comm_split_type(AutoPas_MPI_Comm comm, int split_type, int key, AutoPas_MPI_Info info,
+                                       AutoPas_MPI_Comm *newcomm) {
+  return MPI_Comm_split_type(comm, split_type, key, info, newcomm);
 }
 
 inline int AutoPas_MPI_Send(const void *buf, int count, AutoPas_MPI_Datatype datatype, int dest, int tag,
@@ -933,6 +969,12 @@ inline int AutoPas_MPI_Allgather(void *buffer_send, int count_send, AutoPas_MPI_
 
 inline int AutoPas_MPI_Comm_split(AutoPas_MPI_Comm old_communicator, int color, int key,
                                   AutoPas_MPI_Comm *new_communicator) {
+  *new_communicator = old_communicator;
+  return AUTOPAS_MPI_SUCCESS;
+}
+
+inline int AutoPas_MPI_Comm_split_type(AutoPas_MPI_Comm old_communicator, int split_type, int key, AutoPas_MPI_Info info,
+                                       AutoPas_MPI_Comm *new_communicator) {
   *new_communicator = old_communicator;
   return AUTOPAS_MPI_SUCCESS;
 }
