@@ -1,0 +1,220 @@
+/**
+ * @file NodeEnergyTrackerTest.cpp
+ * @date 21.12.2026
+ */
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <memory>
+
+#include "autopas/options/EnergySensorOption.h"
+#include "src/NodeEnergyTracker.h"
+
+#ifdef AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
+#include "pmt.h"
+#endif
+
+namespace {
+
+class FakeEnergySensor final : public NodeEnergyTracker::SensorInterface {
+ public:
+  explicit FakeEnergySensor(bool initSucceeds, double joules = 42.0) : _initSucceeds(initSucceeds), _joules(joules) {}
+
+  bool init(bool /*required*/) override {
+    ++initCalls;
+    _initialized = _initSucceeds;
+    return _initialized;
+  }
+
+  bool startMeasurement() override {
+    ++startCalls;
+    return _initialized;
+  }
+
+  bool poll() override {
+    ++pollCalls;
+    return _initialized;
+  }
+
+  bool endMeasurement() override {
+    ++endCalls;
+    return _initialized;
+  }
+
+  [[nodiscard]] double getJoules() const override { return _initialized ? _joules : -1.0; }
+
+  int initCalls{0};
+  int startCalls{0};
+  int pollCalls{0};
+  int endCalls{0};
+
+ private:
+  bool _initSucceeds{true};
+  bool _initialized{false};
+  double _joules{42.0};
+};
+
+#ifdef AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
+class PmtDummyEnergySensor final : public NodeEnergyTracker::SensorInterface {
+ public:
+  bool init(bool /*required*/) override {
+    _sensor = pmt::Create("dummy");
+    return _sensor != nullptr;
+  }
+
+  bool startMeasurement() override {
+    if (not _sensor) {
+      return false;
+    }
+    _start = _sensor->Read();
+    return true;
+  }
+
+  bool poll() override {
+    if (not _sensor) {
+      return false;
+    }
+    std::ignore = _sensor->Read();
+    return true;
+  }
+
+  bool endMeasurement() override {
+    if (not _sensor) {
+      return false;
+    }
+    _end = _sensor->Read();
+    return true;
+  }
+
+  [[nodiscard]] double getJoules() const override {
+    if (not _sensor) {
+      return -1.0;
+    }
+    return _sensor->joules(_start, _end);
+  }
+
+ private:
+  std::unique_ptr<pmt::PMT> _sensor;
+  pmt::State _start{};
+  pmt::State _end{};
+};
+#endif
+
+}  // namespace
+
+TEST(NodeEnergyTrackerTest, formatSummaryStates) {
+  EXPECT_EQ((NodeEnergyTracker::EnergySummary{123.5, 2, 2}).format(), "123.5");
+  EXPECT_EQ((NodeEnergyTracker::EnergySummary{42.0, 1, 2}).format(), "42 (partial: 1/2 nodes)");
+  EXPECT_EQ((NodeEnergyTracker::EnergySummary{0.0, 0, 2}).format(), "N/A (energy sensor unavailable)");
+  EXPECT_EQ((NodeEnergyTracker::EnergySummary{0.0, 0, 0}).format(), "N/A (energy sensor unavailable)");
+}
+
+TEST(NodeEnergyTrackerTest, dummySensorIsNeverUserSelectable) {
+  for (const auto &[option, name] : autopas::EnergySensorOption::getOptionNames()) {
+    EXPECT_NE(name, "dummy") << "PMT dummy sensor must never be selectable for actual simulations.";
+  }
+  EXPECT_THROW(autopas::EnergySensorOption::parseOptionExact<true>("dummy"),
+               autopas::utils::ExceptionHandler::AutoPasException);
+}
+
+TEST(NodeEnergyTrackerTest, nonLeaderNeverCreatesOrTouchesSensor) {
+  int factoryCalls = 0;
+  NodeEnergyTracker tracker(
+      AUTOPAS_MPI_COMM_WORLD, /*rank=*/1, /*isNodeLeader=*/false, [&factoryCalls]() {
+        ++factoryCalls;
+        return std::make_unique<FakeEnergySensor>(true, 99.0);
+      });
+
+  EXPECT_FALSE(tracker.isNodeLeader());
+  EXPECT_FALSE(tracker.isMeasurementActive());
+  EXPECT_EQ(factoryCalls, 0);
+
+  const auto t0 = std::chrono::steady_clock::now();
+  tracker.startMeasurement(t0);
+  EXPECT_FALSE(tracker.pollIfDue(t0 + std::chrono::seconds(60)));
+  tracker.endMeasurement();
+  EXPECT_EQ(factoryCalls, 0);
+}
+
+TEST(NodeEnergyTrackerTest, leaderWithUnavailableSensorStaysInactive) {
+  FakeEnergySensor *rawSensor = nullptr;
+  NodeEnergyTracker tracker(
+      AUTOPAS_MPI_COMM_WORLD, /*rank=*/0, /*isNodeLeader=*/true, [&rawSensor]() {
+        auto sensor = std::make_unique<FakeEnergySensor>(false, 42.0);
+        rawSensor = sensor.get();
+        return sensor;
+      });
+
+  ASSERT_NE(rawSensor, nullptr);
+  EXPECT_TRUE(tracker.isNodeLeader());
+  EXPECT_FALSE(tracker.isMeasurementActive());
+  EXPECT_EQ(rawSensor->initCalls, 1);
+
+  const auto t0 = std::chrono::steady_clock::now();
+  tracker.startMeasurement(t0);
+  EXPECT_FALSE(tracker.pollIfDue(t0 + std::chrono::seconds(60)));
+  tracker.endMeasurement();
+  EXPECT_EQ(rawSensor->startCalls, 0);
+  EXPECT_EQ(rawSensor->pollCalls, 0);
+  EXPECT_EQ(rawSensor->endCalls, 0);
+}
+
+TEST(NodeEnergyTrackerTest, leaderLifecycleAndPollInterval) {
+  FakeEnergySensor *rawSensor = nullptr;
+  NodeEnergyTracker tracker(
+      AUTOPAS_MPI_COMM_WORLD, /*rank=*/0, /*isNodeLeader=*/true,
+      [&rawSensor]() {
+        auto sensor = std::make_unique<FakeEnergySensor>(true, 42.0);
+        rawSensor = sensor.get();
+        return sensor;
+      },
+      std::chrono::seconds(30));
+
+  ASSERT_NE(rawSensor, nullptr);
+  EXPECT_TRUE(tracker.isNodeLeader());
+  EXPECT_TRUE(tracker.isMeasurementActive());
+  EXPECT_EQ(rawSensor->initCalls, 1);
+
+  const auto t0 = std::chrono::steady_clock::now();
+  tracker.startMeasurement(t0);
+  EXPECT_EQ(rawSensor->startCalls, 1);
+
+  EXPECT_FALSE(tracker.pollIfDue(t0 + std::chrono::seconds(29)));
+  EXPECT_EQ(rawSensor->pollCalls, 0);
+
+  EXPECT_TRUE(tracker.pollIfDue(t0 + std::chrono::seconds(30)));
+  EXPECT_EQ(rawSensor->pollCalls, 1);
+
+  EXPECT_FALSE(tracker.pollIfDue(t0 + std::chrono::seconds(59)));
+  EXPECT_EQ(rawSensor->pollCalls, 1);
+
+  EXPECT_TRUE(tracker.pollIfDue(t0 + std::chrono::seconds(60)));
+  EXPECT_EQ(rawSensor->pollCalls, 2);
+
+  tracker.endMeasurement();
+  EXPECT_EQ(rawSensor->endCalls, 1);
+}
+
+TEST(NodeEnergyTrackerTest, worksWithPmtDummySensorWithoutHardwareCounters) {
+#ifdef AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
+  NodeEnergyTracker tracker(AUTOPAS_MPI_COMM_WORLD, /*rank=*/0, /*isNodeLeader=*/true,
+                            []() { return std::make_unique<PmtDummyEnergySensor>(); });
+
+  EXPECT_TRUE(tracker.isMeasurementActive());
+  const auto t0 = std::chrono::steady_clock::now();
+  tracker.startMeasurement(t0);
+  EXPECT_TRUE(tracker.pollIfDue(t0 + std::chrono::seconds(30)));
+  tracker.endMeasurement();
+
+  int rank = 0;
+  autopas::AutoPas_MPI_Comm_rank(AUTOPAS_MPI_COMM_WORLD, &rank);
+  const auto summary = tracker.reduceSummary(0);
+  if (rank == 0) {
+    EXPECT_GE(summary.numActiveNodes, 1);
+    EXPECT_DOUBLE_EQ(summary.totalJoules, 0.0);
+  }
+#else
+  GTEST_SKIP_("AUTOPAS_ENABLE_ENERGY_MEASUREMENTS is OFF");
+#endif
+}

@@ -86,35 +86,14 @@ size_t getTerminalWidth() {
 
 Simulation::Simulation(const MDFlexConfig &configuration,
                        std::shared_ptr<RegularGridDecomposition> &domainDecomposition)
-    : _configuration(configuration), _domainDecomposition(domainDecomposition) {
-  // Select exactly one rank per shared-memory node to measure node-wide energy (RAPL/LIKWID)
-  // so multiple ranks on the same node do not duplicate or contend on the same counters.
-  autopas::AutoPas_MPI_Comm nodeComm = AUTOPAS_MPI_COMM_NULL;
-  autopas::AutoPas_MPI_Comm_split_type(_domainDecomposition->getCommunicator(), AUTOPAS_MPI_COMM_TYPE_SHARED, 0,
-                                       AUTOPAS_MPI_INFO_NULL, &nodeComm);
-  if (nodeComm != AUTOPAS_MPI_COMM_NULL) {
-    int nodeRank = 0;
-    autopas::AutoPas_MPI_Comm_rank(nodeComm, &nodeRank);
-    _isNodeEnergyLeader = (nodeRank == 0);
-    if (nodeComm != _domainDecomposition->getCommunicator()) {
-      autopas::AutoPas_MPI_Comm_free(&nodeComm);
-    }
-  } else {
-    _isNodeEnergyLeader = (_domainDecomposition->getDomainIndex() == 0);
-  }
-
-  if (_isNodeEnergyLeader) {
-    _totalEnergySensor.emplace(configuration.energySensorOption.value);
-    _energyMeasurementActive = _totalEnergySensor->init(false);
-  }
-
+    : _configuration(configuration),
+      _domainDecomposition(domainDecomposition),
+      _energyTracker(domainDecomposition->getCommunicator(), domainDecomposition->getDomainIndex(),
+                     configuration.energySensorOption.value) {
   autopas::AutoPas_MPI_Barrier(_domainDecomposition->getCommunicator());
   _timers.total.start();
   _timers.initialization.start();
-  if (_energyMeasurementActive) {
-    _totalEnergySensor->startMeasurement();
-    _lastEnergyPollTime = std::chrono::steady_clock::now();
-  }
+  _energyTracker.startMeasurement();
 
   // only create the writer if necessary since this also creates the output dir
   if (not configuration.vtkFileName.value.empty()) {
@@ -246,9 +225,7 @@ Simulation::Simulation(const MDFlexConfig &configuration,
 void Simulation::finalize() {
   autopas::AutoPas_MPI_Barrier(_domainDecomposition->getCommunicator());
   _timers.total.stop();
-  if (_energyMeasurementActive) {
-    _totalEnergySensor->endMeasurement();
-  }
+  _energyTracker.endMeasurement();
 
   logSimulationState();
   logMeasurements();
@@ -369,13 +346,7 @@ void Simulation::run() {
       }
     }
 
-    if (_energyMeasurementActive) {
-      const auto now = std::chrono::steady_clock::now();
-      if (now - _lastEnergyPollTime >= std::chrono::seconds(30)) {
-        _totalEnergySensor->poll();
-        _lastEnergyPollTime = now;
-      }
-    }
+    _energyTracker.pollIfDue();
   }
   _timers.simulate.stop();
 
@@ -684,18 +655,7 @@ void Simulation::logMeasurements() {
   const long migratingParticleExchange = accumulateTime(_timers.migratingParticleExchange.getTotalTime());
   const long loadBalancing = accumulateTime(_timers.loadBalancing.getTotalTime());
 #ifdef AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
-  double totalEnergy = (_energyMeasurementActive and _totalEnergySensor) ? _totalEnergySensor->getJoules() : 0.0;
-  std::array<int, 2> energyCounts{_energyMeasurementActive ? 1 : 0, _isNodeEnergyLeader ? 1 : 0};
-  const auto comm = _domainDecomposition->getCommunicator();
-  if (_domainDecomposition->getDomainIndex() == 0) {
-    autopas::AutoPas_MPI_Reduce(AUTOPAS_MPI_IN_PLACE, &totalEnergy, 1, AUTOPAS_MPI_DOUBLE, AUTOPAS_MPI_SUM, 0, comm);
-    autopas::AutoPas_MPI_Reduce(AUTOPAS_MPI_IN_PLACE, energyCounts.data(), 2, AUTOPAS_MPI_INT, AUTOPAS_MPI_SUM, 0,
-                                comm);
-  } else {
-    autopas::AutoPas_MPI_Reduce(&totalEnergy, nullptr, 1, AUTOPAS_MPI_DOUBLE, AUTOPAS_MPI_SUM, 0, comm);
-    autopas::AutoPas_MPI_Reduce(energyCounts.data(), nullptr, 2, AUTOPAS_MPI_INT, AUTOPAS_MPI_SUM, 0, comm);
-  }
-  const auto [numActiveNodes, numNodeLeaders] = energyCounts;
+  const auto energySummary = _energyTracker.reduceSummary(0);
 #endif
 
   if (_domainDecomposition->getDomainIndex() == 0) {
@@ -754,15 +714,7 @@ void Simulation::logMeasurements() {
     std::cout << "Mean Rebuild Frequency               : " << _autoPasContainer->getMeanRebuildFrequency() << "\n";
 #endif
 #ifdef AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
-    if (numActiveNodes > 0) {
-      std::cout << "Total Energy Consumed (in Joules)    : " << totalEnergy;
-      if (numActiveNodes < numNodeLeaders) {
-        std::cout << " (partial: " << numActiveNodes << "/" << numNodeLeaders << " nodes)";
-      }
-      std::cout << "\n";
-    } else {
-      std::cout << "Total Energy Consumed (in Joules)    : N/A (energy sensor unavailable)\n";
-    }
+    std::cout << "Total Energy Consumed (in Joules)    : " << energySummary.format() << "\n";
 #endif
   }
 }

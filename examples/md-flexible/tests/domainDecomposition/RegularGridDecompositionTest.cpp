@@ -5,6 +5,8 @@
  */
 #include "RegularGridDecompositionTest.h"
 
+#include "src/NodeEnergyTracker.h"
+
 #include <gmock/gmock-matchers.h>
 
 #include <algorithm>
@@ -520,42 +522,56 @@ TEST_F(RegularGridDecompositionTest, testReflectParticlesAtBoundariesParallel) {
 }
 
 /**
- * Verify that splitting the decomposition communicator by AUTOPAS_MPI_COMM_TYPE_SHARED elects
- * exactly one leader per shared-memory node and reduces node-level quantities without N-tuple counting.
+ * Verify that NodeEnergyTracker elects exactly one leader per shared-memory node,
+ * never creates a sensor on non-leader ranks, and reduces node-level energy without N-tuple counting.
  */
 TEST_F(RegularGridDecompositionTest, testSharedNodeEnergyLeaderSelection) {
+  class ConstantEnergySensor final : public NodeEnergyTracker::SensorInterface {
+   public:
+    explicit ConstantEnergySensor(double joules) : _joules(joules) {}
+    bool init(bool /*required*/) override { return true; }
+    bool startMeasurement() override { return true; }
+    bool poll() override { return true; }
+    bool endMeasurement() override { return true; }
+    [[nodiscard]] double getJoules() const override { return _joules; }
+
+   private:
+    double _joules;
+  };
+
   MDFlexConfig config(0, nullptr);
   config.boxMin.value = {0., 0., 0.};
   config.boxMax.value = {10., 10., 10.};
   config.cutoff.value = 1.;
   RegularGridDecomposition decomp(config);
 
-  autopas::AutoPas_MPI_Comm nodeComm = AUTOPAS_MPI_COMM_NULL;
-  ASSERT_EQ(autopas::AutoPas_MPI_Comm_split_type(decomp.getCommunicator(), AUTOPAS_MPI_COMM_TYPE_SHARED, 0,
-                                                 AUTOPAS_MPI_INFO_NULL, &nodeComm),
-            0);
-  ASSERT_NE(nodeComm, AUTOPAS_MPI_COMM_NULL);
+  constexpr double nodeEnergy = 42.0;
+  const int rank = decomp.getDomainIndex();
+  const auto comm = decomp.getCommunicator();
+  const bool isLeader = NodeEnergyTracker::electNodeLeader(comm, rank);
 
-  int nodeRank = -1;
-  ASSERT_EQ(autopas::AutoPas_MPI_Comm_rank(nodeComm, &nodeRank), 0);
-  const bool isNodeLeader = (nodeRank == 0);
-  if (nodeComm != decomp.getCommunicator()) {
-    autopas::AutoPas_MPI_Comm_free(&nodeComm);
+  int factoryCalls = 0;
+  NodeEnergyTracker tracker(comm, rank, isLeader, [&factoryCalls, nodeEnergy]() {
+    ++factoryCalls;
+    return std::make_unique<ConstantEnergySensor>(nodeEnergy);
+  });
+
+  if (isLeader) {
+    EXPECT_EQ(factoryCalls, 1);
+    EXPECT_TRUE(tracker.isMeasurementActive());
+  } else {
+    EXPECT_EQ(factoryCalls, 0);
+    EXPECT_FALSE(tracker.isMeasurementActive());
   }
 
-  // Simulate each node contributing a constant node-level energy of 42.0 J only from its node leader.
-  constexpr double nodeEnergy = 42.0;
-  double localContribution = isNodeLeader ? nodeEnergy : 0.0;
-  int localLeaderCount = isNodeLeader ? 1 : 0;
+  tracker.startMeasurement();
+  tracker.endMeasurement();
+  const auto summary = tracker.reduceSummary(0);
 
-  double totalEnergy = 0.0;
-  int totalLeaders = 0;
-  autopas::AutoPas_MPI_Allreduce(&localContribution, &totalEnergy, 1, AUTOPAS_MPI_DOUBLE, AUTOPAS_MPI_SUM,
-                                 decomp.getCommunicator());
-  autopas::AutoPas_MPI_Allreduce(&localLeaderCount, &totalLeaders, 1, AUTOPAS_MPI_INT, AUTOPAS_MPI_SUM,
-                                 decomp.getCommunicator());
-
-  EXPECT_GE(totalLeaders, 1);
-  EXPECT_LE(totalLeaders, decomp.getNumberOfSubdomains());
-  EXPECT_DOUBLE_EQ(totalEnergy, static_cast<double>(totalLeaders) * nodeEnergy);
+  if (rank == 0) {
+    EXPECT_GE(summary.numNodeLeaders, 1);
+    EXPECT_LE(summary.numNodeLeaders, decomp.getNumberOfSubdomains());
+    EXPECT_EQ(summary.numActiveNodes, summary.numNodeLeaders);
+    EXPECT_DOUBLE_EQ(summary.totalJoules, static_cast<double>(summary.numNodeLeaders) * nodeEnergy);
+  }
 }
