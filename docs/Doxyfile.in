@@ -50,6 +50,8 @@ WARN_NO_PARAMDOC       = YES # default NO
 # Macro expansion settings:
 MACRO_EXPANSION        = YES
 INCLUDE_PATH           = @PROJECT_SOURCE_DIR@/src
+# Doxygen would otherwise take GCC attributes in class declarations as the class name.
+PREDEFINED             = __attribute__(x)=
 
 IMAGE_PATH             = @PROJECT_SOURCE_DIR@/docs/graphics
 TEMPLATE_RELATIONS     = YES
