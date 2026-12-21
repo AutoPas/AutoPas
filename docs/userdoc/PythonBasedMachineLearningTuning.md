@@ -77,7 +77,7 @@ For example
 python train.py --results-dir=/path/to/results/
 ```
 
-`/path/to/results/` should be a single directory containing all result files. Live Info and Tuning Result logs will be matched together based on their shared time-and-rank-stamps. As it is possible for multiple experiments to run with the same time stamp, we therefore recommend running a single experiment per root directory, such as with the example training data generators.
+`/path/to/results/` should be a single directory containing all result files. Live Info and Tuning Result logs in the same directory are paired by their output suffix and their time stamps, which may differ by at most 10 seconds. Logs that cannot be paired are skipped with a warning. As it is possible for multiple experiments to run with similar time stamps, we therefore recommend running a single experiment per leaf directory, such as with the example training data generators.
 
 The model stores the configuration components and the live info features it was trained on. If configurations consist of other components, e.g. because a newer AutoPas version added one, AutoPas refuses to load the model. If a live info feature that the model was trained on is no longer available, the first prediction fails with an error. In both cases, retrain the model with data from the AutoPas version that uses it.
 
