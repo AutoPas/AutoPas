@@ -21,9 +21,9 @@ namespace {
 /**
  * A particle that hides one of the required members.
  */
-struct ParticleWithoutGetF : public autopas::ParticleBaseFP64 {
+struct ParticleWithoutGetV : public autopas::ParticleBaseFP64 {
  private:
-  using autopas::ParticleBaseFP64::getF;
+  using autopas::ParticleBaseFP64::getV;
 };
 
 /**
@@ -32,8 +32,8 @@ struct ParticleWithoutGetF : public autopas::ParticleBaseFP64 {
 struct NotAParticle {};
 }  // namespace
 
-static_assert(not autopas::utils::ParticleType<ParticleWithoutGetF>,
-              "A particle missing getF() must not satisfy the ParticleType concept.");
+static_assert(not autopas::utils::ParticleType<ParticleWithoutGetV>,
+              "A particle missing getV() must not satisfy the ParticleType concept.");
 
 static_assert(not autopas::utils::ParticleType<NotAParticle>,
               "A type unrelated to particles must not satisfy the ParticleType concept.");

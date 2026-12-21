@@ -56,9 +56,9 @@ class RemainderTriwiseInteractionHandler {
    * @tparam TriwiseFunctor Functor type to use for the interactions.
    * @param f
    * @param container Reference to the container. Preferably pass the container with the actual static type.
-   * @param particleBuffers vector of particle buffers. These particles' force vectors will be updated.
-   * @param haloParticleBuffers vector of halo particle buffers. These particles' force vectors will not necessarily be
-   * updated.
+   * @param particleBuffers vector of particle buffers. These particles will be updated by the functor.
+   * @param haloParticleBuffers vector of halo particle buffers. These particles will not necessarily be updated by
+   * the functor.
    */
   template <bool newton3, class ContainerType, class TriwiseFunctor>
   void computeRemainderInteractions(TriwiseFunctor *f, ContainerType &container,

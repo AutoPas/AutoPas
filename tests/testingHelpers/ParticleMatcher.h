@@ -15,22 +15,28 @@
 /**
  * Check if two particle-like objects are strictly equal.
  * Strict equality means that position, velocity, force, and ID are compared using `operator==`
- * on the respective return types.
+ * on the respective return types. Force is only compared if both particles have one, as it is not part of the base
+ * particle.
  *
  * @tparam L Particle-like type of the left-hand side.
  * @tparam R Particle-like type of the right-hand side.
  * @param lhs Left-hand side particle.
  * @param rhs Right-hand side particle.
- * @return True if `getR()`, `getV()`, `getF()`, and `getID()` are all strictly equal; false otherwise.
+ * @return True if `getR()`, `getV()`, `getF()` (if present), and `getID()` are all strictly equal; false otherwise.
  */
 bool equalParticles(const auto &lhs, const auto &rhs) {
-  return lhs.getR() == rhs.getR() && lhs.getV() == rhs.getV() && lhs.getF() == rhs.getF() && lhs.getID() == rhs.getID();
+  bool forcesEqual = true;
+  if constexpr (requires { lhs.getF() == rhs.getF(); }) {
+    forcesEqual = lhs.getF() == rhs.getF();
+  }
+  return lhs.getR() == rhs.getR() && lhs.getV() == rhs.getV() && forcesEqual && lhs.getID() == rhs.getID();
 }
 
 //! @cond Doxygen_Suppress
 /**
  * GoogleTest Matcher for strict particle equality.
- * Compares `getR()`, `getV()`, `getF()`, and `getID()` via `operator==`.
+ * Compares `getR()`, `getV()`, `getF()` (if present), and `getID()` via `operator==`.
+ * Uses `equalParticles(lhs, rhs)` internally.
  *
  * Intended usage:
  * @code{.cpp}
@@ -41,7 +47,7 @@ MATCHER(ParticleEq, "Comparing if two particles are strictly equal to each other
   const auto &lhs = std::get<0>(arg);
   const auto &rhs = std::get<1>(arg);
 
-  return lhs.getR() == rhs.getR() && lhs.getV() == rhs.getV() && lhs.getF() == rhs.getF() && lhs.getID() == rhs.getID();
+  return equalParticles(lhs, rhs);
 }
 //! @endcond
 

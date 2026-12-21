@@ -55,9 +55,9 @@ class RemainderPairwiseInteractionHandler {
    * @tparam PairwiseFunctor
    * @param f
    * @param container Reference the container. Preferably pass the container with the actual static type.
-   * @param particleBuffers vector of particle buffers. These particles' force vectors will be updated.
-   * @param haloParticleBuffers vector of halo particle buffers. These particles' force vectors will not necessarily be
-   * updated.
+   * @param particleBuffers vector of particle buffers. These particles will be updated by the functor.
+   * @param haloParticleBuffers vector of halo particle buffers. These particles will not necessarily be updated by
+   * the functor.
    * @param useSoA Use SoAFunctor calls instead of AoSFunctor calls wherever it makes sense.
    */
   template <bool newton3, class ContainerType, class PairwiseFunctor>
@@ -139,9 +139,9 @@ class RemainderPairwiseInteractionHandler {
    * @tparam PairwiseFunctor
    * @param f
    * @param container Reference the container. Preferably pass the container with the actual static type.
-   * @param particleBuffers vector of particle buffers. These particles' force vectors will be updated.
-   * @param haloParticleBuffers vector of halo particle buffers. These particles' force vectors will not necessarily be
-   * updated.
+   * @param particleBuffers vector of particle buffers. These particles will be updated by the functor.
+   * @param haloParticleBuffers vector of halo particle buffers. These particles will not necessarily be updated by
+   * the functor.
    */
   template <bool newton3, class ContainerType, class PairwiseFunctor>
   void remainderHelperBufferContainerAoS(PairwiseFunctor *f, ContainerType &container,
@@ -219,7 +219,7 @@ class RemainderPairwiseInteractionHandler {
    * @tparam newton3
    * @tparam PairwiseFunctor
    * @param f
-   * @param particleBuffers Vector of particle buffers. These particles' force vectors will be updated.
+   * @param particleBuffers Vector of particle buffers. These particles will be updated by the functor.
    * @param useSoA Use SoA based interactions instead of AoS.
    */
   template <bool newton3, class PairwiseFunctor>
@@ -319,9 +319,9 @@ class RemainderPairwiseInteractionHandler {
    *
    * @tparam PairwiseFunctor
    * @param f
-   * @param particleBuffers Vector of particle buffers. These particles' force vectors will be updated.
-   * @param haloParticleBuffers vector of halo particle buffers. These particles' force vectors will not necessarily be
-   * updated.
+   * @param particleBuffers Vector of particle buffers. These particles will be updated by the functor.
+   * @param haloParticleBuffers vector of halo particle buffers. These particles will not necessarily be updated by
+   * the functor.
    * @param useSoA Use SoA based interactions instead of AoS.
    */
   template <class PairwiseFunctor>

@@ -8,7 +8,8 @@ To create a new custom application, custom particle and functor classes have to 
 Your particle class is an object-oriented representation of your particle model.
 For compatibility, it should either inherit from [`ParticleBase`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/particles/ParticleBase.h) (recommended) or implement the same interface. 
 If implementing the interface instead of inheriting from `ParticleBase`, you should implement a class that satisfies the [`ParticleType` concept](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/utils/ParticleConcept.h), which states which functions are required for compatibility with AutoPas and, additionally, you must also implement the `markAsDeleted` private function by changing the particle's ownership state to dummy, as done by `ParticleBase`, and make `internal::markParticleAsDeleted` as friend function (see `ParticleBase`). 
-The base particle provides and the concept requires basic features like ID, 3D position, 3D force, and an [`OwnershipState`](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/ParticleOwnershipModel.md), as well as, amongst others, functionalities to automatically convert the particle into an SoA representation.
+The base particle provides and the concept requires basic features like ID, 3D position, 3D velocity, and an [`OwnershipState`](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/ParticleOwnershipModel.md), as well as, amongst others, functionalities to automatically convert the particle into an SoA representation.
+Anything that only your model needs, such as a force, is not part of the base particle and has to be added by your particle class, as done e.g. by [`MoleculeLJ`](https://github.com/AutoPas/AutoPas/blob/master/applicationLibrary/molecularDynamics/molecularDynamicsLibrary/MoleculeLJ.h).
 
 For this to work, the new particle type has to define a few things to help the code generation:
 - `enum AttributeNames`:

@@ -179,7 +179,7 @@ class TestParticle : public ParticleFP64 {
   TestParticle(const TestParticle &testParticle) : ParticleFP64(testParticle) { ++numParticles; }
   ~TestParticle() override { --numParticles; }
   using SoAArraysType = autopas::utils::SoAType<TestParticle *, unsigned long /*id*/, double /*x*/, double /*y*/,
-                                                double /*z*/, double /*fx*/, double /*fy*/, double /*fz*/,
+                                                double /*z*/, double /*vx*/, double /*vy*/, double /*vz*/,
                                                 autopas::OwnershipState /*ownershipState*/>::Type;
   template <AttributeNames attribute, std::enable_if_t<attribute == AttributeNames::ptr, bool> = true>
   constexpr typename std::tuple_element<attribute, SoAArraysType>::type::value_type get() {
@@ -432,12 +432,11 @@ class ParticleWithFakeAttribute : public ParticleFP64 {
                             double fakeAttribute, autopas::OwnershipState ownershipState)
       : ParticleFP64(r, v, id, ownershipState), _fakeAttribute(fakeAttribute) {}
 
-  enum AttributeNames : int { ptr, id, posX, posY, posZ, forceX, forceY, forceZ, fakeAttribute, ownershipState };
+  enum AttributeNames : int { ptr, id, posX, posY, posZ, fakeAttribute, ownershipState };
 
   using SoAArraysType =
       autopas::utils::SoAType<ParticleWithFakeAttribute *, unsigned long /*id*/, double /*x*/, double /*y*/,
-                              double /*z*/, double /*fx*/, double /*fy*/, double /*fz*/, double /*fakeAttribute*/,
-                              autopas::OwnershipState /*ownershipState*/>::Type;
+                              double /*z*/, double /*fakeAttribute*/, autopas::OwnershipState /*ownershipState*/>::Type;
 
   template <AttributeNames attribute, std::enable_if_t<attribute == AttributeNames::ptr, bool> = true>
   constexpr typename std::tuple_element<attribute, SoAArraysType>::type::value_type get() {
@@ -454,12 +453,6 @@ class ParticleWithFakeAttribute : public ParticleFP64 {
       return getR()[1];
     } else if constexpr (attribute == AttributeNames::posZ) {
       return getR()[2];
-    } else if constexpr (attribute == AttributeNames::forceX) {
-      return getF()[0];
-    } else if constexpr (attribute == AttributeNames::forceY) {
-      return getF()[1];
-    } else if constexpr (attribute == AttributeNames::forceZ) {
-      return getF()[2];
     } else if constexpr (attribute == AttributeNames::fakeAttribute) {
       return _fakeAttribute;
     } else if constexpr (attribute == AttributeNames::ownershipState) {
@@ -479,12 +472,6 @@ class ParticleWithFakeAttribute : public ParticleFP64 {
       this->_r[1] = value;
     } else if constexpr (attribute == AttributeNames::posZ) {
       this->_r[2] = value;
-    } else if constexpr (attribute == AttributeNames::forceX) {
-      this->_f[0] = value;
-    } else if constexpr (attribute == AttributeNames::forceY) {
-      this->_f[1] = value;
-    } else if constexpr (attribute == AttributeNames::forceZ) {
-      this->_f[2] = value;
     } else if constexpr (attribute == AttributeNames::fakeAttribute) {
       _fakeAttribute = value;
     } else if constexpr (attribute == AttributeNames::ownershipState) {
@@ -526,7 +513,6 @@ TEST_P(AllContainersTests, testUpdateHaloParticleUpdatesAllAttributes) {
   // between two rebuilds.
   ParticleWithFakeAttribute updatedParticle(position + std::array<double, 3>{0., 0.4 * skin, 0.}, {1., 2., 3.}, id, 2.,
                                             autopas::OwnershipState::halo);
-  updatedParticle.setF({4., 5., 6.});
   EXPECT_TRUE(container->updateHaloParticle(updatedParticle));
 
   size_t numHalosFound = 0;
@@ -535,7 +521,6 @@ TEST_P(AllContainersTests, testUpdateHaloParticleUpdatesAllAttributes) {
     EXPECT_EQ(iter->getID(), id);
     EXPECT_EQ(iter->getR(), updatedParticle.getR());
     EXPECT_EQ(iter->getV(), updatedParticle.getV());
-    EXPECT_EQ(iter->getF(), updatedParticle.getF());
     EXPECT_EQ(iter->getFakeAttribute(), updatedParticle.getFakeAttribute());
   }
   EXPECT_EQ(numHalosFound, 1);

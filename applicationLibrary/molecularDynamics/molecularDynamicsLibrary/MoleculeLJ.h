@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "autopas/particles/ParticleDefinitions.h"
+#include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/ExceptionHandler.h"
 
 namespace mdLib {
@@ -166,6 +167,36 @@ class MoleculeLJ : public autopas::ParticleBaseFP64 {
   }
 
   /**
+   * get the force acting on the particle
+   * @return force
+   */
+  [[nodiscard]] const std::array<double, 3> &getF() const { return _f; }
+
+  /**
+   * Set the force acting on the particle
+   * @param f force
+   */
+  void setF(const std::array<double, 3> &f) { _f = f; }
+
+  /**
+   * Add a partial force to the force acting on the particle
+   * @param f partial force to be added
+   */
+  void addF(const std::array<double, 3> &f) {
+    using namespace autopas::utils::ArrayMath::literals;
+    _f += f;
+  }
+
+  /**
+   * Substract a partial force from the force acting on the particle
+   * @param f partial force to be substracted
+   */
+  void subF(const std::array<double, 3> &f) {
+    using namespace autopas::utils::ArrayMath::literals;
+    _f -= f;
+  }
+
+  /**
    * Get the old force.
    * @return
    */
@@ -204,6 +235,11 @@ class MoleculeLJ : public autopas::ParticleBaseFP64 {
    * a molId to look up molecular attributes (including siteIds of the sites).
    */
   size_t _typeId = 0;
+
+  /**
+   * Force the particle experiences as 3D vector.
+   */
+  std::array<double, 3> _f = {0., 0., 0.};
 
   /**
    * Old Force of the particle experiences as 3D vector.

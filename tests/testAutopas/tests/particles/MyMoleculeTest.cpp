@@ -21,10 +21,10 @@ class MyMolecule : public ParticleFP64 {
     for (auto &r : getR()) {
       std::cout << r << ", ";
     }
-    std::cout << "and force: ";
+    std::cout << "and velocity: ";
 
-    for (auto &f : getF()) {
-      std::cout << f << ", ";
+    for (auto &v : getV()) {
+      std::cout << v << ", ";
     }
     std::cout << "ID: " << getID();
     std::cout << " myvar: " << _myvar << std::endl;

@@ -16,9 +16,9 @@ TEST_F(SortedCellViewTest, testParticleAccess) {
   fpc.addParticle(p1);
   auto fspc = autopas::SortedCellView<autopas::FullParticleCell<ParticleFP64>>(fpc, {1., 0., 0.});
   EXPECT_EQ(fspc._particles.size(), 1);
-  std::array<double, 3> force{3.1416, 2.7183, 9.8067};
-  fspc._particles.front().second->addF(force);
-  EXPECT_THAT(fpc._particles.front().getF(), testing::ContainerEq(force));
+  std::array<double, 3> velocity{3.1416, 2.7183, 9.8067};
+  fspc._particles.front().second->addV(velocity);
+  EXPECT_THAT(fpc._particles.front().getV(), testing::ContainerEq(velocity));
 }
 
 TEST_F(SortedCellViewTest, testParticleSorting) {

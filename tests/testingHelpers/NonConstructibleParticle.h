@@ -21,15 +21,14 @@ class NonConstructibleParticle : public autopas::ParticleBaseFP64 {
   /**
    * Enums used as ids for accessing and creating a dynamically sized SoA.
    */
-  enum AttributeNames : int { ptr, id, posX, posY, posZ, forceX, forceY, forceZ, ownershipState };
+  enum AttributeNames : int { ptr, id, posX, posY, posZ, ownershipState };
 
   /**
    * The type for the SoA storage.
    */
   using SoAArraysType =
       typename autopas::utils::SoAType<NonConstructibleParticle *, size_t /*id*/, double /*x*/, double /*y*/,
-                                       double /*z*/, double /*fx*/, double /*fy*/, double /*fz*/,
-                                       autopas::OwnershipState /*ownershipState*/>::Type;
+                                       double /*z*/, autopas::OwnershipState /*ownershipState*/>::Type;
 
   /**
    * Non-const getter for the pointer of this object.
@@ -57,12 +56,6 @@ class NonConstructibleParticle : public autopas::ParticleBaseFP64 {
       return getR()[1];
     } else if constexpr (attribute == AttributeNames::posZ) {
       return getR()[2];
-    } else if constexpr (attribute == AttributeNames::forceX) {
-      return getF()[0];
-    } else if constexpr (attribute == AttributeNames::forceY) {
-      return getF()[1];
-    } else if constexpr (attribute == AttributeNames::forceZ) {
-      return getF()[2];
     } else if constexpr (attribute == AttributeNames::ownershipState) {
       return this->_ownershipState;
     } else {
@@ -85,12 +78,6 @@ class NonConstructibleParticle : public autopas::ParticleBaseFP64 {
       _r[1] = value;
     } else if constexpr (attribute == AttributeNames::posZ) {
       _r[2] = value;
-    } else if constexpr (attribute == AttributeNames::forceX) {
-      _f[0] = value;
-    } else if constexpr (attribute == AttributeNames::forceY) {
-      _f[1] = value;
-    } else if constexpr (attribute == AttributeNames::forceZ) {
-      _f[2] = value;
     } else if constexpr (attribute == AttributeNames::ownershipState) {
       this->_ownershipState = value;
     } else {

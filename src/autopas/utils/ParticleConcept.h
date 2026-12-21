@@ -61,12 +61,6 @@ concept ParticleType = std::copyable<Particle_T> and
   { p.setV(vec) } -> std::same_as<void>;
   { p.addV(vec) } -> std::same_as<void>;
 
-  // Force.
-  { cp.getF() } -> std::same_as<const std::array<double, 3> &>;
-  { p.setF(vec) } -> std::same_as<void>;
-  { p.addF(vec) } -> std::same_as<void>;
-  { p.subF(vec) } -> std::same_as<void>;
-
   // Id. Phrased so that the id type does not have to be named.
   { cp.getID() } -> std::integral;
   { p.setID(cp.getID()) } -> std::same_as<void>;
