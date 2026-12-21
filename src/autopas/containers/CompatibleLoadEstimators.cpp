@@ -51,18 +51,25 @@ bool usesLoadEstimator(const TraversalOption traversal) {
   }
 }
 
+bool isLoadEstimatorApplicable(const ContainerOption container, const TraversalOption traversal,
+                               const LoadEstimatorOption loadEstimator) {
+  if (not usesLoadEstimator(traversal)) {
+    return loadEstimator == LoadEstimatorOption::none;
+  }
+  const auto &compatible = allCompatibleLoadEstimators(container);
+  return compatible.empty() ? loadEstimator == LoadEstimatorOption::none : compatible.contains(loadEstimator);
+}
+
 std::set<LoadEstimatorOption> getApplicableLoadEstimators(const ContainerOption container,
                                                           const TraversalOption traversal,
                                                           const std::set<LoadEstimatorOption> &allowedOptions) {
-  if (usesLoadEstimator(traversal)) {
-    const auto &compatible = allCompatibleLoadEstimators(container);
-    std::set<LoadEstimatorOption> intersection;
-    std::ranges::set_intersection(allowedOptions, compatible, std::inserter(intersection, intersection.begin()));
-    if (not intersection.empty()) {
-      return intersection;
-    }
+  std::set<LoadEstimatorOption> applicable;
+  std::ranges::copy_if(allowedOptions, std::inserter(applicable, applicable.begin()),
+                       [&](const auto opt) { return isLoadEstimatorApplicable(container, traversal, opt); });
+  if (not applicable.empty()) {
+    return applicable;
   }
-  return std::set<LoadEstimatorOption>{LoadEstimatorOption::none};
+  return {LoadEstimatorOption::none};
 }
 
 }  // namespace autopas::loadEstimators

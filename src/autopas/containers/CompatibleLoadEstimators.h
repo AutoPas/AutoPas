@@ -35,6 +35,19 @@ const std::set<LoadEstimatorOption> &allCompatibleLoadEstimators(ContainerOption
 bool usesLoadEstimator(TraversalOption traversal);
 
 /**
+ * Returns whether the given load estimator is applicable for the given container and traversal.
+ *
+ * If the traversal does not use load estimation, or the container has no compatible load estimators, only
+ * LoadEstimatorOption::none is applicable.
+ *
+ * @param container
+ * @param traversal
+ * @param loadEstimator
+ * @return true if the load estimator is applicable, false otherwise
+ */
+bool isLoadEstimatorApplicable(ContainerOption container, TraversalOption traversal, LoadEstimatorOption loadEstimator);
+
+/**
  * If traversal uses load estimation, returns all load estimators in allowedOptions,
  * that are compatible with the container, but always allows none if the intersection is empty.
  *

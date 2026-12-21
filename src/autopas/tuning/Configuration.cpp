@@ -78,14 +78,7 @@ bool autopas::Configuration::hasCompatibleValues() const {
   }
 
   // Check if the selected load estimator option is applicable.
-  if (loadEstimators::usesLoadEstimator(traversal)) {
-    const auto &compatibleLoadEstimators = loadEstimators::allCompatibleLoadEstimators(container);
-    const bool isApplicable = compatibleLoadEstimators.empty() ? loadEstimator == LoadEstimatorOption::none
-                                                               : compatibleLoadEstimators.contains(loadEstimator);
-    if (not isApplicable) {
-      return false;
-    }
-  } else if (loadEstimator != LoadEstimatorOption::none) {
+  if (not loadEstimators::isLoadEstimatorApplicable(container, traversal, loadEstimator)) {
     return false;
   }
 
