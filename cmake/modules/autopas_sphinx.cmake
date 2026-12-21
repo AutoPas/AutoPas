@@ -16,11 +16,27 @@ find_program(SPHINX_EXECUTABLE
 
 # Breathe only needs Doxygen XML (HAVE_DOT = NO), so look up doxygen directly
 # without requiring Graphviz/dot or AUTOPAS_BUILD_TARGET_DOC=ON.
-find_program(SPHINX_DOXYGEN_EXECUTABLE
-        NAMES doxygen
-        HINTS "${DOXYGEN_EXECUTABLE}"
-        DOC "Path to doxygen executable for Sphinx/Breathe XML generation"
-)
+if (NOT SPHINX_DOXYGEN_EXECUTABLE AND DOXYGEN_EXECUTABLE AND EXISTS "${DOXYGEN_EXECUTABLE}" AND NOT IS_DIRECTORY "${DOXYGEN_EXECUTABLE}")
+    set(SPHINX_DOXYGEN_EXECUTABLE "${DOXYGEN_EXECUTABLE}" CACHE FILEPATH
+            "Path to doxygen executable for Sphinx/Breathe XML generation")
+else ()
+    set(_sphinx_doxygen_hints "")
+    if (DOXYGEN_EXECUTABLE)
+        if (IS_DIRECTORY "${DOXYGEN_EXECUTABLE}")
+            list(APPEND _sphinx_doxygen_hints "${DOXYGEN_EXECUTABLE}")
+        else ()
+            get_filename_component(_doxygen_dir "${DOXYGEN_EXECUTABLE}" DIRECTORY)
+            if (_doxygen_dir)
+                list(APPEND _sphinx_doxygen_hints "${_doxygen_dir}")
+            endif ()
+        endif ()
+    endif ()
+    find_program(SPHINX_DOXYGEN_EXECUTABLE
+            NAMES doxygen
+            HINTS ${_sphinx_doxygen_hints}
+            DOC "Path to doxygen executable for Sphinx/Breathe XML generation"
+    )
+endif ()
 
 if (SPHINX_EXECUTABLE AND SPHINX_DOXYGEN_EXECUTABLE)
     set(SPHINX_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/docs")

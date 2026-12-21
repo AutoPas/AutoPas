@@ -142,9 +142,9 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r docs/requirements.txt
 
-# Configure and build Sphinx HTML into <build-dir>/doc_sphinx/
-cmake -DAUTOPAS_BUILD_SPHINX_DOC=ON ..
-cmake --build . --target doc_sphinx
+# Configure and build Sphinx HTML into build/doc_sphinx/
+cmake -S . -B build -DAUTOPAS_BUILD_SPHINX_DOC=ON
+cmake --build build --target doc_sphinx
 ```
 
 If `sphinx-build` is not on your `PATH`, pass `-DSPHINX_EXECUTABLE=/path/to/sphinx-build` to CMake. Once Doxygen XML has been generated via `cmake --build build --target doc_doxygen_xml`, you can also iterate on prose/styling directly without CMake:
