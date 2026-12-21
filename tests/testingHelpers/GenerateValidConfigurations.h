@@ -48,13 +48,13 @@ inline bool usesOnlyDefaultCellSizeFactors(const std::set<double> &cellSizeFacto
 
 /**
  * Converts an optional option value into a single-element set, or returns all values of Option if empty.
- * @tparam Option Option subclass providing getAllOptions().
+ * @tparam Option_T Option subclass providing getAllOptions().
  * @param opt Optional option value.
  * @return Single-element set containing *opt, or Option::getAllOptions().
  */
-template <typename Option>
-std::set<Option> toSetOrAll(const std::optional<Option> &opt) {
-  return opt ? std::set<Option>{*opt} : Option::getAllOptions();
+template <typename Option_T>
+std::set<Option_T> toSetOrAll(const std::optional<Option_T> &opt) {
+  return opt ? std::set<Option_T>{*opt} : Option_T::getAllOptions();
 }
 
 /**
