@@ -33,7 +33,11 @@ Tuning strategies can also use live information (`LiveInfo`) about the current s
 - **Rule-Based Tuning** (`rule-based-tuning`): applies user-defined rules (e.g., excluding `DirectSum` once particle counts exceed a threshold).
 - **Fuzzy Tuning** (`fuzzy-tuning`): uses a fuzzy logic rule system over `LiveInfo` domain characteristics to predict strong configurations without rigid hard thresholds.
 
-Note that the rule sets for Rule-Based and Fuzzy Tuning are not actively maintained and require enabling `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON` at CMake configure time (see [Building AutoPas](Building.md#rules-based-tuning-fuzzy-tuning)).
+Note that the Antlr grammars and generated parsering logic for Rule-Based and Fuzzy Tuning are not actively maintained.
+We recommend reading the instructions in [CONTRIBUTING.md](https://github.com/AutoPas/AutoPas/blob/master/.github/CONTRIBUTING.md#rule-based-tuning-and-antlr) on how to regenerate the parsing logic and grammars.
+Example rule sets for both strategies are given in `examples/md-flexible/input/`; however, note that these too are not actively maintained.
+Both strategies require enabling `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON` at CMake configure time (see [Building AutoPas](Building.md#rules-based-tuning-fuzzy-tuning)).
+
 Multiple strategies can be activated at the same time.
 They are all applied in every decision process in the order they are specified in the vector of `TuningStrategyOption`s passed to AutoPas.
 
