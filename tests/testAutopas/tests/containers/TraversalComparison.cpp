@@ -259,14 +259,12 @@ TEST_P(TraversalComparison, traversalTest) {
   }
 
   for (const auto &config : generateAllValidConfigurations(interactionType)) {
-    SCOPED_TRACE(config.toShortString(false));
-
-    // Todo: Remove this when the AxilrodTeller functor implements SoA
+    // Todo: Remove this when a triwise functor supports vectorization patterns (e.g., ATMFunctorHWY)
     if (interactionType == autopas::InteractionTypeOption::triwise and
-        config.dataLayout == autopas::DataLayoutOption::soa) {
-      // SoAs are not yet implemented for triwise traversals/functors.
+        config.vecPattern != autopas::VectorizationPatternOption::NA) {
       continue;
     }
+    SCOPED_TRACE(config.toShortString(false));
 
     std::vector<std::array<double, 3>> calculatedForces;
     Globals calculatedGlobals;
