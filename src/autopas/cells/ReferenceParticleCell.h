@@ -12,6 +12,7 @@
 #include "autopas/cells/ParticleCell.h"
 #include "autopas/iterators/ReferenceCellIterator.h"
 #include "autopas/particles/OwnershipState.h"
+#include "autopas/utils/ParticleConcept.h"
 #include "autopas/utils/SoA.h"
 #include "autopas/utils/WrapOpenMP.h"
 
@@ -22,7 +23,7 @@ namespace autopas {
  * Adding particles to that vector does not invalidate the indices, removing particles from it does.
  * @tparam Particle_T
  */
-template <class Particle_T>
+template <utils::ParticleType Particle_T>
 class ReferenceParticleCell : public ParticleCell<Particle_T> {
  public:
   /**

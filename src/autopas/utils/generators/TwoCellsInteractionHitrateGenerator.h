@@ -15,6 +15,7 @@
 
 #include "autopas/particles/OwnershipState.h"
 #include "autopas/utils/ExceptionHandler.h"
+#include "autopas/utils/ParticleConcept.h"
 
 namespace autopas::generators::TwoCellsInteractionHitrateGenerator {
 
@@ -54,7 +55,7 @@ namespace autopas::generators::TwoCellsInteractionHitrateGenerator {
  * @param defaultParticle Template particle; IDs are assigned sequentially starting from defaultParticle.getID().
  * @param seed Random seed for reproducibility.
  */
-template <class Container_T, class Particle_T>
+template <class Container_T, utils::ParticleType Particle_T>
 void fillWithParticles(Container_T &cell1, Container_T &cell2, const std::array<double, 3> &boxMin1,
                        const std::array<double, 3> &boxMax1, const std::array<double, 3> &boxMin2,
                        const std::array<double, 3> &boxMax2, std::size_t n, double hitrate, double cutoff,

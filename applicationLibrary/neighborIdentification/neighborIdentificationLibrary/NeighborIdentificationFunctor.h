@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "autopas/baseFunctors/InteractionListGeneratorFunctor.h"
+#include "autopas/utils/ParticleConcept.h"
 
 namespace autopas {
 
@@ -19,7 +20,7 @@ namespace autopas {
  * This is needed for the NeighborIdentificationFunctor.
  * @tparam Particle_T The type of Particle class used.
  */
-template <class Particle_T>
+template <utils::ParticleType Particle_T>
 class AoSNeighborListPolicy {
  public:
   /**
@@ -76,7 +77,7 @@ class AoSNeighborListPolicy {
  *
  * @tparam Particle_T The type of Particle class used.
  */
-template <class Particle_T>
+template <utils::ParticleType Particle_T>
 class NeighborIdentificationFunctor
     : public InteractionListGeneratorFunctor<Particle_T, AoSNeighborListPolicy<Particle_T>> {
  public:

@@ -9,6 +9,7 @@
 #include "autopas/containers/verletListsCellBased/verletLists/VerletLists.h"
 #include "autopas/containers/verletListsCellBased/verletLists/traversals/VLListIterationTraversal.h"
 #include "autopas/particles/OwnershipState.h"
+#include "autopas/utils/ParticleConcept.h"
 #include "molecularDynamicsLibrary/LJFunctor.h"
 
 using ::testing::_;
@@ -216,7 +217,7 @@ TEST_P(VerletListsTest, testVerletListBuildHalo) {
   }
 }
 
-template <class Container, class Particle_T>
+template <class Container, autopas::utils::ParticleType Particle_T>
 bool moveUpdateAndExpectEqual(Container &container, Particle_T &particle, const std::array<double, 3> &newPosition) {
   particle.setR(newPosition);
   bool updated = container.updateHaloParticle(particle);

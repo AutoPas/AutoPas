@@ -12,6 +12,7 @@
 
 #include "autopas/baseFunctors/PairwiseFunctor.h"
 #include "autopas/utils/ArrayMath.h"
+#include "autopas/utils/ParticleConcept.h"
 #include "autopas/utils/SoA.h"
 namespace autopas {
 
@@ -19,7 +20,7 @@ namespace autopas {
  * Class of helpers for the VerletLists class.
  * @tparam Particle_T
  */
-template <class Particle_T>
+template <utils::ParticleType Particle_T>
 class VerletListHelpers {
  public:
   /**

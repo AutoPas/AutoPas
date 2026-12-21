@@ -7,9 +7,10 @@
 #include "VerletClusterTowerTest.h"
 
 #include "autopas/containers/verletClusterLists/ClusterTower.h"
+#include "autopas/utils/ParticleConcept.h"
 #include "testingHelpers/commonTypedefs.h"
 
-template <class Particle_T>
+template <autopas::utils::ParticleType Particle_T>
 using ClusterTower = autopas::internal::ClusterTower<Particle_T>;
 
 TEST_F(VerletClusterTowerTest, testAddParticle) {

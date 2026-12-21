@@ -35,7 +35,6 @@ class ParticleBase {
   ParticleBase()
       : _r({0.0, 0.0, 0.0}),
         _v({0., 0., 0.}),
-        _f({0.0, 0.0, 0.0}),
         _id(0),
         _ownershipState(OwnershipState::owned)
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
@@ -56,7 +55,6 @@ class ParticleBase {
                OwnershipState ownershipState = OwnershipState::owned)
       : _r(r),
         _v(v),
-        _f({0.0, 0.0, 0.0}),
         _id(id),
         _ownershipState(ownershipState)
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
@@ -90,11 +88,6 @@ class ParticleBase {
   std::array<floatType, 3> _v;
 
   /**
-   * Force the particle experiences as 3D vector.
-   */
-  std::array<floatType, 3> _f;
-
-  /**
    * Particle id.
    */
   idType _id;
@@ -111,36 +104,6 @@ class ParticleBase {
    */
   template <typename T, typename P>
   friend std::ostream &operator<<(std::ostream &os, const autopas::ParticleBase<T, P> &D);
-
-  /**
-   * get the force acting on the particle
-   * @return force
-   */
-  [[nodiscard]] const std::array<double, 3> &getF() const { return _f; }
-
-  /**
-   * Set the force acting on the particle
-   * @param f force
-   */
-  void setF(const std::array<double, 3> &f) { _f = f; }
-
-  /**
-   * Add a partial force to the force acting on the particle
-   * @param f partial force to be added
-   */
-  void addF(const std::array<double, 3> &f) {
-    using namespace autopas::utils::ArrayMath::literals;
-    _f += f;
-  }
-
-  /**
-   * Substract a partial force from the force acting on the particle
-   * @param f partial force to be substracted
-   */
-  void subF(const std::array<double, 3> &f) {
-    using namespace autopas::utils::ArrayMath::literals;
-    _f -= f;
-  }
 
   /**
    * Get the id of the particle
@@ -276,8 +239,6 @@ class ParticleBase {
          << autopas::utils::ArrayUtils::to_string(_r)
          << "\nVelocity: "
          << autopas::utils::ArrayUtils::to_string(_v)
-         << "\nForce   : "
-         << autopas::utils::ArrayUtils::to_string(_f)
          << "\nOwnershipState : "
          << _ownershipState;
     // clang-format on
@@ -317,7 +278,7 @@ class ParticleBase {
   /**
    * Enums used as ids for accessing and creating a dynamically sized SoA.
    */
-  enum AttributeNames : int { ptr, id, posX, posY, posZ, forceX, forceY, forceZ, ownershipState };
+  enum AttributeNames : int { ptr, id, posX, posY, posZ, velocityX, velocityY, velocityZ, ownershipState };
 
   /**
    * Floating Point Type used for this particle
@@ -335,8 +296,8 @@ class ParticleBase {
    */
   using SoAArraysType =
       typename autopas::utils::SoAType<ParticleBase<floatType, idType> *, idType /*id*/, floatType /*x*/,
-                                       floatType /*y*/, floatType /*z*/, floatType /*fx*/, floatType /*fy*/,
-                                       floatType /*fz*/, OwnershipState /*ownershipState*/>::Type;
+                                       floatType /*y*/, floatType /*z*/, floatType /*vx*/, floatType /*vy*/,
+                                       floatType /*vz*/, OwnershipState /*ownershipState*/>::Type;
 
   /**
    * Non-const getter for the pointer of this object.
@@ -364,12 +325,12 @@ class ParticleBase {
       return getR()[1];
     } else if constexpr (attribute == AttributeNames::posZ) {
       return getR()[2];
-    } else if constexpr (attribute == AttributeNames::forceX) {
-      return getF()[0];
-    } else if constexpr (attribute == AttributeNames::forceY) {
-      return getF()[1];
-    } else if constexpr (attribute == AttributeNames::forceZ) {
-      return getF()[2];
+    } else if constexpr (attribute == AttributeNames::velocityX) {
+      return getV()[0];
+    } else if constexpr (attribute == AttributeNames::velocityY) {
+      return getV()[1];
+    } else if constexpr (attribute == AttributeNames::velocityZ) {
+      return getV()[2];
     } else if constexpr (attribute == AttributeNames::ownershipState) {
       return this->_ownershipState;
     } else {
@@ -393,12 +354,12 @@ class ParticleBase {
       _r[1] = value;
     } else if constexpr (attribute == AttributeNames::posZ) {
       _r[2] = value;
-    } else if constexpr (attribute == AttributeNames::forceX) {
-      _f[0] = value;
-    } else if constexpr (attribute == AttributeNames::forceY) {
-      _f[1] = value;
-    } else if constexpr (attribute == AttributeNames::forceZ) {
-      _f[2] = value;
+    } else if constexpr (attribute == AttributeNames::velocityX) {
+      _v[0] = value;
+    } else if constexpr (attribute == AttributeNames::velocityY) {
+      _v[1] = value;
+    } else if constexpr (attribute == AttributeNames::velocityZ) {
+      _v[2] = value;
     } else if constexpr (attribute == AttributeNames::ownershipState) {
       this->_ownershipState = value;
     } else {
@@ -420,9 +381,9 @@ class ParticleBase {
 
   /**
    * Function to access hidden particle.markAsDeleted() to mark it as internal.
-   * @tparam ParticleIterator
+   * @tparam T
    */
-  template <class T>
+  template <utils::ParticleType T>
   friend void internal::markParticleAsDeleted(T &);
 };
 
@@ -439,7 +400,7 @@ std::ostream &operator<<(std::ostream &os, const ParticleBase<floatType, idType>
   using utils::ArrayUtils::operator<<;
   os << "Particle"
      << "\nID      : " << particle._id << "\nPosition: " << particle._r << "\nVelocity: " << particle._v
-     << "\nForce   : " << particle._f << "\nOwnershipState : " << particle._ownershipState;
+     << "\nOwnershipState : " << particle._ownershipState;
   // clang-format on
   return os;
 }

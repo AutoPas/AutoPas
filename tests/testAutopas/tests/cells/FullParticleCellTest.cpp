@@ -20,11 +20,11 @@ TEST_F(FullParticleCellTest, testRangeBasedLoop) {
   EXPECT_EQ(cell.size(), 2);
 
   for (ParticleFP64 &particle : cell) {
-    particle.setF({42., 42., 42.});
+    particle.setV({42., 42., 42.});
   }
 
   for (auto p : cell) {
-    decltype(p.getF()) comparison = {42., 42., 42};
-    ASSERT_EQ(p.getF(), comparison);
+    decltype(p.getV()) comparison = {42., 42., 42};
+    ASSERT_EQ(p.getV(), comparison);
   }
 }

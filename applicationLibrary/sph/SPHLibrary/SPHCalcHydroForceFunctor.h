@@ -8,6 +8,7 @@
 
 #include "SPHKernels.h"
 #include "autopas/particles/OwnershipState.h"
+#include "autopas/utils/ParticleConcept.h"
 
 namespace sphLib {
 /**
@@ -15,7 +16,7 @@ namespace sphLib {
  * It is used to calculate the force based on the given SPH kernels.
  * @tparam Particle_T
  */
-template <class Particle_T>
+template <autopas::utils::ParticleType Particle_T>
 class SPHCalcHydroForceFunctor : public autopas::PairwiseFunctor<Particle_T, SPHCalcHydroForceFunctor<Particle_T>> {
  public:
   /// soa arrays type

@@ -9,6 +9,7 @@
 #include "SPHKernels.h"
 #include "autopas/baseFunctors/PairwiseFunctor.h"
 #include "autopas/particles/OwnershipState.h"
+#include "autopas/utils/ParticleConcept.h"
 
 namespace sphLib {
 /**
@@ -16,7 +17,7 @@ namespace sphLib {
  * It is used to calculate the density based on the given SPH kernel.
  * @tparam Particle_T
  */
-template <class Particle_T>
+template <autopas::utils::ParticleType Particle_T>
 class SPHCalcDensityFunctor : public autopas::PairwiseFunctor<Particle_T, SPHCalcDensityFunctor<Particle_T>> {
  public:
   /// soa arrays type

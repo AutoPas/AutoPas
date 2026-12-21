@@ -10,6 +10,8 @@
 #include <type_traits>
 #include <vector>
 
+#include "autopas/utils/ParticleConcept.h"
+
 namespace autopas {
 
 /**
@@ -23,7 +25,7 @@ namespace autopas {
  * @tparam Particle_T Type of the particles.
  * @tparam modifiable If false, this is a const iterator, meaning, the underlying particle can not be modified.
  */
-template <class Particle_T, bool modifiable>
+template <utils::ParticleType Particle_T, bool modifiable>
 class ReferenceCellIterator {
  public:
   /**

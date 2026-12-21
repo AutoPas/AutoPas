@@ -9,12 +9,13 @@
 #include "autopas/baseFunctors/Functor.h"
 #include "autopas/cells/ParticleCell.h"
 #include "autopas/options/DataLayoutOption.h"
+#include "autopas/utils/ParticleConcept.h"
 
 /**
  * Empty Functor, this functor is empty and can be used for testing purposes.
  * It returns that it is applicable for everything.
  */
-template <class Particle_T>
+template <autopas::utils::ParticleType Particle_T>
 class EmptyPairwiseFunctor : public autopas::PairwiseFunctor<Particle_T, EmptyPairwiseFunctor<Particle_T>> {
  private:
  public:

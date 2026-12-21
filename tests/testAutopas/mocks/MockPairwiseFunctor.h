@@ -13,8 +13,9 @@
 #include "autopas/cells/ReferenceParticleCell.h"
 #include "autopas/options/DataLayoutOption.h"
 #include "autopas/options/VectorizationPatternOption.h"
+#include "autopas/utils/ParticleConcept.h"
 
-template <class Particle_T>
+template <autopas::utils::ParticleType Particle_T>
 class MockPairwiseFunctor : public autopas::PairwiseFunctor<Particle_T, MockPairwiseFunctor<Particle_T>> {
  public:
   MockPairwiseFunctor() : autopas::PairwiseFunctor<Particle_T, MockPairwiseFunctor<Particle_T>>(0.){};

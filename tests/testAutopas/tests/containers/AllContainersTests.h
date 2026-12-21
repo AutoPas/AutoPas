@@ -9,6 +9,7 @@
 #include "AutoPasTestBase.h"
 #include "autopas/tuning/selectors/ContainerSelector.h"
 #include "autopas/tuning/selectors/TraversalSelector.h"
+#include "autopas/utils/ParticleConcept.h"
 #include "testingHelpers/EmptyPairwiseFunctor.h"
 #include "testingHelpers/GenerateValidConfigurations.h"
 #include "testingHelpers/commonTypedefs.h"
@@ -21,7 +22,7 @@ class AllContainersTestsBase : public AutoPasTestBase {
   const double skin = 0.2;
   const unsigned int rebuildFrequency = 20;
 
-  template <class Particle_T>
+  template <autopas::utils::ParticleType Particle_T>
   auto getInitializedContainer(const ContainerConfiguration &containerConfig) {
     const autopas::ContainerSelectorInfo selectorInfo{boxMin, boxMax, cutoff, containerConfig.cellSizeFactor,    skin,
                                                       32,     8,      8,      autopas::LoadEstimatorOption::none};
@@ -36,7 +37,7 @@ class AllContainersTestsBase : public AutoPasTestBase {
    * @param container
    * @param containerConfig The configuration the container was initialized with.
    */
-  template <class Particle_T>
+  template <autopas::utils::ParticleType Particle_T>
   void rebuildNeighborLists(autopas::ParticleContainerInterface<Particle_T> &container,
                             const ContainerConfiguration &containerConfig) {
     const auto config = containerConfig.generateFullConfig(autopas::InteractionTypeOption::pairwise).value();

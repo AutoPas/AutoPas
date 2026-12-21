@@ -17,6 +17,7 @@
 #include "autopas/cells/FullParticleCell.h"
 #include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/ArrayUtils.h"
+#include "autopas/utils/ParticleConcept.h"
 #include "autopas/utils/TraceTimer.h"
 #include "autopas/utils/logging/Logger.h"
 
@@ -28,7 +29,7 @@ namespace autopas {
  *
  * @tparam Particle_T
  */
-template <typename Particle_T>
+template <utils::ParticleType Particle_T>
 class RemainderTriwiseInteractionHandler {
  public:
   /**
@@ -55,9 +56,9 @@ class RemainderTriwiseInteractionHandler {
    * @tparam TriwiseFunctor Functor type to use for the interactions.
    * @param f
    * @param container Reference to the container. Preferably pass the container with the actual static type.
-   * @param particleBuffers vector of particle buffers. These particles' force vectors will be updated.
-   * @param haloParticleBuffers vector of halo particle buffers. These particles' force vectors will not necessarily be
-   * updated.
+   * @param particleBuffers vector of particle buffers. These particles will be updated by the functor.
+   * @param haloParticleBuffers vector of halo particle buffers. These particles will not necessarily be updated by
+   * the functor.
    */
   template <bool newton3, class ContainerType, class TriwiseFunctor>
   void computeRemainderInteractions(TriwiseFunctor *f, ContainerType &container,
