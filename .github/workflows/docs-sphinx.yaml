@@ -1,25 +1,31 @@
 # Workflow for building, checking, and deploying the Sphinx + Breathe documentation.
 name: Sphinx Documentation
 
-# Trigger on every PR (to catch broken docs/Breathe references), pushes to master, or manual dispatch.
+# Trigger on every PR (to catch broken docs/Breathe references and deploy a preview),
+# pushes to master, or manual dispatch.
 on:
   push:
     branches: [ master ]
   pull_request:
+    types: [ opened, synchronize, reopened, closed ]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Abort outdated runs for the same branch/PR.
+# Abort outdated runs for the same branch/PR (but never cancel PR-close cleanup).
 concurrency:
   group: ${{ github.head_ref || github.ref }}-sphinx
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action != 'closed' }}
 
 jobs:
   SphinxDocs:
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
     runs-on: ubuntu-latest
     name: Build Sphinx Documentation
+    permissions:
+      contents: read
+      pull-requests: write
 
     steps:
       - name: Checkout
@@ -59,6 +65,58 @@ jobs:
           path: build-sphinx/doc_sphinx
           retention-days: 14
 
+      - name: Deploy PR preview (same-repo PRs only)
+        uses: peaceiris/actions-gh-pages@v4
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          deploy_key: ${{ secrets.ACTIONS_DEPLOY_KEY }}
+          publish_dir: ./build-sphinx/doc_sphinx
+          destination_dir: docs/pr-${{ github.event.pull_request.number }}
+          external_repository: AutoPas/AutoPas.github.io
+          publish_branch: main
+          user_name: github-actions[bot]
+          user_email: github-actions[bot]@users.noreply.github.com
+
+      - name: Comment PR preview link
+        uses: actions/github-script@v7
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          script: |
+            const prNumber = context.issue.number;
+            const shortSha = context.payload.pull_request.head.sha.slice(0, 7);
+            const marker = "<!-- sphinx-docs-preview -->";
+            const body = [
+              marker,
+              "### Sphinx Documentation Preview",
+              "",
+              `A live preview of the Sphinx documentation for this PR is available at:`,
+              `https://autopas.github.io/docs/pr-${prNumber}/`,
+              "",
+              `*(Updated for commit \`${shortSha}\`; GitHub Pages may take ~1 min to refresh. Removed automatically when this PR is closed.)*`,
+            ].join("\n");
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: prNumber,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: prNumber,
+                body,
+              });
+            }
+
       - name: Deploy documentation (only on master)
         uses: peaceiris/actions-gh-pages@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
@@ -70,3 +128,30 @@ jobs:
           publish_branch: main
           user_name: github-actions[bot]
           user_email: github-actions[bot]@users.noreply.github.com
+
+  CleanupPRPreview:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    name: Cleanup Sphinx PR Preview
+
+    steps:
+      - name: Checkout AutoPas.github.io
+        uses: actions/checkout@v4
+        with:
+          repository: AutoPas/AutoPas.github.io
+          ref: main
+          ssh-key: ${{ secrets.ACTIONS_DEPLOY_KEY }}
+          fetch-depth: 1
+
+      - name: Remove PR preview directory
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          PR_DIR="docs/pr-${PR_NUMBER}"
+          if [ -d "$PR_DIR" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git rm -rf "$PR_DIR"
+            git commit -m "Remove Sphinx docs preview for PR #${PR_NUMBER}"
+            git push origin main
+          fi
