@@ -7,10 +7,12 @@
 #pragma once
 
 #include <algorithm>
+#include <compare>
 #include <optional>
 #include <set>
+#include <string>
+#include <vector>
 
-#include "autopas/containers/CompatibleCellSizeFactors.h"
 #include "autopas/options/ContainerOption.h"
 #include "autopas/options/DataLayoutOption.h"
 #include "autopas/options/InteractionTypeOption.h"
@@ -22,6 +24,93 @@
 #include "autopas/tuning/utils/SearchSpaceGenerators.h"
 #include "autopas/utils/ExceptionHandler.h"
 #include "autopas/utils/NumberSetFinite.h"
+
+namespace testingHelpers::internal {
+
+/**
+ * Returns the default set of cell size factors used by test configuration generators.
+ * @return {0.5, 1.0, 1.5}
+ */
+inline const std::set<double> &defaultCellSizeFactors() {
+  static const std::set<double> csfs{0.5, 1.0, 1.5};
+  return csfs;
+}
+
+/**
+ * Checks whether all given cell size factors are contained in defaultCellSizeFactors().
+ * @param cellSizeFactors Set of cell size factors to check.
+ * @return True if every entry is in defaultCellSizeFactors(), false otherwise.
+ */
+inline bool usesOnlyDefaultCellSizeFactors(const std::set<double> &cellSizeFactors) {
+  const auto &defaults = defaultCellSizeFactors();
+  return std::ranges::all_of(cellSizeFactors, [&](const double csf) { return defaults.contains(csf); });
+}
+
+/**
+ * Converts an optional option value into a single-element set, or returns all values of Option if empty.
+ * @tparam Option Option subclass providing getAllOptions().
+ * @param opt Optional option value.
+ * @return Single-element set containing *opt, or Option::getAllOptions().
+ */
+template <typename Option>
+std::set<Option> toSetOrAll(const std::optional<Option> &opt) {
+  return opt ? std::set<Option>{*opt} : Option::getAllOptions();
+}
+
+/**
+ * Computes all valid configurations directly via SearchSpaceGenerators::cartesianProduct().
+ * @param interactionType Interaction type (or InteractionTypeOption::all for all non-discouraged interaction types).
+ * @param allowedContainerOptions Allowed container options.
+ * @param allowedTraversalOptions Allowed traversal options.
+ * @param allowedLoadEstimatorOptions Allowed load estimator options.
+ * @param allowedDataLayoutOptions Allowed data layout options.
+ * @param allowedNewton3Options Allowed Newton 3 options.
+ * @param allowedCellSizeFactors Allowed cell size factors.
+ * @param allowedVectorPatterns Allowed vectorization pattern options.
+ * @return Set of valid configurations matching the constraints.
+ */
+inline std::set<autopas::Configuration> computeCartesianProduct(
+    const autopas::InteractionTypeOption interactionType,
+    const std::set<autopas::ContainerOption> &allowedContainerOptions,
+    const std::set<autopas::TraversalOption> &allowedTraversalOptions,
+    const std::set<autopas::LoadEstimatorOption> &allowedLoadEstimatorOptions,
+    const std::set<autopas::DataLayoutOption> &allowedDataLayoutOptions,
+    const std::set<autopas::Newton3Option> &allowedNewton3Options, const std::set<double> &allowedCellSizeFactors,
+    const std::set<autopas::VectorizationPatternOption> &allowedVectorPatterns) {
+  const autopas::NumberSetFinite<double> csfs(allowedCellSizeFactors);
+  const auto interactionTypes = (interactionType == autopas::InteractionTypeOption::all)
+                                    ? autopas::InteractionTypeOption::getMostOptions()
+                                    : std::set<autopas::InteractionTypeOption>{interactionType};
+
+  std::set<autopas::Configuration> configs;
+  for (const auto iType : interactionTypes) {
+    const auto typeConfigs = autopas::SearchSpaceGenerators::cartesianProduct(
+        allowedContainerOptions, allowedTraversalOptions, allowedLoadEstimatorOptions, allowedDataLayoutOptions,
+        allowedNewton3Options, &csfs, allowedVectorPatterns, iType, /*throwIfNone*/ false);
+    configs.insert(typeConfigs.begin(), typeConfigs.end());
+  }
+  return configs;
+}
+
+/**
+ * Computes and caches all valid configurations across all interaction types for all options and default cell size
+ * factors, using SearchSpaceGenerators::cartesianProduct() / Configuration::hasCompatibleValues() as the single source
+ * of truth. The returned vector is sorted in Configuration::operator< order.
+ * @return Sorted vector of all default valid configurations.
+ */
+inline const std::vector<autopas::Configuration> &allDefaultValidConfigurations() {
+  static const std::vector<autopas::Configuration> allConfigs = [] {
+    const auto configs = computeCartesianProduct(
+        autopas::InteractionTypeOption::all, autopas::ContainerOption::getAllOptions(),
+        autopas::TraversalOption::getAllOptions(), autopas::LoadEstimatorOption::getAllOptions(),
+        autopas::DataLayoutOption::getAllOptions(), autopas::Newton3Option::getAllOptions(), defaultCellSizeFactors(),
+        autopas::VectorizationPatternOption::getAllOptions());
+    return std::vector<autopas::Configuration>(configs.begin(), configs.end());
+  }();
+  return allConfigs;
+}
+
+}  // namespace testingHelpers::internal
 
 /**
  * Generates all valid configurations for a given interaction type or all interaction types.
@@ -49,29 +138,34 @@ inline std::set<autopas::Configuration> generateAllValidConfigurations(
         autopas::LoadEstimatorOption::getAllOptions(),
     const std::set<autopas::DataLayoutOption> &allowedDataLayoutOptions = autopas::DataLayoutOption::getAllOptions(),
     const std::set<autopas::Newton3Option> &allowedNewton3Options = autopas::Newton3Option::getAllOptions(),
-    const std::set<double> &allowedCellSizeFactors = {0.5, 1.0, 1.5},
+    const std::set<double> &allowedCellSizeFactors = testingHelpers::internal::defaultCellSizeFactors(),
     const std::set<autopas::VectorizationPatternOption> &allowedVectorPatterns =
         autopas::VectorizationPatternOption::getAllOptions(),
     const bool throwIfNone = true) {
-  const autopas::NumberSetFinite<double> csfs(allowedCellSizeFactors);
-  if (interactionType == autopas::InteractionTypeOption::all) {
-    std::set<autopas::Configuration> allConfigs;
-    for (auto iType : autopas::InteractionTypeOption::getMostOptions()) {
-      // Do not throw for individual interaction types, as only the union has to be non-empty.
-      const auto configs = autopas::SearchSpaceGenerators::cartesianProduct(
-          allowedContainerOptions, allowedTraversalOptions, allowedLoadEstimatorOptions, allowedDataLayoutOptions,
-          allowedNewton3Options, &csfs, allowedVectorPatterns, iType, /*throwIfNone*/ false);
-      allConfigs.insert(configs.begin(), configs.end());
+  std::set<autopas::Configuration> configs;
+
+  if (allowedLoadEstimatorOptions == autopas::LoadEstimatorOption::getAllOptions() and
+      testingHelpers::internal::usesOnlyDefaultCellSizeFactors(allowedCellSizeFactors)) {
+    for (const auto &config : testingHelpers::internal::allDefaultValidConfigurations()) {
+      if ((interactionType == autopas::InteractionTypeOption::all or config.interactionType == interactionType) and
+          allowedContainerOptions.contains(config.container) and allowedTraversalOptions.contains(config.traversal) and
+          allowedDataLayoutOptions.contains(config.dataLayout) and allowedNewton3Options.contains(config.newton3) and
+          allowedCellSizeFactors.contains(config.cellSizeFactor) and
+          (config.vecPattern == autopas::VectorizationPatternOption::NA or
+           allowedVectorPatterns.contains(config.vecPattern))) {
+        configs.emplace_hint(configs.end(), config);
+      }
     }
-    if (throwIfNone and allConfigs.empty()) {
-      autopas::utils::ExceptionHandler::exception("generateAllValidConfigurations: No valid configuration exists.");
-    }
-    return allConfigs;
   } else {
-    return autopas::SearchSpaceGenerators::cartesianProduct(
-        allowedContainerOptions, allowedTraversalOptions, allowedLoadEstimatorOptions, allowedDataLayoutOptions,
-        allowedNewton3Options, &csfs, allowedVectorPatterns, interactionType, throwIfNone);
+    configs = testingHelpers::internal::computeCartesianProduct(
+        interactionType, allowedContainerOptions, allowedTraversalOptions, allowedLoadEstimatorOptions,
+        allowedDataLayoutOptions, allowedNewton3Options, allowedCellSizeFactors, allowedVectorPatterns);
   }
+
+  if (throwIfNone and configs.empty()) {
+    autopas::utils::ExceptionHandler::exception("generateAllValidConfigurations: No valid configuration exists.");
+  }
+  return configs;
 }
 
 /**
@@ -100,32 +194,40 @@ inline std::optional<autopas::Configuration> getArbitraryConfiguration(
     const std::optional<double> cellSizeFactor = std::nullopt,
     const std::optional<autopas::VectorizationPatternOption> vectorPattern = std::nullopt,
     const bool throwIfNone = true) {
-  const auto configurations = generateAllValidConfigurations(
-      interactionType.value_or(autopas::InteractionTypeOption::all),
-      containerOption.has_value() ? std::set<autopas::ContainerOption>{*containerOption}
-                                  : autopas::ContainerOption::getAllOptions(),
-      traversalOption.has_value() ? std::set<autopas::TraversalOption>{*traversalOption}
-                                  : autopas::TraversalOption::getAllOptions(),
-      loadEstimatorOption.has_value() ? std::set<autopas::LoadEstimatorOption>{*loadEstimatorOption}
-                                      : autopas::LoadEstimatorOption::getAllOptions(),
-      dataLayoutOption.has_value() ? std::set<autopas::DataLayoutOption>{*dataLayoutOption}
-                                   : autopas::DataLayoutOption::getAllOptions(),
-      newton3Option.has_value() ? std::set<autopas::Newton3Option>{*newton3Option}
-                                : autopas::Newton3Option::getAllOptions(),
-      cellSizeFactor.has_value() ? std::set<double>{*cellSizeFactor} : std::set<double>{0.5, 1.0, 1.5},
-      vectorPattern.has_value() ? std::set<autopas::VectorizationPatternOption>{*vectorPattern}
-                                : autopas::VectorizationPatternOption::getAllOptions(),
-      /*throwIfNone -> false so that we use the error message below which is clearer for users of this function*/
-      false);
+  using namespace testingHelpers::internal;
+  std::optional<autopas::Configuration> result;
 
-  if (configurations.empty()) {
-    if (throwIfNone) {
-      autopas::utils::ExceptionHandler::exception(
-          "getArbitraryConfiguration: No valid configuration exists for the given constraints.");
+  if (not loadEstimatorOption and (not cellSizeFactor or defaultCellSizeFactors().contains(*cellSizeFactor))) {
+    auto matches = [](const auto &opt, const auto &val) { return not opt or *opt == val; };
+    const auto &allConfigs = allDefaultValidConfigurations();
+    const auto it = std::ranges::find_if(allConfigs, [&](const autopas::Configuration &config) {
+      return (not interactionType or *interactionType == autopas::InteractionTypeOption::all or
+              config.interactionType == *interactionType) and
+             matches(containerOption, config.container) and matches(traversalOption, config.traversal) and
+             matches(dataLayoutOption, config.dataLayout) and matches(newton3Option, config.newton3) and
+             matches(cellSizeFactor, config.cellSizeFactor) and
+             (config.vecPattern == autopas::VectorizationPatternOption::NA or
+              matches(vectorPattern, config.vecPattern));
+    });
+    if (it != allConfigs.end()) {
+      result = *it;
     }
-    return std::nullopt;
+  } else {
+    const auto configurations = computeCartesianProduct(
+        interactionType.value_or(autopas::InteractionTypeOption::all), toSetOrAll(containerOption),
+        toSetOrAll(traversalOption), toSetOrAll(loadEstimatorOption), toSetOrAll(dataLayoutOption),
+        toSetOrAll(newton3Option), cellSizeFactor ? std::set<double>{*cellSizeFactor} : defaultCellSizeFactors(),
+        toSetOrAll(vectorPattern));
+    if (not configurations.empty()) {
+      result = *configurations.begin();
+    }
   }
-  return *configurations.begin();
+
+  if (throwIfNone and not result) {
+    autopas::utils::ExceptionHandler::exception(
+        "getArbitraryConfiguration: No valid configuration exists for the given constraints.");
+  }
+  return result;
 }
 
 /**
@@ -142,33 +244,14 @@ struct ContainerConfiguration {
   double cellSizeFactor;
 
   /**
-   * Equality operator.
-   * @param rhs
-   * @return
+   * Three-way comparison operator (also synthesizes equality and relational operators).
+   * @return Ordering between this configuration and rhs.
    */
-  bool operator==(const ContainerConfiguration &rhs) const {
-    return container == rhs.container and cellSizeFactor == rhs.cellSizeFactor;
-  }
-
-  /**
-   * Inequality operator.
-   * @param rhs
-   * @return
-   */
-  bool operator!=(const ContainerConfiguration &rhs) const { return not(*this == rhs); }
-
-  /**
-   * Comparison operator.
-   * @param rhs
-   * @return
-   */
-  bool operator<(const ContainerConfiguration &rhs) const {
-    return std::tie(container, cellSizeFactor) < std::tie(rhs.container, rhs.cellSizeFactor);
-  }
+  auto operator<=>(const ContainerConfiguration &) const = default;
 
   /**
    * String representation of the configuration.
-   * @return
+   * @return Human-readable string representation.
    */
   [[nodiscard]] std::string toString() const {
     return "{Container: " + container.to_string() + " , CellSizeFactor: " + std::to_string(cellSizeFactor) + "}";
@@ -178,7 +261,7 @@ struct ContainerConfiguration {
    * Short string representation of the container configuration that is safe for test names.
    *
    * @note All "-" and "." are replaced with "_" so the result is safe to use as (part of) a test name.
-   * @return
+   * @return Test-name-safe string representation.
    */
   [[nodiscard]] std::string toShortString() const {
     std::string shortString = container.to_string() + "_csf_" + std::to_string(cellSizeFactor);
@@ -205,9 +288,9 @@ struct ContainerConfiguration {
 
 /**
  * Stream operator for ContainerConfiguration.
- * @param os
- * @param configuration
- * @return
+ * @param os Output stream.
+ * @param configuration Configuration to format.
+ * @return Reference to os.
  */
 inline std::ostream &operator<<(std::ostream &os, const ContainerConfiguration &configuration) {
   return os << configuration.toString();
@@ -223,17 +306,15 @@ inline std::ostream &operator<<(std::ostream &os, const ContainerConfiguration &
  */
 inline std::set<ContainerConfiguration> generateAllValidContainerConfigurations(
     const std::set<autopas::ContainerOption> &allowedContainerOptions = autopas::ContainerOption::getAllOptions(),
-    const std::set<double> &allowedCellSizeFactors = {0.5, 1.0, 1.5}) {
+    const std::set<double> &allowedCellSizeFactors = testingHelpers::internal::defaultCellSizeFactors()) {
   std::set<ContainerConfiguration> containerConfigs;
-  const auto &super1CSFContainers = autopas::compatibleCSFs::allContainersSupportingSuper1CSF();
-  const auto &sub1CSFContainers = autopas::compatibleCSFs::allContainersSupportingSub1CSF();
   for (const auto &containerOption : allowedContainerOptions) {
     for (const auto csf : allowedCellSizeFactors) {
-      if ((csf > 1.0 and not super1CSFContainers.contains(containerOption)) or
-          (csf < 1.0 and not sub1CSFContainers.contains(containerOption))) {
-        continue;
+      const ContainerConfiguration containerConfig{containerOption, csf};
+      // Keep this container configuration only if at least one valid full configuration exists for it.
+      if (containerConfig.generateFullConfig(std::nullopt, /*throwIfNone*/ false).has_value()) {
+        containerConfigs.insert(containerConfig);
       }
-      containerConfigs.insert(ContainerConfiguration{containerOption, csf});
     }
   }
   return containerConfigs;
