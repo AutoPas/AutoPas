@@ -763,6 +763,84 @@ class AutoPas {
   void setMaxEvidence(unsigned int maxEvidence) { _tuningStrategyFactoryInfo.maxEvidence = maxEvidence; }
 
   /**
+   * Get the seed for stochastic tuning strategies
+   * @return
+   */
+  [[nodiscard]] unsigned long getTuningStrategySeed() const { return _tuningStrategyFactoryInfo.tuningStrategySeed; }
+
+  /**
+   * Set the seed for stochastic tuning strategies. If 0, a non-deterministic seed is used.
+   * @param tuningStrategySeed
+   */
+  void setTuningStrategySeed(unsigned long tuningStrategySeed) {
+    _tuningStrategyFactoryInfo.tuningStrategySeed = tuningStrategySeed;
+  }
+
+  /**
+   * Get the initial temperature for simulated annealing
+   * @return
+   */
+  [[nodiscard]] double getSimulatedAnnealingInitialTemperature() const {
+    return _tuningStrategyFactoryInfo.saInitialTemperature;
+  }
+
+  /**
+   * Set the initial temperature for simulated annealing
+   * @param saInitialTemperature
+   */
+  void setSimulatedAnnealingInitialTemperature(double saInitialTemperature) {
+    _tuningStrategyFactoryInfo.saInitialTemperature = saInitialTemperature;
+  }
+
+  /**
+   * Get the end temperature for simulated annealing
+   * @return
+   */
+  [[nodiscard]] double getSimulatedAnnealingEndTemperature() const {
+    return _tuningStrategyFactoryInfo.saEndTemperature;
+  }
+
+  /**
+   * Set the end temperature for simulated annealing
+   * @param saEndTemperature
+   */
+  void setSimulatedAnnealingEndTemperature(double saEndTemperature) {
+    _tuningStrategyFactoryInfo.saEndTemperature = saEndTemperature;
+  }
+
+  /**
+   * Get the exclusion factor for simulated annealing
+   * @return
+   */
+  [[nodiscard]] double getSimulatedAnnealingExclusionFactor() const {
+    return _tuningStrategyFactoryInfo.saExclusionFactor;
+  }
+
+  /**
+   * Set the exclusion factor for simulated annealing
+   * @param saExclusionFactor
+   */
+  void setSimulatedAnnealingExclusionFactor(double saExclusionFactor) {
+    _tuningStrategyFactoryInfo.saExclusionFactor = saExclusionFactor;
+  }
+
+  /**
+   * Get the level change variance for simulated annealing
+   * @return
+   */
+  [[nodiscard]] double getSimulatedAnnealingLevelChangeVariance() const {
+    return _tuningStrategyFactoryInfo.saLevelChangeVariance;
+  }
+
+  /**
+   * Set the level change variance for simulated annealing
+   * @param saLevelChangeVariance
+   */
+  void setSimulatedAnnealingLevelChangeVariance(double saLevelChangeVariance) {
+    _tuningStrategyFactoryInfo.saLevelChangeVariance = saLevelChangeVariance;
+  }
+
+  /**
    * Get the range for the optimum in which has to be to be tested
    * @return
    */
