@@ -416,9 +416,9 @@ TEST_P(AutoPasConfigEndToEndTest, configTest) {
     if (scenario.skipDirectSum and config.container == autopas::ContainerOption::directSum) {
       continue;
     }
-    // Todo: Remove this when the AxilrodTeller functor implements SoA
+    // Todo: Remove this when a triwise functor supports vectorization patterns (e.g., ATMFunctorHWY)
     if (interactionType == autopas::InteractionTypeOption::triwise and
-        config.dataLayout == autopas::DataLayoutOption::soa) {
+        config.vecPattern != autopas::VectorizationPatternOption::NA) {
       continue;
     }
     SCOPED_TRACE(config.toShortString(false));
