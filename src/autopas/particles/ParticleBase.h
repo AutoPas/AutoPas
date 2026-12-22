@@ -26,10 +26,10 @@ namespace autopas {
  *
  * If a different Particle class should be used with AutoPas this class must be used as a base to build your own
  * Particle class.
- * @tparam floatType Floating point type to be used for the SoAs.
- * @tparam idType Integer type to be used for IDs.
+ * @tparam float_T Floating point type to be used for the SoAs.
+ * @tparam id_T Integer type to be used for IDs.
  */
-template <typename floatType, typename idType>
+template <typename float_T, typename id_T>
 class ParticleBase {
  public:
   ParticleBase()
@@ -52,7 +52,7 @@ class ParticleBase {
    * @param id Id of the particle.
    * @param ownershipState OwnershipState of the particle (can be either owned, halo, or dummy)
    */
-  ParticleBase(const std::array<double, 3> &r, const std::array<double, 3> &v, idType id,
+  ParticleBase(const std::array<double, 3> &r, const std::array<double, 3> &v, id_T id,
                OwnershipState ownershipState = OwnershipState::owned)
       : _r(r),
         _v(v),
@@ -75,29 +75,29 @@ class ParticleBase {
   /**
    * Particle position as 3D coordinates.
    */
-  std::array<floatType, 3> _r;
+  std::array<float_T, 3> _r;
 
 #ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
   /**
    * Particle position during last rebuild as 3D coordinates.
    */
-  std::array<floatType, 3> _rAtRebuild;
+  std::array<float_T, 3> _rAtRebuild;
 #endif
 
   /**
    * Particle velocity as 3D vector.
    */
-  std::array<floatType, 3> _v;
+  std::array<float_T, 3> _v;
 
   /**
    * Force the particle experiences as 3D vector.
    */
-  std::array<floatType, 3> _f;
+  std::array<float_T, 3> _f;
 
   /**
    * Particle id.
    */
-  idType _id;
+  id_T _id;
 
   /**
    * Defines the state of the ownership of the particle.
@@ -146,13 +146,13 @@ class ParticleBase {
    * Get the id of the particle
    * @return id
    */
-  idType getID() const { return _id; }
+  id_T getID() const { return _id; }
 
   /**
    * Set the id of the particle
    * @param id id
    */
-  void setID(idType id) { _id = id; }
+  void setID(id_T id) { _id = id; }
 
   /**
    * Get the position of the particle
@@ -322,21 +322,20 @@ class ParticleBase {
   /**
    * Floating Point Type used for this particle
    */
-  using ParticleSoAFloatPrecision = floatType;
+  using ParticleSoAFloatPrecision = float_T;
 
   /**
    * Id Type used for this particle
    */
-  using ParticleIdType = idType;
+  using ParticleIdType = id_T;
 
   /**
    * The type for the soa storage.
    * owned is currently used as a floatType to ease calculations within the functors.
    */
-  using SoAArraysType =
-      typename autopas::utils::SoAType<ParticleBase<floatType, idType> *, idType /*id*/, floatType /*x*/,
-                                       floatType /*y*/, floatType /*z*/, floatType /*fx*/, floatType /*fy*/,
-                                       floatType /*fz*/, OwnershipState /*ownershipState*/>::Type;
+  using SoAArraysType = typename autopas::utils::SoAType<ParticleBase<float_T, id_T> *, id_T /*id*/, float_T /*x*/,
+                                                         float_T /*y*/, float_T /*z*/, float_T /*fx*/, float_T /*fy*/,
+                                                         float_T /*fz*/, OwnershipState /*ownershipState*/>::Type;
 
   /**
    * Non-const getter for the pointer of this object.
@@ -434,8 +433,8 @@ class ParticleBase {
  * @param particle
  * @return String representation.
  */
-template <typename floatType, typename idType>
-std::ostream &operator<<(std::ostream &os, const ParticleBase<floatType, idType> &particle) {
+template <typename float_T, typename id_T>
+std::ostream &operator<<(std::ostream &os, const ParticleBase<float_T, id_T> &particle) {
   using utils::ArrayUtils::operator<<;
   os << "Particle"
      << "\nID      : " << particle._id << "\nPosition: " << particle._r << "\nVelocity: " << particle._v
