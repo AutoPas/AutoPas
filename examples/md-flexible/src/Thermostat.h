@@ -5,18 +5,42 @@
  */
 
 #pragma once
+#include <array>
 #include <cstdlib>
+#include <optional>
 
 #include "TypeDefinitions.h"
 #include "autopas/AutoPasDecl.h"
 #include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/WrapMPI.h"
 #include "autopas/utils/WrapOpenMP.h"
+#include "autopas/utils/inBox.h"
 
 /**
  * Thermostat to adjust the Temperature of the Simulation.
  */
 namespace Thermostat {
+
+/**
+ * Optional axis-aligned bounding box restricting where the thermostat is applied.
+ */
+struct BoxRegion {
+  std::array<double, 3> boxMin{};
+  std::array<double, 3> boxMax{};
+};
+
+/**
+ * Returns true if the position is inside the optional region (or if no region is set).
+ * @param pos Particle position.
+ * @param region Optional axis-aligned box region.
+ * @return True if the particle should be affected by the thermostat.
+ */
+inline bool isInRegion(const std::array<double, 3> &pos, const std::optional<BoxRegion> &region) {
+  if (not region.has_value()) {
+    return true;
+  }
+  return autopas::utils::inBox(pos, region->boxMin, region->boxMax);
+}
 /**
  * Calculates temperature of system.
  * Assuming dimension-less units and Boltzmann constant = 1.
@@ -69,11 +93,13 @@ double calcTemperature(const AutoPasTemplate &autopas, ParticlePropertiesLibrary
  * @tparam ParticlePropertiesLibraryTemplate Type of ParticlePropertiesLibrary Object (no pointer)
  * @param autopas
  * @param particlePropertiesLibrary
+ * @param region Optional axis-aligned box region restricting included particles.
  * @return map of: particle typeID -> temperature for this type
  */
 template <class AutoPasTemplate, class ParticlePropertiesLibraryTemplate>
 auto calcTemperatureComponent(const AutoPasTemplate &autopas,
-                              ParticlePropertiesLibraryTemplate &particlePropertiesLibrary) {
+                              ParticlePropertiesLibraryTemplate &particlePropertiesLibrary,
+                              const std::optional<BoxRegion> &region = std::nullopt) {
   using autopas::utils::ArrayMath::dot;
   using namespace autopas::utils::ArrayMath::literals;
 
@@ -104,6 +130,9 @@ auto calcTemperatureComponent(const AutoPasTemplate &autopas,
     }
     // parallel iterators
     for (auto iter = autopas.begin(); iter.isValid(); ++iter) {
+      if (not isInRegion(iter->getR(), region)) {
+        continue;
+      }
       const auto &vel = iter->getV();
       kineticEnergyMul2MapThread.at(iter->getTypeId()) +=
           particlePropertiesLibrary.getMolMass(iter->getTypeId()) * dot(vel, vel);
@@ -142,6 +171,10 @@ auto calcTemperatureComponent(const AutoPasTemplate &autopas,
   auto kineticEnergyMapIter = kineticEnergyMul2Map.begin();
   auto numParticleMapIter = numParticleMap.begin();
   for (int typeID = 0; typeID < numberComponents; ++typeID, ++kineticEnergyMapIter, ++numParticleMapIter) {
+    if (numParticleMapIter->second == 0ul) {
+      kineticEnergyMapIter->second = 0.;
+      continue;
+    }
     // The calculation below assumes that the Boltzmann constant is 1.
     kineticEnergyMapIter->second /= static_cast<double>(numParticleMapIter->second) * degreesOfFreedom;
   }
@@ -225,15 +258,17 @@ void addBrownianMotion(AutoPasTemplate &autopas, ParticlePropertiesLibraryTempla
  * @param particlePropertiesLibrary
  * @param targetTemperature
  * @param deltaTemperature Maximum temperature change.
+ * @param region Optional axis-aligned box region restricting where the thermostat is applied.
  */
 template <class AutoPasTemplate, class ParticlePropertiesLibraryTemplate>
 void apply(AutoPasTemplate &autopas, ParticlePropertiesLibraryTemplate &particlePropertiesLibrary,
-           const double targetTemperature, const double deltaTemperature) {
+           const double targetTemperature, const double deltaTemperature,
+           const std::optional<BoxRegion> &region = std::nullopt) {
   using namespace autopas::utils::ArrayMath::literals;
 
   AutoPasLog(DEBUG, "Applying Thermostat");
 
-  const auto currentTemperatureMap = calcTemperatureComponent(autopas, particlePropertiesLibrary);
+  const auto currentTemperatureMap = calcTemperatureComponent(autopas, particlePropertiesLibrary, region);
 
   // make sure we work with a positive delta
   const double absoluteDeltaTemperature = std::abs(deltaTemperature);
@@ -241,6 +276,12 @@ void apply(AutoPasTemplate &autopas, ParticlePropertiesLibraryTemplate &particle
   std::remove_const_t<decltype(currentTemperatureMap)> scalingMap;
 
   for (const auto &[particleTypeID, currentTemperature] : currentTemperatureMap) {
+    // Guard against empty regions or zero-temperature particles to avoid NaN / inf scaling.
+    if (currentTemperature <= 0.) {
+      scalingMap[particleTypeID] = 1.;
+      AutoPasLog(DEBUG, "Skipping thermostat scaling for typeID {} (current temperature <= 0)", particleTypeID);
+      continue;
+    }
     // If the current temperature is within absoluteDeltaTemperature of target temperature,
     //      set immediate target temperature to target temperature.
     //
@@ -260,13 +301,16 @@ void apply(AutoPasTemplate &autopas, ParticlePropertiesLibraryTemplate &particle
   }
 
   // Scale velocities (and angular velocities) with the scaling map
-  AUTOPAS_OPENMP(parallel default(none) shared(autopas, scalingMap))
+  AUTOPAS_OPENMP(parallel default(none) shared(autopas, scalingMap, region))
   for (auto iter = autopas.begin(); iter.isValid(); ++iter) {
+    if (not isInRegion(iter->getR(), region)) {
+      continue;
+    }
     iter->setV(iter->getV() * scalingMap[iter->getTypeId()]);
 #if MD_FLEXIBLE_MODE == MULTISITE
     iter->setAngularVel(iter->getAngularVel() * scalingMap[iter->getTypeId()]);
 #endif
   }
-  const auto currentTemperatures = calcTemperatureComponent(autopas, particlePropertiesLibrary);
+  const auto currentTemperatures = calcTemperatureComponent(autopas, particlePropertiesLibrary, region);
 }
 }  // namespace Thermostat

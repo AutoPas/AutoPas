@@ -209,3 +209,79 @@ INSTANTIATE_TEST_SUITE_P(Generated, ThermostatTest,
                          // tuple (initialTemperature, targetTemperature, deltaTemperature)
                          ::testing::Values(std::tuple(1., 2., .3), std::tuple(1., 2., .5), std::tuple(2., 1., -.3),
                                            std::tuple(2., 1., -.5)));
+
+/**
+ * Tests that the regional thermostat only scales velocities of particles inside boxMin/boxMax
+ * and leaves all particles outside unchanged.
+ */
+TEST_F(ThermostatTest, RegionalThermostatOnlyScalesInsideBox) {
+  ParticleType dummyMolecule;
+  dummyMolecule.setV({1., 0., 0.});
+  initContainer(_autopas, dummyMolecule, {10, 10, 10});
+
+  const Thermostat::BoxRegion region{.boxMin = {0., 0., 0.}, .boxMax = {5., 10., 10.}};
+  constexpr double targetTemperature = 4.0;
+
+  const auto tempBeforeInside = Thermostat::calcTemperatureComponent(_autopas, _particlePropertiesLibrary, region);
+  EXPECT_GT(tempBeforeInside.at(0), 0.);
+
+  Thermostat::apply(_autopas, _particlePropertiesLibrary, targetTemperature, std::numeric_limits<double>::max(),
+                    region);
+
+  const auto tempAfterInside = Thermostat::calcTemperatureComponent(_autopas, _particlePropertiesLibrary, region);
+  EXPECT_NEAR(tempAfterInside.at(0), targetTemperature, 1e-12);
+
+  size_t insideCount = 0;
+  size_t outsideCount = 0;
+  for (auto iter = _autopas.begin(); iter.isValid(); ++iter) {
+    if (Thermostat::isInRegion(iter->getR(), region)) {
+      ++insideCount;
+      EXPECT_GT(iter->getV()[0], 1.);
+    } else {
+      ++outsideCount;
+      EXPECT_DOUBLE_EQ(iter->getV()[0], 1.);
+      EXPECT_DOUBLE_EQ(iter->getV()[1], 0.);
+      EXPECT_DOUBLE_EQ(iter->getV()[2], 0.);
+    }
+  }
+  EXPECT_GT(insideCount, 0ul);
+  EXPECT_GT(outsideCount, 0ul);
+}
+
+/**
+ * Tests that an empty thermostat region does not produce NaN or modify any particle velocities.
+ */
+TEST_F(ThermostatTest, RegionalThermostatEmptyRegionIsSafe) {
+  ParticleType dummyMolecule;
+  dummyMolecule.setV({2., 0., 0.});
+  initContainer(_autopas, dummyMolecule, {6, 6, 6});
+
+  const Thermostat::BoxRegion emptyRegion{.boxMin = {50., 50., 50.}, .boxMax = {60., 60., 60.}};
+  const auto tempMap = Thermostat::calcTemperatureComponent(_autopas, _particlePropertiesLibrary, emptyRegion);
+  EXPECT_DOUBLE_EQ(tempMap.at(0), 0.);
+
+  Thermostat::apply(_autopas, _particlePropertiesLibrary, 5.0, std::numeric_limits<double>::max(), emptyRegion);
+
+  for (auto iter = _autopas.begin(); iter.isValid(); ++iter) {
+    EXPECT_DOUBLE_EQ(iter->getV()[0], 2.);
+    EXPECT_DOUBLE_EQ(iter->getV()[1], 0.);
+    EXPECT_DOUBLE_EQ(iter->getV()[2], 0.);
+  }
+}
+
+/**
+ * Tests that a region with zero-temperature particles skips scaling instead of producing inf/NaN.
+ */
+TEST_F(ThermostatTest, RegionalThermostatZeroTemperatureIsSafe) {
+  ParticleType dummyMolecule;
+  dummyMolecule.setV({0., 0., 0.});
+  initContainer(_autopas, dummyMolecule, {6, 6, 6});
+
+  const Thermostat::BoxRegion region{.boxMin = {0., 0., 0.}, .boxMax = {3., 6., 6.}};
+  Thermostat::apply(_autopas, _particlePropertiesLibrary, 5.0, std::numeric_limits<double>::max(), region);
+
+  for (auto iter = _autopas.begin(); iter.isValid(); ++iter) {
+    EXPECT_TRUE(std::isfinite(iter->getV()[0]));
+    EXPECT_DOUBLE_EQ(iter->getV()[0], 0.);
+  }
+}
