@@ -112,6 +112,13 @@ class Functor {
   static constexpr bool supportsSoASorting = false;
 
   /**
+   * Whether this functor applies the scaling cutoff: the cutoff of each particle pair is the cutoff times the mean size
+   * of the two particles (see ParticleBase::getSize()). AutoPas::computeInteractions() throws if the scaling cutoff is
+   * enabled (see AutoPas::setUseScalingCutoff()) but the functor sets this to false.
+   */
+  static constexpr bool supportsScalingCutoff = false;
+
+  /**
    * Copies the AoS data of the given cell in the given soa.
    *
    * @param cell Cell from where the data is loaded.

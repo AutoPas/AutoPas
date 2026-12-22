@@ -7,8 +7,10 @@
 
 #pragma once
 
+#include <memory>
 #include <vector>
 
+#include "ParticlePropertiesLibrary.h"
 #include "autopas/particles/ParticleDefinitions.h"
 #include "autopas/utils/ExceptionHandler.h"
 
@@ -190,10 +192,24 @@ class MoleculeLJ : public autopas::ParticleBaseFP64 {
   void setTypeId(size_t typeId);
 
   /**
+   * Get the size of the particle: the Lennard-Jones sigma of its type, read from the ParticlePropertiesLibrary set via
+   * setParticlePropertiesLibrary(). Without one, this is the default size of ParticleBase.
+   * @return sigma of the particle's type
+   */
+  [[nodiscard]] double getSize() const override;
+
+  /**
    * Creates a string containing all data of the particle.
    * @return String representation.
    */
   [[nodiscard]] std::string toString() const override;
+
+  /**
+   * Set the particle properties library from which getSize() reads the sigma of each particle type.
+   * @param particlePropertiesLibrary Shared pointer to the particle properties library.
+   */
+  static void setParticlePropertiesLibrary(
+      const std::shared_ptr<const ParticlePropertiesLibrary<>> &particlePropertiesLibrary);
 
  protected:
   /**
@@ -209,6 +225,11 @@ class MoleculeLJ : public autopas::ParticleBaseFP64 {
    * Old Force of the particle experiences as 3D vector.
    */
   std::array<double, 3> _oldF = {0., 0., 0.};
+
+  /**
+   * A static reference to the particle properties library, so that the sigma of particles can be used in getSize().
+   */
+  static std::shared_ptr<const ParticlePropertiesLibrary<>> _particlePropertiesLibrary;
 };
 
 }  // namespace mdLib

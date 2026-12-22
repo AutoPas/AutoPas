@@ -74,7 +74,7 @@ void AutoPas<Particle_T>::init() {
   // Don't modify _allowedCellSizeFactors to preserve the initial (type) information.
   const auto cellSizeFactors = [&]() -> NumberSetFinite<double> {
     if (const auto *csfIntervalPtr = dynamic_cast<NumberInterval<double> *>(_allowedCellSizeFactors.get())) {
-      const auto interactionLength = _logicHandlerInfo.cutoff * _logicHandlerInfo.verletSkin;
+      const auto interactionLength = _logicHandlerInfo.getMaxCutoff() * _logicHandlerInfo.verletSkin;
       const auto boxLengthX = _logicHandlerInfo.boxMax[0] - _logicHandlerInfo.boxMin[0];
       return {SearchSpaceGenerators::calculateRelevantCsfs(*csfIntervalPtr, interactionLength, boxLengthX)};
     } else {
@@ -122,6 +122,12 @@ bool AutoPas<Particle_T>::computeInteractions(Functor *f) {
   if (f->getCutoff() > this->getCutoff()) {
     utils::ExceptionHandler::exception("Functor cutoff ({}) must not be larger than container cutoff ({})",
                                        f->getCutoff(), this->getCutoff());
+  }
+  if constexpr (not Functor::supportsScalingCutoff) {
+    if (_logicHandlerInfo.useScalingCutoff) {
+      utils::ExceptionHandler::exception("The scaling cutoff is enabled, but functor {} does not support it.",
+                                         f->getName());
+    }
   }
 
   if constexpr (utils::isPairwiseFunctor<Functor>()) {

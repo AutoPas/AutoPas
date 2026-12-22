@@ -248,6 +248,40 @@ TEST_F(ParticlePropertiesLibraryTest, LennardJonesTestShiftGivesCorrectEnergyAtC
 }
 
 /**
+ * Tests that with scaleCutoffBySigma, the mixed shift6 is computed for the cutoff times the mixed sigma. Then
+ * sigma / pairCutoff = 1 / cutoff for every pair, so shift6 = epsilon24 * (cutoff^-6 - cutoff^-12).
+ */
+TEST_F(ParticlePropertiesLibraryTest, LennardJonesMixingScaledCutoffTest) {
+  const double cutoff = 2.5;
+  EXPECT_FALSE((ParticlePropertiesLibrary<double, unsigned int>{cutoff}.getScaleCutoffBySigma()));
+
+  std::shared_ptr<ParticlePropertiesLibrary<double, unsigned int>> PPL =
+      std::make_shared<ParticlePropertiesLibrary<double, unsigned int>>(cutoff, /*scaleCutoffBySigma*/ true);
+  EXPECT_TRUE(PPL->getScaleCutoffBySigma());
+
+  PPL->addSiteType(0, 1.);
+  PPL->addLJParametersToSite(0, 0.6, 1.2);
+  PPL->addSiteType(1, 1.);
+  PPL->addLJParametersToSite(1, 0.7, 1.4);
+  PPL->addSiteType(2, 1.);
+  PPL->addLJParametersToSite(2, 1., 1.);
+  PPL->calculateMixingCoefficients();
+
+  const double cutoffPow6 = std::pow(cutoff, 6);
+  for (unsigned int i = 0; i < PPL->getNumberRegisteredSiteTypes(); i++) {
+    for (unsigned int j = 0; j < PPL->getNumberRegisteredSiteTypes(); j++) {
+      const auto epsilon24 = PPL->getMixing24Epsilon(i, j);
+      const auto sigmaSquared = PPL->getMixingSigmaSquared(i, j);
+      EXPECT_DOUBLE_EQ(PPL->getMixingShift6(i, j),
+                       PPL->calcShift6(epsilon24, sigmaSquared, cutoff * cutoff * sigmaSquared))
+          << "i=" << i << " j=" << j;
+      EXPECT_NEAR(PPL->getMixingShift6(i, j), epsilon24 * (1. / cutoffPow6 - 1. / (cutoffPow6 * cutoffPow6)), 1e-12)
+          << "i=" << i << " j=" << j;
+    }
+  }
+}
+
+/**
  * Tests that getting the Lennard-Jones mixing data works correctly and that the mixing rules applied in PPL are
  * correct. In addition, tests that all of the mixing data getters are consistent with each other.
  */

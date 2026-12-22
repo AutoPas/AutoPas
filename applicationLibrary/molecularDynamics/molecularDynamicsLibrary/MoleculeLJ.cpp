@@ -17,6 +17,20 @@ void MoleculeLJ::setOldF(const std::array<double, 3> &oldForce) { _oldF = oldFor
 size_t MoleculeLJ::getTypeId() const { return _typeId; }
 void MoleculeLJ::setTypeId(size_t typeId) { _typeId = typeId; }
 
+std::shared_ptr<const ParticlePropertiesLibrary<>> MoleculeLJ::_particlePropertiesLibrary = nullptr;
+
+void MoleculeLJ::setParticlePropertiesLibrary(
+    const std::shared_ptr<const ParticlePropertiesLibrary<>> &particlePropertiesLibrary) {
+  _particlePropertiesLibrary = particlePropertiesLibrary;
+}
+
+double MoleculeLJ::getSize() const {
+  if (_particlePropertiesLibrary == nullptr) {
+    return autopas::ParticleBaseFP64::getSize();
+  }
+  return _particlePropertiesLibrary->getSigma(_typeId);
+}
+
 std::string MoleculeLJ::toString() const {
   using autopas::utils::ArrayUtils::operator<<;
   std::ostringstream text;

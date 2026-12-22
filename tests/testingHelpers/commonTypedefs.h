@@ -50,15 +50,22 @@ using MTriwiseFunctor = MockTriwiseFunctor<ParticleFP64>;
  */
 template <bool applyShift = false, bool useMixing = false,
           autopas::FunctorN3Modes useNewton3 = autopas::FunctorN3Modes::Both, bool calculateGlobals = false,
-          bool countFLOPs = false, bool relevantForTuning = true>
-using LJFunctorType =
-    mdLib::LJFunctorHWY<Molecule, applyShift, useMixing, useNewton3, calculateGlobals, countFLOPs, relevantForTuning>;
+          bool countFLOPs = false, bool relevantForTuning = true, bool scalingCutoff = false>
+using LJFunctorType = mdLib::LJFunctorHWY<Molecule, applyShift, useMixing, useNewton3, calculateGlobals, countFLOPs,
+                                          relevantForTuning, scalingCutoff>;
 
 /**
  * Helper alias for specialization of LJFunctorType with globals and shift enabled but mixing disabled.
  */
 using LJFunctorGlobals = LJFunctorType</* shifting */ true, /*mixing*/ false, autopas::FunctorN3Modes::Both,
                                        /*globals*/ true>;
+
+/**
+ * Helper alias for specialization of LJFunctorType with globals, shift, mixing, and the scaling cutoff enabled.
+ */
+using LJFunctorGlobalsScalingCutoff =
+    LJFunctorType</* shifting */ true, /*mixing*/ true, autopas::FunctorN3Modes::Both, /*globals*/ true,
+                  /*countFLOPs*/ false, /*relevantForTuning*/ true, /*scalingCutoff*/ true>;
 
 /**
  * Helper alias for the Axilrod-Teller-Muto functor with globals enabled but mixing disabled.

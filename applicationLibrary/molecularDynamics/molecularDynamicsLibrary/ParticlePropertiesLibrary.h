@@ -30,8 +30,11 @@ class ParticlePropertiesLibrary {
   /**
    * Constructor
    * @param cutoff Cutoff for the Potential
+   * @param scaleCutoffBySigma If true, the Lennard-Jones cutoff of each pair of site types is the cutoff times their
+   * mixed sigma, and the mixed shift is computed for that cutoff.
    */
-  explicit ParticlePropertiesLibrary(const double cutoff) : _cutoff(cutoff) {}
+  explicit ParticlePropertiesLibrary(const double cutoff, const bool scaleCutoffBySigma = false)
+      : _cutoff(cutoff), _scaleCutoffBySigma(scaleCutoffBySigma) {}
 
   /**
    * Copy Constructor.
@@ -137,6 +140,12 @@ class ParticlePropertiesLibrary {
    * @return sigma_i
    */
   floatType getSigma(intType i) const;
+
+  /**
+   * Whether the Lennard-Jones cutoff of each pair of site types is the cutoff times their mixed sigma.
+   * @return
+   */
+  [[nodiscard]] bool getScaleCutoffBySigma() const { return _scaleCutoffBySigma; }
 
   /**
    * Getter for the site's nu.
@@ -302,6 +311,7 @@ class ParticlePropertiesLibrary {
   intType _numRegisteredSiteTypes{0};
   intType _numRegisteredMolTypes{0};
   const double _cutoff;
+  const bool _scaleCutoffBySigma;
 
   std::vector<floatType> _epsilons;
   std::vector<floatType> _sigmas;
@@ -466,7 +476,8 @@ void ParticlePropertiesLibrary<floatType, intType>::calculateMixingCoefficients(
         _computedLJMixingData[globalIndex].sigmaSquared = sigmaSquared;
 
         // shift6
-        const floatType shift6 = calcShift6(epsilon24, sigmaSquared, cutoffSquared);
+        const floatType pairCutoffSquared = _scaleCutoffBySigma ? cutoffSquared * sigmaSquared : cutoffSquared;
+        const floatType shift6 = calcShift6(epsilon24, sigmaSquared, pairCutoffSquared);
         _computedLJMixingData[globalIndex].shift6 = shift6;
       }
     }

@@ -78,6 +78,17 @@ constexpr bool calcGlobals =
 #else
     false;
 #endif
+
+/**
+ * If md-flexible is compiled with the scaling cutoff, the cutoff of each particle pair is scaled by the pair's mixed
+ * sigma.
+ */
+constexpr bool scalingCutoff =
+#ifdef MD_FLEXIBLE_SCALING_CUTOFF
+    true;
+#else
+    false;
+#endif
 }  // namespace mdFlexibleTypeDefs
 
 #if defined(MD_FLEXIBLE_FUNCTOR_AUTOVEC)
@@ -123,8 +134,9 @@ using LJFunctorTypeAVX = mdLib::LJFunctorAVX<ParticleType, true, true, autopas::
 #error "Multi-Site Lennard-Jones Functor does not have HWY support!"
 #else
 
-using LJFunctorTypeHWY = mdLib::LJFunctorHWY<ParticleType, true, true, autopas::FunctorN3Modes::Both,
-                                             mdFlexibleTypeDefs::calcGlobals, mdFlexibleTypeDefs::countFLOPs>;
+using LJFunctorTypeHWY =
+    mdLib::LJFunctorHWY<ParticleType, true, true, autopas::FunctorN3Modes::Both, mdFlexibleTypeDefs::calcGlobals,
+                        mdFlexibleTypeDefs::countFLOPs, true, mdFlexibleTypeDefs::scalingCutoff>;
 #endif
 
 #endif

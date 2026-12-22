@@ -79,6 +79,32 @@ There exist some caveats that have to be considered when using multiple functors
   Functors marked as relevant should have a near-identical performance profile, otherwise, the sampling of configurations will be distorted.
   It is recommended, to only mark the most expensive functor as relevant.
 
+## Scaling Cutoff
+By default, every particle pair interacts up to the same cutoff.
+With the scaling cutoff, the cutoff of a pair is instead the cutoff times the mean size of the two particles:
+`cutoff * (i.getSize() + j.getSize()) / 2`.
+This is primarily for DEM particles, where the size can be the radius, so that a cutoff of 2 gives the contact distance of the two particles.
+This may also be used for Lennard-Jones particles with Lorentz-Berthelot mixing, where the size is sigma, so each pair interacts up to `cutoff * sigma_ij`.
+
+To enable it:
+```c++
+autopas.setCutoff(cutoff);              // The multiplier, not an absolute length.
+autopas.setUseScalingCutoff(true);
+autopas.setMaxParticleSize(maxSize);    // Upper bound for getSize() of any particle in the simulation.
+```
+The containers then cover all pairs up to `cutoff * maxSize`, plus the Verlet skin.
+
+This can allow for containers to make optimizations to reduce the hit rate, although currently none support this.
+This can also allow for smart (e.g. machine learning) tuning strategies to factor this into their optimal algorithm predictions.
+
+What the user has to provide:
+- The particle class overrides `ParticleBase::getSize()`. The default size is 1, which gives the plain cutoff.
+- The functor applies the scaled cutoff to every pair, also to pairs of particles with different sizes, and declares
+  this with `static constexpr bool supportsScalingCutoff = true;`.
+  `AutoPas::computeInteractions()` throws if the scaling cutoff is enabled but the functor does not support it.
+
+As an example see [`LJFunctorHWY`](https://github.com/AutoPas/AutoPas/blob/master/applicationLibrary/molecularDynamics/molecularDynamicsLibrary/LJFunctorHWY.h) with the template parameter `scalingCutoff`, and md-flexible compiled with `-DMD_FLEXIBLE_SCALING_CUTOFF=ON`.
+
 ## Related Files and Folders
 - ContainerIterator.h
 - IteratorBehavior.h

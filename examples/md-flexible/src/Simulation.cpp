@@ -165,6 +165,15 @@ Simulation::Simulation(const MDFlexConfig &configuration,
   _autoPasContainer->setBoxMin(_domainDecomposition->getLocalBoxMin());
   _autoPasContainer->setBoxMax(_domainDecomposition->getLocalBoxMax());
   _autoPasContainer->setCutoff(_configuration.cutoff.value);
+  _autoPasContainer->setUseScalingCutoff(mdFlexibleTypeDefs::scalingCutoff);
+  _autoPasContainer->setMaxParticleSize(_configuration.getMaxParticleSize());
+  if constexpr (mdFlexibleTypeDefs::scalingCutoff) {
+    ParticleType::setParticlePropertiesLibrary(_configuration.getParticlePropertiesLibrary());
+    if (rank == 0) {
+      std::cout << "Scaling cutoff enabled: the cutoff of each particle pair is " << _configuration.cutoff.value
+                << " * sigma_ij, at most " << _configuration.getMaxCutoff() << "." << std::endl;
+    }
+  }
   _autoPasContainer->setRelativeOptimumRange(_configuration.relativeOptimumRange.value);
   _autoPasContainer->setMaxTuningPhasesWithoutTest(_configuration.maxTuningPhasesWithoutTest.value);
   _autoPasContainer->setRelativeBlacklistRange(_configuration.relativeBlacklistRange.value);

@@ -264,6 +264,16 @@ class ParticleBase {
   }
 
   /**
+   * Get the size of the Particle. This is used if AutoPas' scaling cutoff is enabled (see
+   * AutoPas::setUseScalingCutoff()), where the actually applied cutoff for a particle pair is considered to be the
+   * cutoff times the mean size of the particles in the pair. In this case, some containers can make optimisations
+   * based on the particle's size. The size must not exceed AutoPas::getMaxParticleSize().
+   * By default, this is 1, but can be overridden to whatever is appropriate for the custom Particle type.
+   * @return floatType size of the Particle
+   */
+  [[nodiscard]] virtual floatType getSize() const { return 1; }
+
+  /**
    * Creates a string containing all data of the particle.
    * @return String representation.
    */

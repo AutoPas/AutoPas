@@ -15,13 +15,7 @@ using ::testing::_;
 using ::testing::AtLeast;
 using ::testing::Return;
 
-void LogicHandlerTest::initLogicHandler() {
-  const autopas::LogicHandlerInfo logicHandlerInfo{
-      .boxMin{0., 0., 0.},
-      .boxMax{10., 10., 10.},
-      .cutoff = 2.5,
-      .verletSkin = 0.5,
-  };
+void LogicHandlerTest::initLogicHandler(const autopas::LogicHandlerInfo &logicHandlerInfo) {
   const autopas::AutoTunerInfo autoTunerInfo{
       .tuningInterval = 10000,
       .maxSamples = 3,
@@ -241,3 +235,22 @@ TEST_F(LogicHandlerTest, testParticleInBufferMoveAcrossPeriodicBoundaryForDynami
          "doesn't affect the container. \n";
 }
 #endif
+
+/**
+ * Tests that with the scaling cutoff, the container covers the cutoff times the maximum particle size, and that without
+ * it, the maximum particle size is ignored.
+ */
+TEST_F(LogicHandlerTest, scalingCutoffSetsContainerCutoff) {
+  for (const bool useScalingCutoff : {false, true}) {
+    initLogicHandler({
+        .boxMin{0., 0., 0.},
+        .boxMax{10., 10., 10.},
+        .cutoff = 2.5,
+        .verletSkin = 0.5,
+        .useScalingCutoff = useScalingCutoff,
+        .maxParticleSize = 1.5,
+    });
+    EXPECT_DOUBLE_EQ(_logicHandler->getContainer().getCutoff(), useScalingCutoff ? 3.75 : 2.5)
+        << "useScalingCutoff: " << useScalingCutoff;
+  }
+}

@@ -23,7 +23,7 @@
 
 RegularGridDecomposition::RegularGridDecomposition(const MDFlexConfig &configuration)
     : _loadBalancerOption(configuration.loadBalancer.value),
-      _cutoffWidth(configuration.cutoff.value),
+      _cutoffWidth(configuration.getMaxCutoff()),
       _skinWidth(configuration.verletSkinRadius.value),
       _rebuildFrequency(configuration.verletRebuildFrequency.value),
       _globalBoxMin(configuration.boxMin.value),

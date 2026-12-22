@@ -169,10 +169,40 @@ TEST_F(AutoPasTest, checkArgumentValidation) {
   EXPECT_ANY_THROW(autoPas.setCutoff(0.0));
   EXPECT_NO_THROW(autoPas.setCutoff(0.5));
 
+  // maximum particle size
+  EXPECT_ANY_THROW(autoPas.setMaxParticleSize(-1.0));
+  EXPECT_ANY_THROW(autoPas.setMaxParticleSize(0.0));
+  EXPECT_NO_THROW(autoPas.setMaxParticleSize(1.5));
+
   // cell size
   EXPECT_ANY_THROW(autoPas.setCellSizeFactor(-5.0));
   EXPECT_ANY_THROW(autoPas.setCellSizeFactor(0.0));
   EXPECT_NO_THROW(autoPas.setCellSizeFactor(0.5));
+}
+
+/**
+ * Tests that with the scaling cutoff enabled, computeInteractions() rejects functors that do not support it and accepts
+ * functors that do.
+ */
+TEST_F(AutoPasTest, scalingCutoffChecksFunctorSupport) {
+  autopas::AutoPas<Molecule> autoPasScaling;
+  autoPasScaling.setBoxMin({0., 0., 0.});
+  autoPasScaling.setBoxMax({10., 10., 10.});
+  autoPasScaling.setCutoff(1.);
+  autoPasScaling.setUseScalingCutoff(true);
+  autoPasScaling.setMaxParticleSize(1.5);
+  autoPasScaling.init();
+
+  LJFunctorGlobals functorWithoutScaling{1.};
+  functorWithoutScaling.setParticleProperties(24., 1.);
+  EXPECT_ANY_THROW(autoPasScaling.computeInteractions(&functorWithoutScaling));
+
+  ParticlePropertiesLibrary<double, size_t> ppl{1., /*scaleCutoffBySigma*/ true};
+  ppl.addSiteType(0, 1.);
+  ppl.addLJParametersToSite(0, 1., 1.5);
+  ppl.calculateMixingCoefficients();
+  LJFunctorGlobalsScalingCutoff functorWithScaling{1., std::ref(ppl)};
+  EXPECT_NO_THROW(autoPasScaling.computeInteractions(&functorWithScaling));
 }
 
 template <typename AP>

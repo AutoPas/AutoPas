@@ -83,6 +83,12 @@ struct Scenario {
    * If true, no DirectSum configurations are tested for this scenario because they would be too expensive.
    */
   bool skipDirectSum;
+  /**
+   * Lennard-Jones sigmas of the particle types for a pairwise test with the scaling cutoff. A particle's type is its id
+   * modulo the number of sigmas. If empty, the scaling cutoff is off and all particles have
+   * AutoPasConfigEndToEndTest::_sigma.
+   */
+  std::vector<double> sigmasScalingCutoff{};
 
   /**
    * Compares all members that define the simulated system.
@@ -90,7 +96,8 @@ struct Scenario {
    * @return
    */
   auto operator<=>(const Scenario &rhs) const {
-    return std::tie(boxMax, density, denseSphere) <=> std::tie(rhs.boxMax, rhs.density, rhs.denseSphere);
+    return std::tie(boxMax, density, denseSphere, sigmasScalingCutoff) <=>
+           std::tie(rhs.boxMax, rhs.density, rhs.denseSphere, rhs.sigmasScalingCutoff);
   }
 
   /**

@@ -15,5 +15,14 @@ class LogicHandlerTest : public AutoPasTestBase {
  public:
   std::unique_ptr<autopas::LogicHandler<Molecule>> _logicHandler;
   std::shared_ptr<autopas::TuningManager> _tuningManager;
-  void initLogicHandler();
+  /**
+   * Creates _tuningManager and _logicHandler with a single arbitrary pairwise configuration.
+   * @param logicHandlerInfo
+   */
+  void initLogicHandler(const autopas::LogicHandlerInfo &logicHandlerInfo = {
+                            .boxMin{0., 0., 0.},
+                            .boxMax{10., 10., 10.},
+                            .cutoff = 2.5,
+                            .verletSkin = 0.5,
+                        });
 };

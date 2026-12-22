@@ -40,6 +40,16 @@ cmake -DMD_FLEXIBLE_MODE=MULTISITE ..
 
 By default, md-flexible is compiled in single-site MD mode.
 
+### Compiling with scaling cutoff
+To scale the cutoff of each particle pair by the pair's mixed sigma, activate `MD_FLEXIBLE_SCALING_CUTOFF` via `cmake`:
+```bash
+cmake -DMD_FLEXIBLE_SCALING_CUTOFF=ON ..
+```
+The `cutoff` in the input file then is a multiple of sigma: a pair interacts up to `cutoff * sigma_ij`, and halos and
+the simulation box use `cutoff` times the largest sigma.
+Only the Highway functor (`Lennard-Jones (12-6) HWY`) supports this, so md-flexible stops with an error for other
+functors, including the Axilrod-Teller-Muto functor.
+
 ### Compiling with MPI
 To use the MPI parallelization of md-flexible activate `MD_FLEXIBLE_USE_MPI` via `cmake`:
 ```bash

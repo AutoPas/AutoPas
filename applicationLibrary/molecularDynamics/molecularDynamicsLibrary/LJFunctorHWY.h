@@ -60,14 +60,17 @@ using VectorizationPattern = autopas::VectorizationPatternOption::Value;
  * @tparam useNewton3 Switch for the functor to support newton3 on, off or both. See FunctorN3Modes for possible values.
  * @tparam calculateGlobals Defines whether the global values are to be calculated (energy, virial).
  * @tparam relevantForTuning Whether the auto-tuner should consider this functor.
- * @tparam countFLOPs counts FLOPs and hitrate. Not implemented for this functor. Please use the AutoVec functor.*/
+ * @tparam countFLOPs counts FLOPs and hitrate. Not implemented for this functor. Please use the AutoVec functor.
+ * @tparam scalingCutoff If set to true, the cutoff of each particle pair is the cutoff times the pair's (mixed) sigma.
+ * With useMixing, this requires a ParticlePropertiesLibrary constructed with scaleCutoffBySigma.*/
 template <class Particle_T, bool applyShift = false, bool useMixing = false,
           autopas::FunctorN3Modes useNewton3 = autopas::FunctorN3Modes::Both, bool calculateGlobals = false,
-          bool countFLOPs = false, bool relevantForTuning = true>
+          bool countFLOPs = false, bool relevantForTuning = true, bool scalingCutoff = false>
 
 class LJFunctorHWY
-    : public autopas::PairwiseFunctor<Particle_T, LJFunctorHWY<Particle_T, applyShift, useMixing, useNewton3,
-                                                               calculateGlobals, countFLOPs, relevantForTuning>> {
+    : public autopas::PairwiseFunctor<Particle_T,
+                                      LJFunctorHWY<Particle_T, applyShift, useMixing, useNewton3, calculateGlobals,
+                                                   countFLOPs, relevantForTuning, scalingCutoff>> {
   using SoAArraysType = Particle_T::SoAArraysType;
 
  public:
@@ -97,6 +100,10 @@ class LJFunctorHWY
     if constexpr (useMixing) {
       if (not _PPLibrary.has_value()) {
         throw std::runtime_error("Mixing is enabled but no ParticlePropertiesLibrary was provided!");
+      }
+      if (_PPLibrary->get().getScaleCutoffBySigma() != scalingCutoff) {
+        throw std::runtime_error(
+            "The scaling cutoff of LJFunctorHWY does not match the ParticlePropertiesLibrary's scaleCutoffBySigma!");
       }
     } else {
       if (_PPLibrary.has_value()) {
@@ -149,7 +156,11 @@ class LJFunctorHWY
     const auto dr = i.getR() - j.getR();
     const double dr2 = autopas::utils::ArrayMath::dot(dr, dr);
 
-    if (dr2 > _cutoffSquareAoS) {
+    auto cutoffSquare = _cutoffSquareAoS;
+    if constexpr (scalingCutoff) {
+      cutoffSquare *= sigmaSquare;
+    }
+    if (dr2 > cutoffSquare) {
       return;
     }
 
@@ -1041,6 +1052,9 @@ class LJFunctorHWY
     const auto dr2 = highway::Add(highway::Add(drX2, drY2), drZ2);
 
     VectorDouble cutoffSquared = highway::Set(tag_double, _cutoffSquareAoS);
+    if constexpr (scalingCutoff) {
+      cutoffSquared = highway::Mul(cutoffSquared, sigmaSquareds);
+    }
 
     const auto dummyMask =
         highway::RebindMask(tag_double, highway::And(highway::Ne(ownedStateI, highway::Zero(tag_long)),
@@ -1186,6 +1200,9 @@ class LJFunctorHWY
     const auto dr2 = highway::Add(highway::Add(drX2, drY2), drZ2);
 
     VectorDouble cutoffSquared = highway::Set(tag_double, _cutoffSquareAoS);
+    if constexpr (scalingCutoff) {
+      cutoffSquared = highway::Mul(cutoffSquared, sigmaSquareds);
+    }
 
     const auto dummyMask =
         highway::RebindMask(tag_double, highway::And(highway::Ne(ownedStateI, highway::Zero(tag_long)),
@@ -1386,6 +1403,11 @@ class LJFunctorHWY
   static constexpr bool supportsSoASorting = true;
 
   /**
+   * @copydoc autopas::Functor::supportsScalingCutoff
+   */
+  static constexpr bool supportsScalingCutoff = scalingCutoff;
+
+  /**
    *
    * @return useMixing
    */
@@ -1480,7 +1502,11 @@ class LJFunctorHWY
     _epsilon24AoS = epsilon24;
     _sigmaSquareAoS = sigmaSquare;
     if constexpr (applyShift) {
-      _shift6AoS = ParticlePropertiesLibrary<double, size_t>::calcShift6(epsilon24, sigmaSquare, _cutoffSquareAoS);
+      auto cutoffSquare = _cutoffSquareAoS;
+      if constexpr (scalingCutoff) {
+        cutoffSquare *= sigmaSquare;
+      }
+      _shift6AoS = ParticlePropertiesLibrary<double, size_t>::calcShift6(epsilon24, sigmaSquare, cutoffSquare);
     } else {
       _shift6AoS = 0.;
     }

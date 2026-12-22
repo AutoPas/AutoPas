@@ -45,5 +45,20 @@ class LogicHandlerInfo {
    * This is currently used in rebuild frequency estimation for dynamic containers.
    */
   double deltaT{0};
+  /**
+   * If true, the cutoff of each particle pair is the cutoff times the mean size of the two particles (see
+   * ParticleBase::getSize()).
+   */
+  bool useScalingCutoff{false};
+  /**
+   * Upper bound for the size of any particle (see ParticleBase::getSize()). Only used if useScalingCutoff is true.
+   */
+  double maxParticleSize{1.};
+
+  /**
+   * Largest cutoff of any particle pair, which the containers have to cover.
+   * @return cutoff * maxParticleSize if useScalingCutoff is true, otherwise cutoff.
+   */
+  [[nodiscard]] double getMaxCutoff() const { return useScalingCutoff ? cutoff * maxParticleSize : cutoff; }
 };
 }  // namespace autopas
