@@ -9,10 +9,11 @@ AutoPas provides three interfaces to do this:
 2. `forEach`-style functions (Experimental, no parallelization yet!).
    Similar to iterators, but prohibit interfering with flow control.
 3. Functor application functions like `AutoPas::computeInteractions()`.
-   Applies the given functor to all particle pairs that are within the cutoff distance.
+   Visits all particle pairs (for pairwise functors) or triplets (for triwise functors) within the cutoff distance.
+   Note that functors may also receive candidate pairs or triplets beyond the cutoff (e.g., within `cutoff + skin` or from remainder buffers) and must perform their own cutoff check.
    
 This documentation page shall primarily focus on the first and slightly touch upon the second point.
-For the third, refer to [`SimulationLoop.md`](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/SimulationLoop.md) for more details.
+For the third, refer to [Simulation Loop](SimulationLoop.md) for more details.
 
 ## Container Iterators
 
@@ -57,7 +58,7 @@ This function also leaves the iterator in a state so that `ContainerIterator::op
 
 ```c++
 for(auto iter = autoPas.begin(); iter != autoPas.end(); ++iter) {
-  autoPas.deleteParticle(iterator);
+  autoPas.deleteParticle(iter);
 }
 ```
 
@@ -65,7 +66,7 @@ for(auto iter = autoPas.begin(); iter != autoPas.end(); ++iter) {
 
 Iterators can be restricted to only return particles of a given ownership type.
 The default is to cover owned and halo particles.
-See [ParticleOwnershipModel.md](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/ParticleOwnershipModel.md) for particle ownership types.
+See [Particle Ownership Model](ParticleOwnershipModel.md) for particle ownership types.
 
 ```c++
 // only iterate owned particles
@@ -140,7 +141,7 @@ For this, multiple member functions are available:
 | `forEachInRegion(Lambda, lowCorner, highCorner, IteratorBehavior)` | Sequential iteration over a given box, same as region iterators. |
 | `forEachInRegionParallel(Lambda, lowCorner, highCorner, IteratorBehavior)` | Parallel iteration over a given box, same as region iterators. |
 
-**Parallel functions currently do NOT YET implement any parallelization and an equivalent to their sequential counterparts!**
+**Parallel functions currently do NOT YET implement any parallelization and are equivalent to their sequential counterparts!**
 
 Here, `Lambda` stands for a function of the signature `(Particle &) -> void`.
 All of those functions also exist in a `const` version with the otherwise same signature.
@@ -165,4 +166,5 @@ autoPas.reduceInRegionParallel([](auto &particle, auto &accumulator) {
 ```
 
 ## Related Files and Folders
-- src/autopas/utils/logging/
+- `src/autopas/iterators/ContainerIterator.h`
+- `src/autopas/options/IteratorBehavior.h`

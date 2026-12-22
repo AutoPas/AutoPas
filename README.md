@@ -16,11 +16,11 @@ Alternatively, you can build the documentation on your own:
 As AutoPas is only a library, it is not able to run simulations by itself.
 We have, however, included a few example proxy applications in the **examples** directory.
 The examples include:
-* [md-flexible](https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible): Molecular dynamics simulations with single centered Lennard-Jones particles.
+* [md-flexible](https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible): Molecular dynamics simulations with single- and multi-site Lennard-Jones and 3-body Axilrod-Teller-Muto potentials.
 * [Smoothed particle hydrodynamics simulations](https://github.com/AutoPas/AutoPas/blob/master/examples/sph)
 
 ## Using AutoPas
-Please look at our [user documentation pages](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc).
+Please look at our [user documentation](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/README.md) (start with the [Quickstart Guide](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/Quickstart.md)).
 
 ## Developing AutoPas
 * Please look at our [contribution guidelines](https://github.com/AutoPas/AutoPas/blob/master/.github/CONTRIBUTING.md).

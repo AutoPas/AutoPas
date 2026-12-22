@@ -50,7 +50,7 @@ To enable the example simulations, run
 ctest -C checkExamples
 ```
 Example tests defined in `CMake` files are disabled by default.
-If you only want to run only those specific to one example, in your build directory, decent into its directory and run the command from above there.
+If you only want to run those specific to one example, in your build directory, descend into its directory and run the command from above there.
 
 ## Debugging Tests
 Many IDEs (e.g., CLion) have integrated support for googletest, and you can debug the tests directly within the IDE.
@@ -96,3 +96,6 @@ make coverage
 After these commands have been executed, a folder named `$BUILD_DIR/coverage` can be found which contains the HTML output. This can be downloaded and viewed in a browser.
 
 ## Related Files and Folders
+- `tests/testAutopas/`
+- `tests/MPIParallelAutoPasTests/`
+- `examples/md-flexible/tests/`
