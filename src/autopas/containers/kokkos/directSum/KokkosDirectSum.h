@@ -147,10 +147,11 @@ class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public Ko
       utils::optRef<typename ContainerIterator<Particle_T, true, false>::ParticleVecType> additionalVectors =
           std::nullopt) override {
 
+    // Data needs to be available on the Host and in AoS format, convertTo takes care of the sync to Host
     _ownedParticles.template convertTo<utils::kokkos::HostExecSpace, false>(DataLayoutOption::aos);
     _haloParticles.template convertTo<utils::kokkos::HostExecSpace, false>(DataLayoutOption::aos);
-    // TODO: implement
-    return {};
+
+    return ContainerIterator<Particle_T, true, false, true>(*this, behavior, additionalVectors);
   }
 
   /**
@@ -188,8 +189,12 @@ class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public Ko
       const std::array<double, 3> &lowerCorner, const std::array<double, 3> &higherCorner, IteratorBehavior behavior,
       utils::optRef<typename ContainerIterator<Particle_T, true, true>::ParticleVecType> additionalVectors =
           std::nullopt) override {
-    // TODO: implement
-    return {};
+
+    // Data needs to be available on the Host and in AoS format, convertTo takes care of the sync to Host
+    _ownedParticles.template convertTo<utils::kokkos::HostExecSpace, false>(DataLayoutOption::aos);
+    _haloParticles.template convertTo<utils::kokkos::HostExecSpace, false>(DataLayoutOption::aos);
+
+    return ContainerIterator<Particle_T, true, true, true>(*this, behavior, additionalVectors, lowerCorner, higherCorner);
   }
 
   /**
