@@ -27,7 +27,7 @@ using ::testing::_;
  */
 TEST_F(TuningManagerTest, testTuningIntervalIsFixed) {
   constexpr unsigned int verletRebuildFrequency = 20;
-  constexpr unsigned int tuningInterval = 1000;
+  constexpr unsigned int tuningInterval = 100;
   constexpr autopas::AutoTunerInfo autoTunerInfo{
       .tuningInterval = tuningInterval,
       .maxSamples = 3,

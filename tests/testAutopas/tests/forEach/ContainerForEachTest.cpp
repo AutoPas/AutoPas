@@ -71,200 +71,77 @@ std::vector<size_t> getExpectedIds(autopas::IteratorBehavior behavior, const std
 }
 
 /**
- * Test forEachInRegionSequential for every possible combination of [containerConfig, useConstIterator,
- * priorForceCalc, behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices.
+ * Tests forEach, forEachParallel, forEachInRegion, and forEachInRegionParallel across all IteratorBehaviors both
+ * before and after computeInteractions() by comparing found particle IDs against expected IDs.
  */
-TEST_P(ContainerForEachTest, testForEachInRegionSequential) {
+TEST_P(ContainerForEachTest, testForEach) {
   using namespace autopas::utils::ArrayMath::literals;
 
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
+  const auto containerConfig = GetParam();
 
   // init autopas and fill it with some particles
   autopas::AutoPas<Molecule> autoPas;
   defaultInit(autoPas, containerConfig);
 
-  auto domainLength = autoPas.getBoxMax() - autoPas.getBoxMin();
+  const auto domainLength = autoPas.getBoxMax() - autoPas.getBoxMin();
   // draw a box around the lower corner of the domain
-  auto searchBoxLengthHalf = domainLength * 0.3;
-  std::array<double, 3> searchBoxMin = autoPas.getBoxMin() - searchBoxLengthHalf;
-  std::array<double, 3> searchBoxMax = autoPas.getBoxMin() + searchBoxLengthHalf;
+  const auto searchBoxLengthHalf = domainLength * 0.3;
+  const std::array<double, 3> searchBoxMin = autoPas.getBoxMin() - searchBoxLengthHalf;
+  const std::array<double, 3> searchBoxMax = autoPas.getBoxMin() + searchBoxLengthHalf;
 
-  auto [particleIDsOwned, particleIDsHalo, particleIDsInBoxOwned, particleIDsInBoxHalo] =
+  const auto [particleIDsOwned, particleIDsHalo, particleIDsInBoxOwned, particleIDsInBoxHalo] =
       ForEachTestHelper::fillContainerAroundBoundary(autoPas, searchBoxMin, searchBoxMax);
 
-  if (priorForceCalc) {
-    // the prior force calculation is partially wanted as this sometimes changes the state of the internal containers.
-    EmptyPairwiseFunctor<Molecule> eFunctor;
-    autoPas.computeInteractions(&eFunctor);
-  }
+  auto checkAll = [&](bool afterForceCalc) {
+    for (const auto behavior : autopas::IteratorBehavior::getMostOptions()) {
+      SCOPED_TRACE(::testing::Message() << (afterForceCalc ? "priorForceCalc" : "noPriorForceCalc") << ", "
+                                        << behavior.to_string());
+      if (behavior & autopas::IteratorBehavior::dummy) {
+        GTEST_FAIL() << "IteratorBehavior::" << behavior
+                     << "  should not be tested through this test!\n"
+                        "Container behavior with dummy particles is not uniform.\n"
+                        "Using forceSequential is not supported.";
+      }
 
-  if (behavior & autopas::IteratorBehavior::dummy) {
-    GTEST_FAIL() << "IteratorBehavior::" << behavior
-                 << "  should not be tested through this test!\n"
-                    "Container behavior with dummy particles is not uniform.\n"
-                    "Using forceSequential is not supported.";
-  }
+      const std::vector<size_t> expectedIDsAll = getExpectedIds(behavior, particleIDsOwned, particleIDsHalo);
+      const std::vector<size_t> expectedIDsRegion =
+          getExpectedIds(behavior, particleIDsInBoxOwned, particleIDsInBoxHalo);
+      ASSERT_THAT(expectedIDsAll, ::testing::Not(::testing::IsEmpty()));
+      ASSERT_THAT(expectedIDsRegion, ::testing::Not(::testing::IsEmpty()));
 
-  std::vector<size_t> expectedIDs = getExpectedIds(behavior, particleIDsInBoxOwned, particleIDsInBoxHalo);
-
-  // sanity check: there should be particles in the expected region
-  ASSERT_THAT(expectedIDs, ::testing::Not(::testing::IsEmpty()));
-
-  // actual test
-  auto bh = behavior;  // necessary for compiler, behavior not detected as variable
-  auto forEachInRegionLambda = [&, bh](auto lambda) {
-    autoPas.forEachInRegion(lambda, searchBoxMin, searchBoxMax, bh);
+      {
+        SCOPED_TRACE("forEach");
+        ForEachTestHelper::forEachParticleTest([&](auto lambda) { autoPas.forEach(lambda, behavior); }, expectedIDsAll);
+      }
+      {
+        SCOPED_TRACE("forEachParallel");
+        ForEachTestHelper::forEachParticleTest([&](auto lambda) { autoPas.forEachParallel(lambda, behavior); },
+                                               expectedIDsAll);
+      }
+      {
+        SCOPED_TRACE("forEachInRegion");
+        ForEachTestHelper::forEachParticleTest(
+            [&](auto lambda) { autoPas.forEachInRegion(lambda, searchBoxMin, searchBoxMax, behavior); },
+            expectedIDsRegion);
+      }
+      {
+        SCOPED_TRACE("forEachInRegionParallel");
+        ForEachTestHelper::forEachParticleTest(
+            [&](auto lambda) { autoPas.forEachInRegionParallel(lambda, searchBoxMin, searchBoxMax, behavior); },
+            expectedIDsRegion);
+      }
+    }
   };
-  ForEachTestHelper::forEachParticleTest(forEachInRegionLambda, expectedIDs);
+
+  checkAll(/*afterForceCalc*/ false);
+
+  // The prior force calculation is wanted as this sometimes changes the state of the internal containers.
+  EmptyPairwiseFunctor<Molecule> eFunctor;
+  autoPas.computeInteractions(&eFunctor);
+
+  checkAll(/*afterForceCalc*/ true);
 }
-
-/**
- * Test forEachSequential for every possible combination of [containerConfig, useConstIterator,
- * priorForceCalc, behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices.
- */
-TEST_P(ContainerForEachTest, testForEachSequential) {
-  using namespace autopas::utils::ArrayMath::literals;
-
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
-
-  // init autopas and fill it with some particles
-  autopas::AutoPas<Molecule> autoPas;
-  defaultInit(autoPas, containerConfig);
-
-  auto domainLength = autoPas.getBoxMax() - autoPas.getBoxMin();
-  // draw a box around the lower corner of the domain
-  auto searchBoxLengthHalf = domainLength * 0.3;
-  std::array<double, 3> searchBoxMin = autoPas.getBoxMin() - searchBoxLengthHalf;
-  std::array<double, 3> searchBoxMax = autoPas.getBoxMin() + searchBoxLengthHalf;
-
-  auto [particleIDsOwned, particleIDsHalo, particleIDsInBoxOwned, particleIDsInBoxHalo] =
-      ForEachTestHelper::fillContainerAroundBoundary(autoPas, searchBoxMin, searchBoxMax);
-
-  if (priorForceCalc) {
-    // the prior force calculation is partially wanted as this sometimes changes the state of the internal containers.
-    EmptyPairwiseFunctor<Molecule> eFunctor;
-    autoPas.computeInteractions(&eFunctor);
-  }
-
-  if (behavior & autopas::IteratorBehavior::dummy) {
-    GTEST_FAIL() << "IteratorBehavior::" << behavior
-                 << "  should not be tested through this test!\n"
-                    "Container behavior with dummy particles is not uniform.\n"
-                    "Using forceSequential is not supported.";
-  }
-
-  std::vector<size_t> expectedIDs = getExpectedIds(behavior, particleIDsOwned, particleIDsHalo);
-
-  // sanity check: there should be particles in the expected region
-  ASSERT_THAT(expectedIDs, ::testing::Not(::testing::IsEmpty()));
-
-  // actual test
-  auto bh = behavior;  // necessary for compiler, behavior not detected as variable
-  auto forEachLambda = [&, bh](auto lambda) { autoPas.forEach(lambda, bh); };
-  ForEachTestHelper::forEachParticleTest(forEachLambda, expectedIDs);
-}
-
-/**
- * Test forEachInRegionParallel for every possible combination of [containerConfig, useConstIterator,
- * priorForceCalc, behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices.
- */
-TEST_P(ContainerForEachTest, testForEachInRegionParallel) {
-  using namespace autopas::utils::ArrayMath::literals;
-
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
-
-  // init autopas and fill it with some particles
-  autopas::AutoPas<Molecule> autoPas;
-  defaultInit(autoPas, containerConfig);
-
-  auto domainLength = autoPas.getBoxMax() - autoPas.getBoxMin();
-  // draw a box around the lower corner of the domain
-  auto searchBoxLengthHalf = domainLength * 0.3;
-  std::array<double, 3> searchBoxMin = autoPas.getBoxMin() - searchBoxLengthHalf;
-  std::array<double, 3> searchBoxMax = autoPas.getBoxMin() + searchBoxLengthHalf;
-
-  auto [particleIDsOwned, particleIDsHalo, particleIDsInBoxOwned, particleIDsInBoxHalo] =
-      ForEachTestHelper::fillContainerAroundBoundary(autoPas, searchBoxMin, searchBoxMax);
-
-  if (priorForceCalc) {
-    // the prior force calculation is partially wanted as this sometimes changes the state of the internal containers.
-    EmptyPairwiseFunctor<Molecule> eFunctor;
-    autoPas.computeInteractions(&eFunctor);
-  }
-
-  if (behavior & autopas::IteratorBehavior::dummy) {
-    GTEST_FAIL() << "IteratorBehavior::" << behavior
-                 << "  should not be tested through this test!\n"
-                    "Container behavior with dummy particles is not uniform.\n"
-                    "Using forceSequential is not supported.";
-  }
-
-  std::vector<size_t> expectedIDs = getExpectedIds(behavior, particleIDsInBoxOwned, particleIDsInBoxHalo);
-
-  // sanity check: there should be particles in the expected region
-  ASSERT_THAT(expectedIDs, ::testing::Not(::testing::IsEmpty()));
-
-  // actual test
-  auto bh = behavior;  // necessary for compiler, behavior not detected as variable
-  auto forEachInRegionLambda = [&, bh](auto lambda) {
-    autoPas.forEachInRegionParallel(lambda, searchBoxMin, searchBoxMax, bh);
-  };
-  ForEachTestHelper::forEachParticleTest(forEachInRegionLambda, expectedIDs);
-}
-
-/**
- * Test forEachParallel for every possible combination of [containerConfig, useConstIterator,
- * priorForceCalc, behavior] by adding found particles indices to list and comparing with 'handmade' expectedIndices.
- */
-TEST_P(ContainerForEachTest, testForEachParallel) {
-  using namespace autopas::utils::ArrayMath::literals;
-
-  auto [containerConfig, useConstIterator, priorForceCalc, behavior] = GetParam();
-
-  // init autopas and fill it with some particles
-  autopas::AutoPas<Molecule> autoPas;
-  defaultInit(autoPas, containerConfig);
-
-  auto domainLength = autoPas.getBoxMax() - autoPas.getBoxMin();
-  // draw a box around the lower corner of the domain
-  auto searchBoxLengthHalf = domainLength * 0.3;
-  std::array<double, 3> searchBoxMin = autoPas.getBoxMin() - searchBoxLengthHalf;
-  std::array<double, 3> searchBoxMax = autoPas.getBoxMin() + searchBoxLengthHalf;
-
-  auto [particleIDsOwned, particleIDsHalo, particleIDsInBoxOwned, particleIDsInBoxHalo] =
-      ForEachTestHelper::fillContainerAroundBoundary(autoPas, searchBoxMin, searchBoxMax);
-
-  if (priorForceCalc) {
-    // the prior force calculation is partially wanted as this sometimes changes the state of the internal containers.
-    EmptyPairwiseFunctor<Molecule> eFunctor;
-    autoPas.computeInteractions(&eFunctor);
-  }
-
-  if (behavior & autopas::IteratorBehavior::dummy) {
-    GTEST_FAIL() << "IteratorBehavior::" << behavior
-                 << "  should not be tested through this test!\n"
-                    "Container behavior with dummy particles is not uniform.\n"
-                    "Using forceSequential is not supported.";
-  }
-
-  std::vector<size_t> expectedIDs = getExpectedIds(behavior, particleIDsOwned, particleIDsHalo);
-
-  // sanity check: there should be particles in the expected region
-  ASSERT_THAT(expectedIDs, ::testing::Not(::testing::IsEmpty()));
-
-  // actual test
-  auto bh = behavior;  // necessary for compiler, behavior not detected as variable
-  auto forEachLambda = [&, bh](auto lambda) { autoPas.forEachParallel(lambda, bh); };
-  ForEachTestHelper::forEachParticleTest(forEachLambda, expectedIDs);
-}
-
-using ::testing::Combine;
-using ::testing::UnorderedElementsAreArray;
-using ::testing::Values;
-using ::testing::ValuesIn;
 
 INSTANTIATE_TEST_SUITE_P(Generated, ContainerForEachTest,
-                         Combine(ValuesIn(generateAllValidContainerConfigurations()),
-                                 /*use const*/ Values(true, false), /*prior force calc*/ Values(true, false),
-                                 ValuesIn(autopas::IteratorBehavior::getMostOptions())),
+                         ::testing::ValuesIn(generateAllValidContainerConfigurations()),
                          ContainerForEachTest::PrintToStringParamName());

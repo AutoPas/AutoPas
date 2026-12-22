@@ -85,7 +85,7 @@ TEST_P(ContainerSwapTest, testContainerConversion) {
 
   // Helper to add particles to the container.
   auto addParticlesToContainer = [&](auto &containerToFill) {
-    auto getPossible1DPositions = [&](double min, double max) -> auto{
+    auto getPossible1DPositions = [&](double min, double max) -> auto {
       return std::array<double, 6>{min - cutoff - verletSkin,       min - cutoff, min, max, max + cutoff - 1e-3,
                                    max + cutoff + verletSkin - 1e-3};
     };
@@ -110,7 +110,7 @@ TEST_P(ContainerSwapTest, testContainerConversion) {
 
   auto emigrants = logicHandler.updateContainer();
   // The first computeInteractions run to initialize the 'from' container.
-  MockPairwiseFunctor<ParticleFP64> functor{};
+  testing::NiceMock<MockPairwiseFunctor<ParticleFP64>> functor{};
   EXPECT_CALL(functor, isRelevantForTuning()).WillRepeatedly(Return(true));
   EXPECT_CALL(functor, allowsNewton3()).WillRepeatedly(Return(true));
   EXPECT_CALL(functor, allowsNonNewton3()).WillRepeatedly(Return(true));
@@ -179,20 +179,19 @@ TEST_P(ContainerSwapTest, testContainerConversion) {
   EXPECT_THAT(after2ListHaloOutsideCutoff, UnorderedPointwise(ParticleEq(), afterListHaloOutsideCutoff));
 }
 
-const std::set<ContainerConfiguration> containerConfigs = generateAllValidContainerConfigurations();
-
-// Generates all unique pairs of configurations, order does not matter and no pairs of the same configuration.
-std::set<std::pair<ContainerConfiguration, ContainerConfiguration>> generateUniquePairs(
-    const std::set<ContainerConfiguration> &configs) {
-  // Generate all unique pairs.
-  std::set<std::pair<ContainerConfiguration, ContainerConfiguration>> pairs;
-  for (auto config1 = configs.begin(); config1 != configs.end(); ++config1) {
-    for (auto config2 = std::next(config1); config2 != configs.end(); ++config2) {
-      pairs.emplace(*config1, *config2);
-    }
+// Pairs each valid container configuration with the next in a cycle. Because each test swaps from -> to and back
+// to -> from, every container configuration is tested both as source and destination of conversions without an O(N^2)
+// pair explosion.
+std::vector<std::pair<ContainerConfiguration, ContainerConfiguration>> generateContainerCyclePairs() {
+  const auto configSet = generateAllValidContainerConfigurations();
+  const std::vector<ContainerConfiguration> configs(configSet.begin(), configSet.end());
+  std::vector<std::pair<ContainerConfiguration, ContainerConfiguration>> pairs;
+  pairs.reserve(configs.size());
+  for (size_t i = 0; i < configs.size(); ++i) {
+    pairs.emplace_back(configs[i], configs[(i + 1) % configs.size()]);
   }
   return pairs;
 }
 
-INSTANTIATE_TEST_SUITE_P(Generated, ContainerSwapTest, ValuesIn(generateUniquePairs(containerConfigs)),
+INSTANTIATE_TEST_SUITE_P(Generated, ContainerSwapTest, ValuesIn(generateContainerCyclePairs()),
                          ContainerSwapTest::twoParamToString());

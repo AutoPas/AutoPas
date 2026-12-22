@@ -75,17 +75,19 @@ TEST_F(ExceptionHandlerTest, TestAbort) {
 }
 
 TEST_F(ExceptionHandlerTest, TestAbortCustom) {
-  auto abortFunction = []() -> void {
+  int callCount = 0;
+  auto abortFunction = [&callCount]() -> void {
     AutoPasLog(ERROR, "TESTABORTCUSTOMCALL123");
-    abort();
+    ++callCount;
   };
   ExceptionHandler::setBehavior(ExceptionBehavior::printCustomAbortFunction);
-
   ExceptionHandler::setCustomAbortFunction(abortFunction);
 
-  EXPECT_DEATH(ExceptionHandler::exception("testignore"), "");
+  ExceptionHandler::exception("testignore");
+  EXPECT_EQ(callCount, 1);
 
-  EXPECT_DEATH(ExceptionHandler::exception(std::exception()), "");
+  ExceptionHandler::exception(std::exception());
+  EXPECT_EQ(callCount, 2);
 }
 
 TEST_F(ExceptionHandlerTest, TestTryRethrow) {

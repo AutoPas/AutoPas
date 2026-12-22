@@ -86,3 +86,9 @@ class TraversalTest
     floatType _cutoffSquare;
   };
 };
+
+/**
+ * Traversal tests with cellSizeFactor < 1.0 (cutoff overlap > 1), excluding C04 traversals which do not support
+ * cellSizeFactor < 1.0.
+ */
+class TraversalOverlapTest : public TraversalTest {};
