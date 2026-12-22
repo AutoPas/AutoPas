@@ -93,7 +93,7 @@ template <bool regionIter, class Particle_T, class Arr>
  * @tparam modifiable If false, this is a const iterator.
  * @tparam regionIter If false, avoid any region checks and iterate the whole container.
  */
-template <class Particle_T, bool modifiable, bool regionIter, bool containerKokkos>
+template <class Particle_T, bool modifiable, bool regionIter>
 class ContainerIterator {
   template <class T>
   friend void internal::deleteParticle(T &);
@@ -299,17 +299,18 @@ class ContainerIterator {
    * @return returns whether the iterator is valid
    */
   [[nodiscard]] bool isValid() const {
-    if constexpr (containerKokkos) {
-      if (_currentParticle != nullptr) {
-        return true;
-      } else {
-        // Iteration is about to stop, Kokkos-based containers can initiate conversion to intended data layout
-        auto *kokkosContainer = dynamic_cast<KokkosParticleContainerInterface *>(_container);
+    if (_currentParticle != nullptr) {
+      return true;
+    }
+
+    // Iteration is about to stop. Kokkos-based containers can initiate conversion to their intended data layout.
+    // Const iterators have a const container pointer and do not perform layout conversion.
+    if constexpr (modifiable) {
+      if (auto *kokkosContainer = dynamic_cast<KokkosParticleContainerInterface *>(_container)) {
         kokkosContainer->initiateContainerLayoutConversion();
-        return false;
       }
     }
-    return _currentParticle != nullptr;
+    return false;
   }
 
   /**

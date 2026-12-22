@@ -13,6 +13,7 @@
 #include "autopas/containers/kokkos/directSum/traversals/DsKokkosTraversalInterface.h"
 #include "autopas/utils/kokkos/KokkosList.h"
 #include "autopas/utils/ArrayMath.h"
+#include "autopas/iterators/ContainerIterator.h"
 
 namespace autopas {
 
@@ -151,7 +152,7 @@ class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public Ko
     _ownedParticles.template convertTo<utils::kokkos::HostExecSpace, false>(DataLayoutOption::aos);
     _haloParticles.template convertTo<utils::kokkos::HostExecSpace, false>(DataLayoutOption::aos);
 
-    return ContainerIterator<Particle_T, true, false, true>(*this, behavior, additionalVectors);
+    return ContainerIterator<Particle_T, true, false>(*this, behavior, additionalVectors);
   }
 
   /**
@@ -194,7 +195,7 @@ class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public Ko
     _ownedParticles.template convertTo<utils::kokkos::HostExecSpace, false>(DataLayoutOption::aos);
     _haloParticles.template convertTo<utils::kokkos::HostExecSpace, false>(DataLayoutOption::aos);
 
-    return ContainerIterator<Particle_T, true, true, true>(*this, behavior, additionalVectors, lowerCorner, higherCorner);
+    return ContainerIterator<Particle_T, true, true>(*this, behavior, additionalVectors, lowerCorner, higherCorner);
   }
 
   /**
@@ -230,14 +231,16 @@ class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public Ko
                                                              IteratorBehavior iteratorBehavior,
                                                              const std::array<double, 3> &boxMin,
                                                              const std::array<double, 3> &boxMax) const override {
-    // TODO: implement
-    return {};
+    return getParticleImpl<true>(cellIndex, particleIndex, iteratorBehavior,  boxMin, boxMax);
   }
 
   std::tuple<const Particle_T *, size_t, size_t> getParticle(size_t cellIndex, size_t particleIndex,
                                                              IteratorBehavior iteratorBehavior) const override {
-    // TODO: implement
-    return {};
+    constexpr std::array<double, 3> boxMin{std::numeric_limits<double>::lowest(), std::numeric_limits<double>::lowest(),
+                                           std::numeric_limits<double>::lowest()};
+    constexpr std::array<double, 3> boxMax{std::numeric_limits<double>::max(), std::numeric_limits<double>::max(),
+                                           std::numeric_limits<double>::max()};
+    return getParticleImpl<false>(cellIndex, particleIndex, iteratorBehavior, boxMin, boxMax);
   }
 
   /**
@@ -273,6 +276,7 @@ class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public Ko
  private:
   /**
    * Container specific implementation for getParticle. See ParticleContainerInterface::getParticle().
+   * This function assumes that _ownedParticles and _haloParticles are synced to the Host space and converted to aos
    *
    * @tparam regionIter
    * @param cellIndex
@@ -287,8 +291,62 @@ class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public Ko
                                                                  IteratorBehavior iteratorBehavior,
                                                                  const std::array<double, 3> &boxMin,
                                                                  const std::array<double, 3> &boxMax) const {
-    // TODO: implement
-    return {};
+
+    // Near 1:1 clone of DirectSum::getParticleImpl
+
+    // first and last relevant cell index
+    const auto [startCellIndex, endCellIndex] = [&]() -> std::tuple<size_t, size_t> {
+      // shortcuts to limit the iterator to only part of the domain.
+      if (not(iteratorBehavior & IteratorBehavior::halo)) {
+        // only owned region
+        return {0, 0};
+      }
+      if (not(iteratorBehavior & IteratorBehavior::owned)) {
+        // only halo region
+        return {1, 1};
+      }
+      if constexpr (regionIter) {
+        // if the region lies fully within the container only look at the owned cell
+        if (utils::ArrayMath::less(this->getBoxMin(), boxMin) and utils::ArrayMath::less(boxMax, this->getBoxMax())) {
+          return {0, 0};
+        }
+      }
+      // all cells
+      return {0, 1};
+    }();
+
+    // if we are at the start of an iteration determine this thread's cell index
+    if (cellIndex == 0 and particleIndex == 0) {
+      cellIndex =
+          startCellIndex + ((iteratorBehavior & IteratorBehavior::forceSequential) ? 0 : autopas_get_thread_num());
+    }
+
+    // abort if the index is out of bounds, we only have one halo list and one owned list
+    if (cellIndex >= 2) {
+      return {nullptr, 0, 0};
+    }
+
+    size_t sizeToCheck = (cellIndex == 0) ? _ownedParticles.size() : _haloParticles.size();
+    const auto &viewToCheck = (cellIndex == 0) ? _ownedParticles.getAoS() : _haloParticles.getAoS();
+
+    // check the data behind the indices
+    if (particleIndex >= sizeToCheck or
+        not containerIteratorUtils::particleFulfillsIteratorRequirements<regionIter>(
+            viewToCheck.getView().view_host()(particleIndex), iteratorBehavior, boxMin, boxMax)) {
+      // either advance them to something interesting or invalidate them.
+      std::tie(cellIndex, particleIndex) =
+          advanceIteratorIndices<regionIter>(cellIndex, particleIndex, iteratorBehavior, boxMin, boxMax);
+    }
+
+    // shortcut if the given index doesn't exist
+    if (cellIndex >= 2) {
+      return {nullptr, 0, 0};
+    }
+
+    const auto &viewToExtract = (cellIndex == 0) ? _ownedParticles.getAoS() : _haloParticles.getAoS();
+    const Particle_T *retPtr = &(viewToExtract.getView().view_host()(particleIndex));
+
+    return {retPtr, cellIndex, particleIndex};
   }
 
   /**
@@ -307,8 +365,29 @@ class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public Ko
                                                     IteratorBehavior iteratorBehavior,
                                                     const std::array<double, 3> &boxMin,
                                                     const std::array<double, 3> &boxMax) const {
-    // TODO: implement
-    return {};
+    // Find the indices for the next particle
+    const size_t stride = (iteratorBehavior & IteratorBehavior::forceSequential) ? 1 : autopas_get_num_threads();
+
+    do {
+      // advance to the next particle
+      ++particleIndex;
+
+      // If this breaches the end of a cell, find the next non-empty cell and reset particleIndex.
+      while (particleIndex >= (cellIndex == 0 ? _ownedParticles.size() : _haloParticles.size())) {
+        cellIndex += stride;
+        particleIndex = 0;
+        // If there are no more reasonable cells return invalid indices.
+        if (cellIndex > ((not(iteratorBehavior & IteratorBehavior::halo)) ? 0 : 1)) {
+          return {std::numeric_limits<decltype(cellIndex)>::max(), std::numeric_limits<decltype(particleIndex)>::max()};
+        }
+      }
+    } while (not containerIteratorUtils::particleFulfillsIteratorRequirements<regionIter>(
+        ((cellIndex == 0) ? _ownedParticles.getAoS().getView().view_host()(particleIndex)
+                          : _haloParticles.getAoS().getView().view_host()(particleIndex)),
+        iteratorBehavior, boxMin, boxMax));
+
+    // the indices returned at this point should always be valid
+    return {cellIndex, particleIndex};
   }
 
   /**

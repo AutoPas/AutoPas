@@ -14,7 +14,9 @@
 
 #include "KokkosDirectSumTest.h"
 
+#include <algorithm>
 #include <array>
+#include <vector>
 
 #include "autopas/containers/TraversalInterface.h"
 #include "autopas/containers/kokkos/directSum/KokkosDirectSum.h"
@@ -123,6 +125,27 @@ TEST_F(KokkosDirectSumTest, testComputeInteractionsWiring) {
 
     EXPECT_TRUE(traversal.hasOwnedParticles());
     EXPECT_TRUE(traversal.hasHaloParticles());
+  }
+}
+
+/**
+ * Regression test for iteration across the owned and halo lists. The owned-to-halo transition must return the halo
+ * particle rather than repeating the last owned particle.
+ */
+TEST_F(KokkosDirectSumTest, testIteratorAcrossOwnedAndHaloLists) {
+  for (auto dataLayout : {autopas::DataLayoutOption::soa, autopas::DataLayoutOption::aos}) {
+    auto container = makeContainer(dataLayout);
+    container.addParticle<false>(TestParticleFP32({{1., 1., 1.}}, {{0., 0., 0.}}, 0));
+    container.addHaloParticle<false>(
+        TestParticleFP32({{-1., 1., 1.}}, {{0., 0., 0.}}, 1, autopas::OwnershipState::halo));
+
+    std::vector<unsigned int> iteratedIds;
+    for (auto iter = container.begin(); iter.isValid(); ++iter) {
+      iteratedIds.push_back(iter->getID());
+    }
+    std::sort(iteratedIds.begin(), iteratedIds.end());
+
+    EXPECT_EQ(iteratedIds, (std::vector<unsigned int>{0, 1}));
   }
 }
 

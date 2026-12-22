@@ -16,14 +16,16 @@ namespace autopas::utils {
  * The lower corner is included in, the upper is excluded from the box.
  * i.e. [low[0], high[0]) x [low[1], high[1]) x [low[2], high[2])
  *
- * @tparam T the type of floating point check
+ * @tparam Position_T the type of the position array
+ * @tparam Box_T the type of the box corner arrays
  * @param position the position that should be checked
  * @param low the lower corner of the box (inclusive)
  * @param high the upper corner of the box (exclusive)
  * @return true if position is inside the box, false otherwise
  */
-template <typename T>
-bool inBox(const std::array<T, 3> &position, const std::array<T, 3> &low, const std::array<T, 3> &high) {
+template <typename Position_T, typename Box_T>
+bool inBox(const Position_T &position, const Box_T &low, const Box_T &high) {
+  using T = std::decay_t<decltype(low[0])>;
   static_assert(std::is_floating_point<T>::value, "inBox assumes floating point types");
 
   bool inBox = true;
