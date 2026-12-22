@@ -87,7 +87,7 @@ class LogicHandler {
       const auto configuration = tuner->getCurrentConfig();
       // initialize the container and make sure it is valid
       _currentContainerSelectorInfo = ContainerSelectorInfo{
-          _logicHandlerInfo.boxMin,     _logicHandlerInfo.boxMax,     _logicHandlerInfo.cutoff,
+          _logicHandlerInfo.boxMin,     _logicHandlerInfo.boxMax,     _logicHandlerInfo.getMaxCutoff(),
           configuration.cellSizeFactor, _logicHandlerInfo.verletSkin, _verletClusterSize,
           _aosSortingThresholdFallback, _soaSortingThresholdFallback, configuration.loadEstimator};
       _currentContainer =
@@ -96,7 +96,7 @@ class LogicHandler {
     }
 
     // initialize locks needed for remainder traversal
-    const auto interactionLength = logicHandlerInfo.cutoff + logicHandlerInfo.verletSkin;
+    const auto interactionLength = logicHandlerInfo.getMaxCutoff() + logicHandlerInfo.verletSkin;
     const auto interactionLengthInv = 1. / interactionLength;
     const auto boxLengthWithHalo = logicHandlerInfo.boxMax - logicHandlerInfo.boxMin + (2 * interactionLength);
     initSpatialLocks(boxLengthWithHalo, interactionLengthInv);
@@ -1223,7 +1223,7 @@ std::tuple<Configuration, std::unique_ptr<TraversalInterface>, bool> LogicHandle
 #ifdef AUTOPAS_LOG_LIVEINFO
   auto particleIter = this->begin(IteratorBehavior::ownedOrHalo);
   info.gather(particleIter, _neighborListRebuildFrequency, getNumberOfParticlesOwned(), _logicHandlerInfo.boxMin,
-              _logicHandlerInfo.boxMax, _logicHandlerInfo.cutoff, _logicHandlerInfo.verletSkin);
+              _logicHandlerInfo.boxMax, _logicHandlerInfo.getMaxCutoff(), _logicHandlerInfo.verletSkin);
   _liveInfoLogger.logLiveInfo(info, _iteration);
 #endif
 
@@ -1247,7 +1247,7 @@ std::tuple<Configuration, std::unique_ptr<TraversalInterface>, bool> LogicHandle
     if (info.get().empty()) {
       auto particleIter = this->begin(IteratorBehavior::ownedOrHalo);
       info.gather(particleIter, _neighborListRebuildFrequency, getNumberOfParticlesOwned(), _logicHandlerInfo.boxMin,
-                  _logicHandlerInfo.boxMax, _logicHandlerInfo.cutoff, _logicHandlerInfo.verletSkin);
+                  _logicHandlerInfo.boxMax, _logicHandlerInfo.getMaxCutoff(), _logicHandlerInfo.verletSkin);
     }
   }
 

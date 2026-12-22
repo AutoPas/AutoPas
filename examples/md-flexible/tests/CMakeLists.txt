@@ -24,6 +24,7 @@ add_executable(mdFlexTests ${MDFlexTest_SRC})
 target_compile_definitions(
     mdFlexTests PRIVATE
     YAMLDIRECTORY=\"${PROJECT_SOURCE_DIR}/examples/md-flexible/tests/yamlTestFiles/\"
+    $<$<BOOL:${MD_FLEXIBLE_SCALING_CUTOFF}>:MD_FLEXIBLE_SCALING_CUTOFF>
 )
 
 include(autopas_all)

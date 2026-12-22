@@ -19,6 +19,28 @@ using VectorizationPattern = autopas::VectorizationPatternOption::Value;
 using LJFunctorHWYTestingTuple =
     std::tuple<bool /*mixing*/, bool /*newton3*/, bool /*doDeleteSomeParticles*/, VectorizationPattern>;
 
+/**
+ * SoA code paths of LJFunctorHWY that are checked with the scaling cutoff.
+ */
+enum class ScalingCutoffSoAPath {
+  /**
+   * SoAFunctorSingle on one cell.
+   */
+  single,
+  /**
+   * SoAFunctorPair on two face-adjacent cells.
+   */
+  pair,
+  /**
+   * SoAFunctorPairSorted via the CellFunctor on two face-adjacent cells.
+   */
+  pairSorted,
+  /**
+   * SoAFunctorVerlet on one cell.
+   */
+  verlet,
+};
+
 class LJFunctorTestHWY : public AutoPasTestBase, public ::testing::WithParamInterface<LJFunctorHWYTestingTuple> {
  public:
   LJFunctorTestHWY() = default;
@@ -34,6 +56,29 @@ class LJFunctorTestHWY : public AutoPasTestBase, public ::testing::WithParamInte
    * Called from SetUp to initialize the particle properties library with common values.
    */
   void setupPPL();
+
+  /**
+   * Called from SetUp to initialize the particle properties library for tests with the scaling cutoff. Its sigmas
+   * differ by up to a factor of 12. This is largely unseen in MD, but done because particle sizes in DEM can vary this
+   * much, and we want to stress test AutoPas's capabilities with scaled cutoffs.
+   */
+  void setupPPLScalingCutoff();
+
+  /**
+   * Checks an SoA path of LJFunctorHWY with the scaling cutoff against its AoS path, which
+   * LJFunctorTestHWYScalingCutoff checks against analytic values. With mixing, the sigmas of setupPPLScalingCutoff()
+   * give pair cutoffs from _cutoff * 0.1 to _cutoff * 1.2, so whether a pair interacts depends on the types of its
+   * particles. Without mixing, all pairs have the cutoff _cutoff * _sigmaScalingCutoff.
+   *
+   * @tparam mixing
+   * @param newton3
+   * @param doDeleteSomeParticles
+   * @param pattern
+   * @param soaPath
+   */
+  template <bool mixing>
+  void testScalingCutoffSoAVsAoS(bool newton3, bool doDeleteSomeParticles, VectorizationPattern pattern,
+                                 ScalingCutoffSoAPath soaPath);
 
   /**
    * Verifies that the HWY functor matches the autovec SoAFunctorPair reference for a cell pair.
@@ -153,9 +198,18 @@ class LJFunctorTestHWY : public AutoPasTestBase, public ::testing::WithParamInte
   constexpr static double _interactionLengthSquare{(_cutoff + _skin) * (_cutoff + _skin)};
   constexpr static double _epsilon{1.};
   constexpr static double _sigma{1.};
+  // Sigma of tests with the scaling cutoff but without mixing. It is not 1, so that the scaling changes the cutoff.
+  constexpr static double _sigmaScalingCutoff{1.2};
   const std::array<double, 3> _lowCorner{0., 0., 0.};
   const std::array<double, 3> _highCorner{8., 8., 8.};
 
   // Global PPL for all tests.
   ParticlePropertiesLibrary<double, size_t> _PPL{_cutoff};
+  // PPL for tests with the scaling cutoff, see setupPPLScalingCutoff().
+  ParticlePropertiesLibrary<double, size_t> _PPLScalingCutoff{_cutoff, /*scaleCutoffBySigma*/ true};
 };
+
+/**
+ * Tests of LJFunctorHWY with the scaling cutoff against analytic values.
+ */
+class LJFunctorTestHWYScalingCutoff : public AutoPasTestBase {};

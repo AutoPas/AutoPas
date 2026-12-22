@@ -72,17 +72,19 @@ jobs:
           #         the cores is typically faster.
           # 4:   GCC
           # 5:   MPI
-          # 6:   Multisite (as AVX + HWY functors not yet supported, compile md-flexible with AutoVec)
-          # 7:   Multisite + MPI (as AVX + HWY functors not yet supported, compile md-flexible with AutoVec)
+          # 6:   Multisite md-flexible only (as AVX + HWY functors not yet supported, compile md-flexible with AutoVec)
+          # 7:   Multisite + MPI md-flexible only (as AVX + HWY functors not yet supported, compile md-flexible with AutoVec)
+          # 8:   Scaling cutoff md-flexible only (supported only by HWY functor)
           read -r -d '' full_matrix << EOM || true
           [
-            { "name": "Clang-Debug-CompileOnly", "container": "autopas-build-clang", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Debug", "omp": "ON", "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "ompThreads": 2, "oversubscription": 1 },
-            { "name": "Clang-Release-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "OFF", "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 1, "oversubscription": 1 },
-            { "name": "Clang-Release-OMP-TSan", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "OFF",  "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 2 },
-            { "name": "GCC-Release-OMP", "container": "autopas-build-gcc",    "cc": "gcc",   "cxx": "g++",     "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 1 },
-            { "name": "MPI-Release-OMP-ASan", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "ompThreads": 2, "oversubscription": 1 },
-            { "name": "Clang-OMP-TSan-MultiSite", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "ON",  "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 2 },
-            { "name": "MPI-MultiSite", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "ON", "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 1 }
+            { "name": "Clang-Debug-CompileOnly", "container": "autopas-build-clang", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Debug", "omp": "ON", "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "scalingCutoff": "OFF", "ompThreads": 2, "oversubscription": 1 },
+            { "name": "Clang-Release-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "OFF", "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "scalingCutoff": "OFF", "ompThreads": 1, "oversubscription": 1 },
+            { "name": "Clang-Release-OMP-TSan", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "OFF",  "avx": "ON", "hwy": "ON",  "site": "singlesite", "scalingCutoff": "OFF", "ompThreads": 2, "oversubscription": 2 },
+            { "name": "GCC-Release-OMP", "container": "autopas-build-gcc",    "cc": "gcc",   "cxx": "g++",     "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "scalingCutoff": "OFF", "ompThreads": 2, "oversubscription": 1 },
+            { "name": "MPI-Release-OMP-ASan", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "scalingCutoff": "OFF", "ompThreads": 2, "oversubscription": 1 },
+            { "name": "Clang-OMP-TSan-MultiSite", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "ON",  "avx": "OFF", "hwy": "OFF", "site": "multisite", "scalingCutoff": "OFF", "ompThreads": 2, "oversubscription": 2 },
+            { "name": "MPI-MultiSite", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "ON", "avx": "OFF", "hwy": "OFF", "site": "multisite", "scalingCutoff": "OFF", "ompThreads": 2, "oversubscription": 1 },
+            { "name": "GCC-Release-OMP-ASan-ScalingCutoff", "container": "autopas-build-gcc", "cc": "gcc", "cxx": "g++", "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "ON", "site": "singlesite", "scalingCutoff": "ON", "ompThreads": 2, "oversubscription": 1 }
           ]
           EOM
 
@@ -90,7 +92,7 @@ jobs:
           # Basic configuration without sanitizers or AVX
           read -r -d '' light_matrix << EOM || true
           [
-            { "name": "Clang-Release-OMP-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON", "asan": "OFF",  "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 1 }
+            { "name": "Clang-Release-OMP-ASan", "container": "autopas-build-clang",  "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON", "asan": "OFF",  "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "ON",  "site": "singlesite", "scalingCutoff": "OFF", "ompThreads": 2, "oversubscription": 1 }
           ]
           EOM
           
@@ -183,6 +185,7 @@ jobs:
             -DMD_FLEXIBLE_FUNCTOR_AUTOVEC=${{ matrix.config.autovec }} \
             -DMD_FLEXIBLE_FUNCTOR_AVX=${{ matrix.config.avx }} \
             -DMD_FLEXIBLE_FUNCTOR_HWY=${{ matrix.config.hwy }} \
+            -DMD_FLEXIBLE_SCALING_CUTOFF=${{ matrix.config.scalingCutoff }} \
             -DMD_FLEXIBLE_FUNCTOR_SVE=OFF \
             -DMD_FLEXIBLE_ENABLE_ALLLBL=OFF \
             -DAUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON \
@@ -219,6 +222,13 @@ jobs:
           - config: { site: "multisite" }
             part: 3
           - config: { site: "multisite" }
+            part: 4
+          # Exclude scaling cutoff tests, which only run the md-flexible tests in part 1
+          - config: { scalingCutoff: "ON" }
+            part: 2
+          - config: { scalingCutoff: "ON" }
+            part: 3
+          - config: { scalingCutoff: "ON" }
             part: 4
           # Exclude MPI configuration from part 2, as there are not many tests and so don't need to be split
           - config: { cc: "mpicc" }
@@ -268,7 +278,7 @@ jobs:
           export OMP_NUM_THREADS=${{ matrix.config.ompThreads }}
           
           # --- CASE 1: Single-Site (Standard) ---
-          if [[ "${{ matrix.config.site }}" == 'singlesite' ]]; then
+          if [[ "${{ matrix.config.site }}" == 'singlesite' && "${{ matrix.config.scalingCutoff }}" != 'ON' ]]; then
           
             # Non-MPI: Run split tests
             if [[ "${{ matrix.config.cc }}" != 'mpicc' ]]; then
@@ -295,6 +305,12 @@ jobs:
              fi
              cd ../examples/md-flexible
              ctest --output-on-failure --build-config mdFlexTests
+          fi
+
+          # --- CASE 3: Scaling cutoff, only md-flexible is affected ---
+          if [[ "${{ matrix.config.scalingCutoff }}" == 'ON' ]]; then
+            cd examples/md-flexible
+            ctest --output-on-failure --build-config mdFlexTests
           fi
 
   macOSJob:

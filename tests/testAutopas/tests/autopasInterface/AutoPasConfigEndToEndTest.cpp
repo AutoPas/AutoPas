@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <iterator>
 #include <random>
 #include <sstream>
@@ -22,12 +23,14 @@
 #include "autopas/utils/generators/SphereGenerator.h"
 #include "autopas/utils/generators/UniformGenerator.h"
 #include "autopas/utils/inBox.h"
+#include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
 #include "testingHelpers/GenerateValidConfigurations.h"
 #include "testingHelpers/PeriodicBoundariesHelpers.h"
 #include "testingHelpers/commonTypedefs.h"
 
 extern template class autopas::AutoPas<Molecule>;
 extern template bool autopas::AutoPas<Molecule>::computeInteractions(LJFunctorGlobals *);
+extern template bool autopas::AutoPas<Molecule>::computeInteractions(LJFunctorGlobalsScalingCutoff *);
 extern template bool autopas::AutoPas<Molecule>::computeInteractions(ATMFunctorGlobals *);
 
 using AutoPasConfigEndToEndTestHelper::HaloMode;
@@ -150,14 +153,30 @@ std::string Scenario::toString() const {
   std::stringstream resStream;
   resStream << "Box" << boxMax[0] << "x" << boxMax[1] << "x" << boxMax[2] << "_Rho" << density
             << (denseSphere ? "_Sphere" : "");
+  if (not sigmasScalingCutoff.empty()) {
+    resStream << "_ScalingCutoffSigmas";
+    for (const auto sigma : sigmasScalingCutoff) {
+      resStream << "_" << sigma;
+    }
+  }
   return resStream.str();
 }
 
 std::optional<std::vector<AutoPasConfigEndToEndTest::StepResult>> AutoPasConfigEndToEndTest::simulate(
     const autopas::Configuration &config, const mykey_t &key, const bool useSorting, std::string &rejectionMessage) {
   const auto interactionType = std::get<autopas::InteractionTypeOption::Value>(key);
+  const auto &sigmasScalingCutoff = std::get<Scenario>(key).sigmasScalingCutoff;
   try {
-    if (interactionType == autopas::InteractionTypeOption::pairwise) {
+    if (interactionType == autopas::InteractionTypeOption::pairwise and not sigmasScalingCutoff.empty()) {
+      ParticlePropertiesLibrary<double, size_t> particlePropertiesLibrary{_cutoff, /*scaleCutoffBySigma*/ true};
+      for (size_t typeId = 0; typeId < sigmasScalingCutoff.size(); ++typeId) {
+        particlePropertiesLibrary.addSiteType(typeId, 1.);
+        particlePropertiesLibrary.addLJParametersToSite(typeId, _epsilon, sigmasScalingCutoff[typeId]);
+      }
+      particlePropertiesLibrary.calculateMixingCoefficients();
+      LJFunctorGlobalsScalingCutoff functor{_cutoff, std::ref(particlePropertiesLibrary)};
+      return simulateImpl(functor, config, key, useSorting);
+    } else if (interactionType == autopas::InteractionTypeOption::pairwise) {
       LJFunctorGlobals functor{_cutoff};
       functor.setParticleProperties(_epsilon * 24, _sigma * _sigma);
       return simulateImpl(functor, config, key, useSorting);
@@ -185,12 +204,20 @@ std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::si
     Functor_T &functor, const autopas::Configuration &config, const mykey_t &key, bool useSorting) {
   using namespace autopas::utils::ArrayMath::literals;
   const auto &[scenario, haloMode, particleChangeMode, interactionType] = key;
+  const auto &sigmasScalingCutoff = scenario.sigmasScalingCutoff;
+  const bool usesScalingCutoff = not sigmasScalingCutoff.empty();
+  const auto typeIdOf = [&](const size_t id) -> size_t {
+    return usesScalingCutoff ? id % sigmasScalingCutoff.size() : 0;
+  };
+  const double maxParticleSize = usesScalingCutoff ? std::ranges::max(sigmasScalingCutoff) : 1.;
 
   autopas::AutoPas<Molecule> autoPas;
   autopas::Logger::get()->set_level(autopas::Logger::LogLevel::warn);
   autoPas.setBoxMin(_boxMin);
   autoPas.setBoxMax(scenario.boxMax);
   autoPas.setCutoff(_cutoff);
+  autoPas.setUseScalingCutoff(usesScalingCutoff);
+  autoPas.setMaxParticleSize(maxParticleSize);
   autoPas.setVerletSkin(_skin);
   autoPas.setVerletRebuildFrequency(_rebuildFrequency);
   autoPas.setAllowedInteractionTypeOptions({interactionType});
@@ -213,7 +240,7 @@ std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::si
 
   const auto &boxMin = autoPas.getBoxMin();
   const auto &boxMax = autoPas.getBoxMax();
-  constexpr double interactionLength = _cutoff + _skin;
+  const double interactionLength = _cutoff * maxParticleSize + _skin;
   const auto haloBoxMin = boxMin - interactionLength;
   const auto haloBoxMax = boxMax + interactionLength;
 
@@ -229,7 +256,8 @@ std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::si
   // Initial particles. Only the subdomain mode fills the halo region.
   const auto initialParticles =
       generateInitialParticles(scenario, haloMode == HaloMode::subdomainHalo ? interactionLength : 0.);
-  for (const auto &p : initialParticles) {
+  for (auto p : initialParticles) {
+    p.setTypeId(typeIdOf(p.getID()));
     addByPosition(p);
   }
   const auto numInitialOwned = autoPas.getNumberOfParticles(autopas::IteratorBehavior::owned);
@@ -312,7 +340,8 @@ std::vector<AutoPasConfigEndToEndTest::StepResult> AutoPasConfigEndToEndTest::si
       std::mt19937 generator(timestep);
       for (size_t i = 0; i < numParticlesToAdd; ++i) {
         const auto pos = autopas::generators::UniformGenerator::randomPosition(generator, boxMin, boxMax);
-        autoPas.addParticle(Molecule(pos, {0., 0., 0.}, nextId++));
+        autoPas.addParticle(Molecule(pos, {0., 0., 0.}, nextId, typeIdOf(nextId)));
+        ++nextId;
       }
     }
 
@@ -548,6 +577,20 @@ std::unordered_map<autopas::InteractionTypeOption::Value, AutoPasConfigEndToEndT
       auto triwiseScenarios = uniformScenarios(smallBoxes, densities);
       // Only add one large box scenario at low density, and skip direct sum.
       triwiseScenarios.push_back({{50., 50., 50.}, 0.075, false, true /*skipDirectSum*/});
+
+      // Scaling cutoff, only pairwise. With all sigmas 1, the scaling cutoff must not change the cutoff.
+      pairwiseScenarios.push_back({.boxMax = {10., 10., 10.},
+                                   .density = 0.3,
+                                   .denseSphere = false,
+                                   .skipDirectSum = false,
+                                   .sigmasScalingCutoff = {1.}});
+      // Mixed particle sizes, dense enough that every particle interacts with more than one other in all halo modes.
+      // Todo: Replace this by a scenario from a polydisperse particle generator once it exists.
+      pairwiseScenarios.push_back({.boxMax = {10., 10., 10.},
+                                   .density = 2.,
+                                   .denseSphere = false,
+                                   .skipDirectSum = false,
+                                   .sigmasScalingCutoff = {1.2, 0.6, 0.1}});
 
       return std::unordered_map<autopas::InteractionTypeOption::Value, TraversalTestParams>{
           {autopas::InteractionTypeOption::pairwise,

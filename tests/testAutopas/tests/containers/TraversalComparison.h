@@ -15,6 +15,7 @@
 #include "autopas/utils/generators/UniformGenerator.h"
 #include "molecularDynamicsLibrary/AxilrodTellerMutoFunctor.h"
 #include "molecularDynamicsLibrary/LJFunctor.h"
+#include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
 
 enum DeletionPosition {
   // We have chosen the values explicitly, s.t., this enum can be used using bit manipulation, i.e., beforeAndAfterLists
@@ -28,7 +29,7 @@ enum DeletionPosition {
 using TestingTuple =
     std::tuple<size_t /*numParticles*/, size_t /*numHaloParticles*/, std::array<double, 3> /*boxMaxVec*/,
                bool /*doSlightShift*/, DeletionPosition /*particleDeletionPosition*/, bool /*globals*/,
-               autopas::InteractionTypeOption>;
+               autopas::InteractionTypeOption, bool /*scalingCutoff*/>;
 
 /**
  * The tests in this class compare the calculated forces from all aos and soa traversals with a reference result.
@@ -37,13 +38,14 @@ using TestingTuple =
  */
 class TraversalComparison : public AutoPasTestBase, public ::testing::WithParamInterface<TestingTuple> {
  public:
-  using mykey_t = std::tuple<size_t,                                  // numParticles
-                             size_t,                                  // numHaloParticles
-                             std::array<double, 3>,                   // boxMax
-                             bool,                                    // doSlightShift
-                             DeletionPosition,                        // particleDeletionPosition
-                             bool,                                    // globals
-                             autopas::InteractionTypeOption::Value>;  // interaction type
+  using mykey_t = std::tuple<size_t,                                 // numParticles
+                             size_t,                                 // numHaloParticles
+                             std::array<double, 3>,                  // boxMax
+                             bool,                                   // doSlightShift
+                             DeletionPosition,                       // particleDeletionPosition
+                             bool,                                   // globals
+                             autopas::InteractionTypeOption::Value,  // interaction type
+                             bool>;                                  // scalingCutoff
 
   /**
    * Struct to hold global values
@@ -93,6 +95,13 @@ class TraversalComparison : public AutoPasTestBase, public ::testing::WithParamI
   static constexpr double _eps{1.};
   static constexpr double _sig{1.};
   static constexpr double _nu{1.};
+
+  /**
+   * Sigmas of the particle types in tests with the scaling cutoff. A particle's type is its id modulo the number of
+   * types. The largest sigma is above (_cutoff + skin) / _cutoff, so the containers have to cover more than the
+   * cutoff plus skin.
+   */
+  static constexpr std::array<double, 3> _sigmasScalingCutoff{1.2, 0.6, 0.2};
 
   static inline std::map<mykey_t, std::vector<std::array<double, 3>>> _forcesReference{};
   static inline std::map<mykey_t, Globals> _globalValuesReference{};

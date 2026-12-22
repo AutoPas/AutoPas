@@ -134,6 +134,20 @@ class MDFlexConfig {
   std::shared_ptr<ParticlePropertiesLibraryType> getParticlePropertiesLibrary() { return _particlePropertiesLibrary; }
 
   /**
+   * Upper bound for the size of any particle (see autopas::ParticleBase::getSize()): the largest sigma if md-flexible
+   * is compiled with the scaling cutoff, otherwise 1.
+   * @return
+   */
+  [[nodiscard]] double getMaxParticleSize() const;
+
+  /**
+   * Largest cutoff of any particle pair, i.e. the cutoff times getMaxParticleSize(). Use this wherever the cutoff is
+   * needed as a length, e.g. for halo widths.
+   * @return
+   */
+  [[nodiscard]] double getMaxCutoff() const { return cutoff.value * getMaxParticleSize(); }
+
+  /**
    * Returns the used interaction types as deducted from the used functor(s).
    * @return set of used interaction types.
    */

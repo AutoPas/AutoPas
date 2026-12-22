@@ -6,6 +6,8 @@
 
 #include "TraversalComparison.h"
 
+#include <algorithm>
+#include <functional>
 #include <string>
 
 #include "autopas/tuning/selectors/ContainerSelector.h"
@@ -94,12 +96,25 @@ void TraversalComparison::markSomeParticlesAsDeleted(ContainerT &container, size
 template <bool globals>
 std::tuple<std::vector<std::array<double, 3>>, TraversalComparison::Globals> TraversalComparison::calculateForces(
     autopas::Configuration config, mykey_t key, bool useSorting) {
-  auto [numParticles, numHaloParticles, boxMax, doSlightShift, particleDeletionPosition, _ /*globals*/,
-        interactionType] = key;
+  auto [numParticles, numHaloParticles, boxMax, doSlightShift, particleDeletionPosition, _ /*globals*/, interactionType,
+        scalingCutoff] = key;
   std::vector<std::array<double, 3>> calculatedForces;
   Globals calculatedGlobals;
 
-  if (interactionType == autopas::InteractionTypeOption::pairwise) {
+  if (interactionType == autopas::InteractionTypeOption::pairwise and scalingCutoff) {
+    ParticlePropertiesLibrary<double, size_t> particlePropertiesLibrary{_cutoff, /*scaleCutoffBySigma*/ true};
+    for (size_t typeId = 0; typeId < _sigmasScalingCutoff.size(); ++typeId) {
+      particlePropertiesLibrary.addSiteType(typeId, 1.);
+      particlePropertiesLibrary.addLJParametersToSite(typeId, _eps, _sigmasScalingCutoff[typeId]);
+    }
+    particlePropertiesLibrary.calculateMixingCoefficients();
+    mdLib::LJFunctorHWY<Molecule, true /*applyShift*/, true /*useMixing*/, autopas::FunctorN3Modes::Both,
+                        globals /*calculateGlobals*/, false /*countFLOPs*/, true /*relevantForTuning*/,
+                        true /*scalingCutoff*/>
+        functor{_cutoff, std::ref(particlePropertiesLibrary)};
+    std::tie(calculatedForces, calculatedGlobals) =
+        calculateForcesImpl<decltype(functor), globals>(functor, config, key, useSorting);
+  } else if (interactionType == autopas::InteractionTypeOption::pairwise) {
     // The HWY functor is used, because it supports all vectorization patterns.
     mdLib::LJFunctorHWY<Molecule, true /*applyShift*/, false /*useMixing*/, autopas::FunctorN3Modes::Both,
                         globals /*calculateGlobals*/>
@@ -136,17 +151,19 @@ std::tuple<std::vector<std::array<double, 3>>, TraversalComparison::Globals> Tra
 template <typename Functor, bool globals>
 std::tuple<std::vector<std::array<double, 3>>, TraversalComparison::Globals> TraversalComparison::calculateForcesImpl(
     Functor functor, autopas::Configuration config, mykey_t key, bool useSorting) {
-  auto [numParticles, numHaloParticles, boxMax, doSlightShift, particleDeletionPosition, _ /*globals*/,
-        interactionType] = key;
+  auto [numParticles, numHaloParticles, boxMax, doSlightShift, particleDeletionPosition, _ /*globals*/, interactionType,
+        scalingCutoff] = key;
 
   // Construct container
   constexpr double skin = _cutoff * 0.1;
   constexpr unsigned int rebuildFrequency = 1;
   const size_t aosSortingThreshold = useSorting ? 5 : std::numeric_limits<size_t>::max();
   const size_t soaSortingThreshold = useSorting ? 5 : std::numeric_limits<size_t>::max();
+  // With the scaling cutoff, the container has to cover the largest cutoff of any particle pair, as in LogicHandler.
+  const double maxCutoff = scalingCutoff ? _cutoff * std::ranges::max(_sigmasScalingCutoff) : _cutoff;
   const auto containerInfo = autopas::ContainerSelectorInfo{_boxMin,
                                                             boxMax,
-                                                            _cutoff,
+                                                            maxCutoff,
                                                             config.cellSizeFactor,
                                                             skin,
                                                             32,
@@ -163,6 +180,11 @@ std::tuple<std::vector<std::array<double, 3>>, TraversalComparison::Globals> Tra
       *container, Molecule({0., 0., 0.}, {0., 0., 0.}, numParticles /*initial ID*/), container->getCutoff(),
       numHaloParticles);
   EXPECT_EQ(container->size(), numParticles + numHaloParticles) << "Wrong number of halo molecules inserted!";
+  if (scalingCutoff) {
+    for (auto iter = container->begin(autopas::IteratorBehavior::ownedOrHalo); iter.isValid(); ++iter) {
+      iter->setTypeId(iter->getID() % _sigmasScalingCutoff.size());
+    }
+  }
 
   // As in the LogicHandler, the functor has to be told which vectorization pattern to use.
   functor.setVecPattern(config.vecPattern);
@@ -212,7 +234,8 @@ std::tuple<std::vector<std::array<double, 3>>, TraversalComparison::Globals> Tra
  */
 template <bool globals>
 void TraversalComparison::generateReference(mykey_t key) {
-  auto [numParticles, numHaloParticles, boxMax, doSlightShift, particleDeletionPosition, _, interactionType] = key;
+  auto [numParticles, numHaloParticles, boxMax, doSlightShift, particleDeletionPosition, _, interactionType,
+        scalingCutoff] = key;
   std::vector<std::array<double, 3>> calculatedForces;
   Globals calculatedGlobals;
   // Calculate reference forces. For the reference forces we switch off sorting. For the forces that are calculated in
@@ -240,11 +263,12 @@ void TraversalComparison::generateReference(mykey_t key) {
  * This tests all valid configurations against a reference configuration.
  */
 TEST_P(TraversalComparison, traversalTest) {
-  auto [numParticles, numHaloParticles, boxMax, doSlightShift, particleDeletionPosition, globals, interactionType] =
-      GetParam();
+  auto [numParticles, numHaloParticles, boxMax, doSlightShift, particleDeletionPosition, globals, interactionType,
+        scalingCutoff] = GetParam();
 
-  TraversalComparison::mykey_t key{numParticles, numHaloParticles, boxMax, doSlightShift, particleDeletionPosition,
-                                   globals,      interactionType};
+  TraversalComparison::mykey_t key{
+      numParticles, numHaloParticles, boxMax,       doSlightShift, particleDeletionPosition,
+      globals,      interactionType,  scalingCutoff};
 
   // empirically determined and set near the minimal possible value for the given number of particles
   // i.e. if something changes, it may be needed to increase value
@@ -305,15 +329,15 @@ TEST_P(TraversalComparison, traversalTest) {
  * Lambda to generate a readable string out of the parameters of this test.
  */
 static auto toString = [](const auto &info) {
-  auto [numParticles, numHaloParticles, boxMax, doSlightShift, particleDeletionPosition, globals, interactionType] =
-      info.param;
+  auto [numParticles, numHaloParticles, boxMax, doSlightShift, particleDeletionPosition, globals, interactionType,
+        scalingCutoff] = info.param;
   std::stringstream resStream;
   resStream << interactionType.to_string() << "_NP" << numParticles << "_NH" << numHaloParticles << "_" << boxMax[0]
             << "_" << boxMax[1] << "_" << boxMax[2] << (doSlightShift ? "withShift" : "noshift")
             << (particleDeletionPosition == DeletionPosition::never ? "_NoDeletions" : "")
             << (particleDeletionPosition & DeletionPosition::beforeLists ? "_DeletionsBeforeLists" : "")
             << (particleDeletionPosition & DeletionPosition::afterLists ? "_DeletionsAfterLists" : "")
-            << (globals ? "_globals" : "_noGlobals");
+            << (globals ? "_globals" : "_noGlobals") << (scalingCutoff ? "_scalingCutoff" : "");
   std::string res = resStream.str();
   std::ranges::replace(res, '-', '_');
   std::ranges::replace(res, '.', '_');
@@ -341,8 +365,15 @@ auto TraversalComparison::getTestParams() {
               for (DeletionPosition particleDeletionPosition :
                    {DeletionPosition::never, /*DeletionPosition::beforeLists, DeletionPosition::afterLists,*/
                     DeletionPosition::beforeAndAfterLists}) {
-                testParams.emplace_back(numParticles, numHalo, boxMax, slightMove, particleDeletionPosition, globals,
-                                        interactionType);
+                for (bool scalingCutoff : {false, true}) {
+                  // Only the pairwise functor supports the scaling cutoff. This check should be removed if a triwise
+                  // functor that supports the scaling cutoff is created.
+                  if (scalingCutoff and interactionType != autopas::InteractionTypeOption::pairwise) {
+                    continue;
+                  }
+                  testParams.emplace_back(numParticles, numHalo, boxMax, slightMove, particleDeletionPosition, globals,
+                                          interactionType, scalingCutoff);
+                }
               }
             }
           }

@@ -641,6 +641,39 @@ class AutoPas {
   }
 
   /**
+   * Get whether the scaling cutoff is enabled.
+   * @return
+   */
+  [[nodiscard]] bool getUseScalingCutoff() const { return _logicHandlerInfo.useScalingCutoff; }
+
+  /**
+   * Enable or disable the scaling cutoff. If enabled, the cutoff of each particle pair is the cutoff times the mean
+   * size of the two particles (see ParticleBase::getSize()), and the containers cover pairs up to the cutoff times the
+   * maximum particle size (see setMaxParticleSize()). computeInteractions() then only accepts functors that support
+   * the scaling cutoff (see Functor::supportsScalingCutoff).
+   * @param useScalingCutoff
+   */
+  void setUseScalingCutoff(bool useScalingCutoff) { _logicHandlerInfo.useScalingCutoff = useScalingCutoff; }
+
+  /**
+   * Get the upper bound for the size of any particle.
+   * @return
+   */
+  [[nodiscard]] double getMaxParticleSize() const { return _logicHandlerInfo.maxParticleSize; }
+
+  /**
+   * Set the upper bound for the size of any particle (see ParticleBase::getSize()). Only used if the scaling cutoff is
+   * enabled (see setUseScalingCutoff()).
+   * @param maxParticleSize
+   */
+  void setMaxParticleSize(double maxParticleSize) {
+    if (maxParticleSize <= 0.0) {
+      utils::ExceptionHandler::exception("Error: Maximum particle size has to be positive {} <= 0.0!", maxParticleSize);
+    }
+    _logicHandlerInfo.maxParticleSize = maxParticleSize;
+  }
+
+  /**
    * Get allowed cell size factors (only relevant for LinkedCells, VerletLists and VerletListsCells).
    * @return
    */

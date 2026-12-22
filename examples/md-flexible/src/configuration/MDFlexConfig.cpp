@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <ranges>
 #include <string>
 #include <vector>
 
@@ -441,7 +442,7 @@ std::string MDFlexConfig::to_string() const {
 }
 
 void MDFlexConfig::calcSimulationBox() {
-  const double interactionLength = cutoff.value + verletSkinRadius.value;
+  const double interactionLength = getMaxCutoff() + verletSkinRadius.value;
 
   const auto isNotNan = [](const double x) { return not std::isnan(x); };
   const bool userDefinedBox =
@@ -566,8 +567,18 @@ void MDFlexConfig::addMolType(unsigned long molId, const std::vector<unsigned lo
 
 void MDFlexConfig::flushParticles() { particles.clear(); }
 
+double MDFlexConfig::getMaxParticleSize() const {
+  if constexpr (mdFlexibleTypeDefs::scalingCutoff) {
+    if (not sigmaMap.value.empty()) {
+      return std::ranges::max(sigmaMap.value | std::views::values);
+    }
+  }
+  return 1.;
+}
+
 void MDFlexConfig::initializeParticlePropertiesLibrary() {
-  _particlePropertiesLibrary = std::make_shared<ParticlePropertiesLibraryType>(cutoff.value);
+  _particlePropertiesLibrary =
+      std::make_shared<ParticlePropertiesLibraryType>(cutoff.value, mdFlexibleTypeDefs::scalingCutoff);
 
   // initialize site Ids with mandatory mass parameter
   for (auto [siteTypeId, mass] : massMap.value) {

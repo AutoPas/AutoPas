@@ -6,6 +6,13 @@
 
 #include "LJFunctorTestHWY.h"
 
+#include <cmath>
+#include <functional>
+#include <memory>
+#include <string>
+#include <tuple>
+#include <vector>
+
 #include "autopas/baseFunctors/CellFunctor.h"
 #include "autopas/cells/FullParticleCell.h"
 #include "autopas/particles/ParticleDefinitions.h"
@@ -16,6 +23,7 @@ void LJFunctorTestHWY::SetUp() {
   bool mixing = std::get<0>(GetParam());
   if (mixing) {
     setupPPL();
+    setupPPLScalingCutoff();
   }
 }
 
@@ -31,6 +39,16 @@ void LJFunctorTestHWY::setupPPL() {
   _PPL.addSiteType(4, 3.);
   _PPL.addLJParametersToSite(4, 1.5, 1.0);
   _PPL.calculateMixingCoefficients();
+}
+
+void LJFunctorTestHWY::setupPPLScalingCutoff() {
+  _PPLScalingCutoff.addSiteType(0, 1.0);
+  _PPLScalingCutoff.addLJParametersToSite(0, 1.0, 1.2);
+  _PPLScalingCutoff.addSiteType(1, 1.5);
+  _PPLScalingCutoff.addLJParametersToSite(1, 1.1, 0.6);
+  _PPLScalingCutoff.addSiteType(2, 2.);
+  _PPLScalingCutoff.addLJParametersToSite(2, 1.2, 0.1);
+  _PPLScalingCutoff.calculateMixingCoefficients();
 }
 
 template <class SoAType>
@@ -554,6 +572,156 @@ void LJFunctorTestHWY::testLJFunctorvsLJFunctorHWYAoS(bool newton3, bool doDelet
   EXPECT_NEAR(ljFunctorHWY.getVirial(), ljFunctor.getVirial(), _maxError) << "global virial";
 }
 
+template <bool mixing>
+void LJFunctorTestHWY::testScalingCutoffSoAVsAoS(bool newton3, const bool doDeleteSomeParticles,
+                                                 VectorizationPattern pattern, const ScalingCutoffSoAPath soaPath) {
+  using namespace autopas::utils::ArrayMath::literals;
+  using LJFunctorScalingCutoff =
+      mdLib::LJFunctorHWY<Molecule, /*shifting*/ true, mixing, autopas::FunctorN3Modes::Both, /*globals*/ true,
+                          /*countFLOPs*/ false, /*relevantForTuning*/ true, /*scalingCutoff*/ true>;
+  const auto makeFunctor = [&]() {
+    if constexpr (mixing) {
+      return LJFunctorScalingCutoff(_cutoff, std::ref(_PPLScalingCutoff));
+    } else {
+      LJFunctorScalingCutoff functor(_cutoff);
+      functor.setParticleProperties(_epsilon * 24., _sigmaScalingCutoff * _sigmaScalingCutoff);
+      return functor;
+    }
+  };
+
+  double maxSigmaSquared = _sigmaScalingCutoff * _sigmaScalingCutoff;
+  if constexpr (mixing) {
+    maxSigmaSquared = 0.;
+    for (size_t typeId = 0; typeId < _PPLScalingCutoff.getNumberRegisteredSiteTypes(); ++typeId) {
+      maxSigmaSquared = std::max(maxSigmaSquared, _PPLScalingCutoff.getMixingSigmaSquared(typeId, typeId));
+    }
+  }
+  const double maxCutoff = _cutoff * std::sqrt(maxSigmaSquared);
+
+  // Sigma squared of a pair, for counting the pairs whose interaction the scaling decides.
+  const auto pairSigmaSquared = [&](const Molecule &i, const Molecule &j) {
+    if constexpr (mixing) {
+      return _PPLScalingCutoff.getMixingSigmaSquared(i.getTypeId(), j.getTypeId());
+    } else {
+      return _sigmaScalingCutoff * _sigmaScalingCutoff;
+    }
+  };
+
+  const bool twoCells = soaPath == ScalingCutoffSoAPath::pair or soaPath == ScalingCutoffSoAPath::pairSorted;
+  constexpr size_t numParticles = 23;
+  [[maybe_unused]] const size_t numTypes = _PPLScalingCutoff.getNumberRegisteredSiteTypes();
+  const Molecule defaultParticle({0, 0, 0}, {0, 0, 0}, 0, 0);
+
+  FMCell cell1AoS, cell2AoS;
+  autopas::generators::UniformGenerator::fillWithParticles(cell1AoS, defaultParticle, _lowCorner, _highCorner,
+                                                           numParticles);
+  if (twoCells) {
+    autopas::generators::UniformGenerator::fillWithParticles(
+        cell2AoS, defaultParticle, {_highCorner[0], _lowCorner[1], _lowCorner[2]},
+        {2 * _highCorner[0], _highCorner[1], _highCorner[2]}, numParticles);
+  }
+  for (auto &particle : cell1AoS) {
+    if (doDeleteSomeParticles) {
+      if (particle.getID() == 3) autopas::internal::markParticleAsDeleted(particle);
+      if (particle.getID() == 11) autopas::internal::markParticleAsDeleted(particle);
+      if (particle.getID() == 12) autopas::internal::markParticleAsDeleted(particle);
+    }
+    if constexpr (mixing) particle.setTypeId(particle.getID() % numTypes);
+  }
+  for (auto &particle : cell2AoS) {
+    if (doDeleteSomeParticles) {
+      if (particle.getID() == 4) autopas::internal::markParticleAsDeleted(particle);
+      if (particle.getID() == 20) autopas::internal::markParticleAsDeleted(particle);
+      if (particle.getID() == 17) autopas::internal::markParticleAsDeleted(particle);
+    }
+    if constexpr (mixing) particle.setTypeId(particle.getID() % numTypes);
+  }
+  FMCell cell1SoA(cell1AoS), cell2SoA(cell2AoS);
+
+  // Reference: the AoS functor on every pair that the SoA path handles.
+  auto functorAoS = makeFunctor();
+  size_t numPairsDecidedByScaling = 0;
+  const auto applyAoS = [&](Molecule &i, Molecule &j) {
+    const auto dr = i.getR() - j.getR();
+    const double dr2 = autopas::utils::ArrayMath::dot(dr, dr);
+    const double cutoffSquare = _cutoff * _cutoff;
+    if (not i.isDummy() and not j.isDummy() and
+        (dr2 <= cutoffSquare) != (dr2 <= cutoffSquare * pairSigmaSquared(i, j))) {
+      ++numPairsDecidedByScaling;
+    }
+    functorAoS.AoSFunctor(i, j, newton3);
+  };
+  functorAoS.initTraversal();
+  if (twoCells) {
+    for (auto &i : cell1AoS) {
+      for (auto &j : cell2AoS) {
+        applyAoS(i, j);
+      }
+    }
+  } else {
+    for (size_t i = 0; i < cell1AoS.size(); ++i) {
+      for (size_t j = newton3 ? i + 1 : 0; j < cell1AoS.size(); ++j) {
+        if (i != j) {
+          applyAoS(cell1AoS[i], cell1AoS[j]);
+        }
+      }
+    }
+  }
+  functorAoS.endTraversal(newton3);
+  ASSERT_GT(numPairsDecidedByScaling, 0) << "The scaling does not change whether any pair interacts.";
+
+  auto functorSoA = makeFunctor();
+  functorSoA.setVecPattern(pattern);
+  functorSoA.initTraversal();
+  functorSoA.SoALoader(cell1SoA, cell1SoA._particleSoABuffer, 0, /*skipSoAResize*/ false);
+  if (twoCells) {
+    functorSoA.SoALoader(cell2SoA, cell2SoA._particleSoABuffer, 0, /*skipSoAResize*/ false);
+  }
+  switch (soaPath) {
+    case ScalingCutoffSoAPath::single:
+      functorSoA.SoAFunctorSingle(cell1SoA._particleSoABuffer, newton3);
+      break;
+    case ScalingCutoffSoAPath::pair:
+      functorSoA.SoAFunctorPair(cell1SoA._particleSoABuffer, cell2SoA._particleSoABuffer, newton3);
+      break;
+    case ScalingCutoffSoAPath::pairSorted: {
+      autopas::internal::CellFunctor<FMCell, LJFunctorScalingCutoff, /*bidirectional=*/false> cellFunctor(
+          functorSoA, maxCutoff, autopas::DataLayoutOption::soa, newton3);
+      cellFunctor.setSoASortingThresholds(autopas::SortingThresholdInfoSingle{0});
+      cellFunctor.processCellPair(cell1SoA, cell2SoA, {1., 0., 0.});
+      break;
+    }
+    case ScalingCutoffSoAPath::verlet: {
+      const double interactionLengthSquare = (maxCutoff + _skin) * (maxCutoff + _skin);
+      std::vector<std::vector<size_t, autopas::AlignedAllocator<size_t>>> neighborLists(cell1SoA.size());
+      for (size_t i = 0; i < cell1SoA.size(); ++i) {
+        for (size_t j = newton3 ? i + 1 : 0; j < cell1SoA.size(); ++j) {
+          const auto dr = cell1SoA[i].getR() - cell1SoA[j].getR();
+          if (i != j and autopas::utils::ArrayMath::dot(dr, dr) <= interactionLengthSquare) {
+            neighborLists[i].push_back(j);
+          }
+        }
+      }
+      for (size_t i = 0; i < cell1SoA.size(); ++i) {
+        functorSoA.SoAFunctorVerlet(cell1SoA._particleSoABuffer, i, neighborLists[i], newton3);
+      }
+      break;
+    }
+  }
+  functorSoA.SoAExtractor(cell1SoA, cell1SoA._particleSoABuffer, 0);
+  if (twoCells) {
+    functorSoA.SoAExtractor(cell2SoA, cell2SoA._particleSoABuffer, 0);
+  }
+  functorSoA.endTraversal(newton3);
+
+  EXPECT_TRUE(checkAoSParticlesAreEqual(cell1SoA, cell1AoS)) << "cell1 mismatch after applying functor.";
+  if (twoCells) {
+    EXPECT_TRUE(checkAoSParticlesAreEqual(cell2SoA, cell2AoS)) << "cell2 mismatch after applying functor.";
+  }
+  EXPECT_NEAR(functorSoA.getPotentialEnergy(), functorAoS.getPotentialEnergy(), _maxError) << "global uPot";
+  EXPECT_NEAR(functorSoA.getVirial(), functorAoS.getVirial(), _maxError) << "global virial";
+}
+
 /**
  * Checks that the HWY Functor computes forces that match the AutoVec functor in the AoS case.
  */
@@ -796,6 +964,212 @@ TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsUseUnalignedViews) {
   } else {
     testLJFunctorvsLJFunctorHWYTwoCellsUseUnalignedViews<false>(newton3, doDeleteSomeParticle, vecPattern);
   }
+}
+
+/**
+ * Checks SoAFunctorSingle with the scaling cutoff against the AoS functor.
+ */
+TEST_P(LJFunctorTestHWY, testScalingCutoffOneCell) {
+  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
+  if (mixing) {
+    testScalingCutoffSoAVsAoS<true>(newton3, doDeleteSomeParticle, vecPattern, ScalingCutoffSoAPath::single);
+  } else {
+    testScalingCutoffSoAVsAoS<false>(newton3, doDeleteSomeParticle, vecPattern, ScalingCutoffSoAPath::single);
+  }
+}
+
+/**
+ * Checks SoAFunctorPair with the scaling cutoff against the AoS functor.
+ */
+TEST_P(LJFunctorTestHWY, testScalingCutoffTwoCells) {
+  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
+  if (mixing) {
+    testScalingCutoffSoAVsAoS<true>(newton3, doDeleteSomeParticle, vecPattern, ScalingCutoffSoAPath::pair);
+  } else {
+    testScalingCutoffSoAVsAoS<false>(newton3, doDeleteSomeParticle, vecPattern, ScalingCutoffSoAPath::pair);
+  }
+}
+
+/**
+ * Checks SoAFunctorPairSorted with the scaling cutoff against the AoS functor.
+ */
+TEST_P(LJFunctorTestHWY, testScalingCutoffTwoCellsSorted) {
+  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
+  if (mixing) {
+    testScalingCutoffSoAVsAoS<true>(newton3, doDeleteSomeParticle, vecPattern, ScalingCutoffSoAPath::pairSorted);
+  } else {
+    testScalingCutoffSoAVsAoS<false>(newton3, doDeleteSomeParticle, vecPattern, ScalingCutoffSoAPath::pairSorted);
+  }
+}
+
+/**
+ * Checks SoAFunctorVerlet with the scaling cutoff against the AoS functor.
+ */
+TEST_P(LJFunctorTestHWY, testScalingCutoffVerlet) {
+  // different vectorization patterns are currently not supported for Verlet Functor
+  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
+  if (mixing) {
+    testScalingCutoffSoAVsAoS<true>(newton3, doDeleteSomeParticle, vecPattern, ScalingCutoffSoAPath::verlet);
+  } else {
+    testScalingCutoffSoAVsAoS<false>(newton3, doDeleteSomeParticle, vecPattern, ScalingCutoffSoAPath::verlet);
+  }
+}
+
+namespace {
+/**
+ * LJFunctorHWY with shift, mixing, globals, and the scaling cutoff.
+ */
+using LJFunctorScalingCutoff =
+    mdLib::LJFunctorHWY<Molecule, /*shifting*/ true, /*mixing*/ true, autopas::FunctorN3Modes::Both, /*globals*/ true,
+                        /*countFLOPs*/ false, /*relevantForTuning*/ true, /*scalingCutoff*/ true>;
+/**
+ * LJFunctorHWY with shift, mixing, and globals, but without the scaling cutoff.
+ */
+using LJFunctorMixing =
+    mdLib::LJFunctorHWY<Molecule, /*shifting*/ true, /*mixing*/ true, autopas::FunctorN3Modes::Both, /*globals*/ true>;
+
+/**
+ * Cutoff of the analytic tests. Pair cutoffs are 2.5 for types (0, 0), 3.75 for (0, 1), and 5 for (1, 1).
+ */
+constexpr double analyticCutoff = 2.5;
+
+/**
+ * Builds a particle properties library with two types of sigma 1 and 2.
+ * @param cutoff
+ * @param scaleCutoffBySigma
+ * @return
+ */
+ParticlePropertiesLibrary<double, size_t> twoTypePPL(double cutoff, bool scaleCutoffBySigma) {
+  ParticlePropertiesLibrary<double, size_t> ppl{cutoff, scaleCutoffBySigma};
+  ppl.addSiteType(0, 1.);
+  ppl.addLJParametersToSite(0, 1., 1.);
+  ppl.addSiteType(1, 1.);
+  ppl.addLJParametersToSite(1, 1., 2.);
+  ppl.calculateMixingCoefficients();
+  return ppl;
+}
+}  // namespace
+
+/**
+ * Checks that two particles interact up to the cutoff times their mixed sigma, and that the force within this cutoff is
+ * the same as without the scaling cutoff.
+ */
+TEST_F(LJFunctorTestHWYScalingCutoff, pairCutoffDependsOnTypes) {
+  auto pplScaled = twoTypePPL(analyticCutoff, true);
+  // The reference has no scaling cutoff, but covers the largest pair cutoff.
+  auto pplReference = twoTypePPL(analyticCutoff * 2., false);
+  LJFunctorScalingCutoff functor(analyticCutoff, std::ref(pplScaled));
+  LJFunctorMixing functorReference(analyticCutoff * 2., std::ref(pplReference));
+
+  struct Case {
+    size_t typeA;
+    size_t typeB;
+    double distance;
+    bool interacts;
+  };
+  for (const auto &[typeA, typeB, distance, interacts] : std::vector<Case>{{0, 0, 2.4, true},
+                                                                           {0, 0, 2.6, false},
+                                                                           {0, 1, 3.7, true},
+                                                                           {0, 1, 3.8, false},
+                                                                           {1, 1, 2.6, true},
+                                                                           {1, 1, 4.9, true},
+                                                                           {1, 1, 5.1, false}}) {
+    SCOPED_TRACE("types " + std::to_string(typeA) + " and " + std::to_string(typeB) + " at distance " +
+                 std::to_string(distance));
+    Molecule a({0., 0., 0.}, {0., 0., 0.}, 0, typeA);
+    Molecule b({distance, 0., 0.}, {0., 0., 0.}, 1, typeB);
+    Molecule aReference(a), bReference(b);
+    functor.AoSFunctor(a, b, true);
+    functorReference.AoSFunctor(aReference, bReference, true);
+    if (interacts) {
+      EXPECT_NE(a.getF()[0], 0.);
+      EXPECT_DOUBLE_EQ(a.getF()[0], aReference.getF()[0]);
+      EXPECT_DOUBLE_EQ(b.getF()[0], bReference.getF()[0]);
+    } else {
+      EXPECT_EQ(a.getF()[0], 0.);
+      EXPECT_EQ(b.getF()[0], 0.);
+    }
+  }
+}
+
+/**
+ * Checks that the shifted potential of two particles at exactly their pair cutoff is zero, i.e., that the shift of the
+ * particle properties library matches the functor's pair cutoff.
+ */
+TEST_F(LJFunctorTestHWYScalingCutoff, shiftedPotentialIsZeroAtPairCutoff) {
+  auto ppl = twoTypePPL(analyticCutoff, true);
+  for (const auto &[typeA, typeB, pairCutoff] :
+       std::vector<std::tuple<size_t, size_t, double>>{{0, 0, 2.5}, {0, 1, 3.75}, {1, 1, 5.}}) {
+    SCOPED_TRACE("types " + std::to_string(typeA) + " and " + std::to_string(typeB));
+    LJFunctorScalingCutoff functor(analyticCutoff, std::ref(ppl));
+    Molecule a({0., 0., 0.}, {0., 0., 0.}, 0, typeA);
+    Molecule b({pairCutoff, 0., 0.}, {0., 0., 0.}, 1, typeB);
+    functor.initTraversal();
+    functor.AoSFunctor(a, b, true);
+    functor.endTraversal(true);
+    // The pair is exactly at the cutoff, which still counts as inside.
+    EXPECT_NE(a.getF()[0], 0.);
+    EXPECT_NEAR(functor.getPotentialEnergy(), 0., 1e-14);
+  }
+}
+
+/**
+ * Checks that without mixing, two particles interact up to exactly the cutoff times sigma, where the shifted potential
+ * is zero, and not beyond.
+ */
+TEST_F(LJFunctorTestHWYScalingCutoff, withoutMixing) {
+  using LJFunctorScalingCutoffNoMixing =
+      mdLib::LJFunctorHWY<Molecule, /*shifting*/ true, /*mixing*/ false, autopas::FunctorN3Modes::Both,
+                          /*globals*/ true, /*countFLOPs*/ false, /*relevantForTuning*/ true, /*scalingCutoff*/ true>;
+  constexpr double sigma = 2.;
+  constexpr double pairCutoff = analyticCutoff * sigma;
+  LJFunctorScalingCutoffNoMixing functor(analyticCutoff);
+  functor.setParticleProperties(24., sigma * sigma);
+
+  Molecule a({0., 0., 0.}, {0., 0., 0.}, 0, 0);
+  Molecule b({pairCutoff, 0., 0.}, {0., 0., 0.}, 1, 0);
+  functor.initTraversal();
+  functor.AoSFunctor(a, b, true);
+  functor.endTraversal(true);
+  EXPECT_NE(a.getF()[0], 0.);
+  EXPECT_NEAR(functor.getPotentialEnergy(), 0., 1e-14);
+
+  Molecule c({0., 0., 0.}, {0., 0., 0.}, 2, 0);
+  Molecule d({pairCutoff * 1.01, 0., 0.}, {0., 0., 0.}, 3, 0);
+  functor.AoSFunctor(c, d, true);
+  EXPECT_EQ(c.getF()[0], 0.);
+}
+
+/**
+ * Checks that the functor rejects a particle properties library whose scaleCutoffBySigma does not match.
+ */
+TEST_F(LJFunctorTestHWYScalingCutoff, throwsIfPPLDoesNotMatch) {
+  auto pplScaled = twoTypePPL(analyticCutoff, true);
+  auto pplUnscaled = twoTypePPL(analyticCutoff, false);
+  EXPECT_ANY_THROW(LJFunctorScalingCutoff(analyticCutoff, std::ref(pplUnscaled)));
+  EXPECT_ANY_THROW(LJFunctorMixing(analyticCutoff, std::ref(pplScaled)));
+  EXPECT_NO_THROW(LJFunctorScalingCutoff(analyticCutoff, std::ref(pplScaled)));
+}
+
+/**
+ * Checks that the pair cutoff of the functor equals the cutoff times the mean of the particles' sizes, which is what
+ * containers assume via autopas::ParticleBase::getSize().
+ */
+TEST_F(LJFunctorTestHWYScalingCutoff, getSizeMatchesPairCutoff) {
+  const auto ppl = std::make_shared<ParticlePropertiesLibrary<>>(twoTypePPL(analyticCutoff, true));
+  mdLib::MoleculeLJ::setParticlePropertiesLibrary(ppl);
+  for (size_t typeA = 0; typeA < 2; ++typeA) {
+    for (size_t typeB = 0; typeB < 2; ++typeB) {
+      const Molecule a({0., 0., 0.}, {0., 0., 0.}, 0, typeA);
+      const Molecule b({0., 0., 0.}, {0., 0., 0.}, 1, typeB);
+      EXPECT_DOUBLE_EQ(analyticCutoff * std::sqrt(ppl->getMixingSigmaSquared(typeA, typeB)),
+                       analyticCutoff * (a.getSize() + b.getSize()) / 2.)
+          << "types " << typeA << " and " << typeB;
+    }
+  }
+  // Without a particle properties library, the default size of ParticleBase is used.
+  mdLib::MoleculeLJ::setParticlePropertiesLibrary(nullptr);
+  EXPECT_EQ(Molecule({0., 0., 0.}, {0., 0., 0.}, 0, 1).getSize(), 1.);
 }
 
 std::vector<VectorizationPattern> patterns{VectorizationPattern::p1xVec, VectorizationPattern::p2xVecDiv2,
