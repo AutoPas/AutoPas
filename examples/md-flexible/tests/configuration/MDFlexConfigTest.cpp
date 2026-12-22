@@ -176,15 +176,11 @@ TEST_F(MDFlexConfigTest, correctSiteParsing) {
   EXPECT_EQ(configuration.nuMap.value.at(3), 0.2);
 }
 
+#if MD_FLEXIBLE_MODE == MULTISITE
 /**
  * Test for the correct parsing of molecule type from a .yaml file.
  */
 TEST_F(MDFlexConfigTest, correctMolParsing) {
-  // Skip test if not compiled for multi-site molecules.
-#if not MD_FLEXIBLE_MODE == MULTISITE
-  GTEST_SKIP() << "correctMolParsing: Skipping as multi-site not compiled";
-#endif
-
   // Configure md-flexible using correct yaml file and expect no throw in doing so.
   std::vector<std::string> argumentsTest = {"md-flexible", "--yaml-filename",
                                             std::string(YAMLDIRECTORY) + "molParsingTest.yaml"};
@@ -232,6 +228,7 @@ TEST_F(MDFlexConfigTest, correctMolParsing) {
     EXPECT_EQ(expectedMoI1[i], momentOfInertia1[i]);
   }
 }
+#endif
 
 /**
  * Test that user-specified boxMin and boxMax values are preserved after calling calcSimulationBox().
@@ -344,4 +341,22 @@ TEST_F(MDFlexConfigTest, loadCheckpointWithZeroParticles) {
   EXPECT_NO_THROW(
       configuration.loadParticlesFromCheckpoint(decomposition.getDomainIndex(), decomposition.getNumberOfSubdomains()));
   EXPECT_TRUE(configuration.particles.empty());
+}
+
+/**
+ * Test parsing pairwise functor options from CLI arguments.
+ */
+TEST_F(MDFlexConfigTest, parseFunctorCLI) {
+  auto parseFunctor = [](std::string functorArg) {
+    std::vector<std::string> arguments = {"md-flexible", "--functor", std::move(functorArg)};
+    char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
+    const MDFlexConfig configuration(3, argv);
+    return configuration.functorOption.value;
+  };
+
+  EXPECT_EQ(parseFunctor("Lennard-Jones"), MDFlexConfig::FunctorOption::lj12_6);
+  EXPECT_EQ(parseFunctor("Lennard-Jones-HWY"), MDFlexConfig::FunctorOption::lj12_6_HWY);
+  EXPECT_EQ(parseFunctor("Lennard-Jones-highway"), MDFlexConfig::FunctorOption::lj12_6_HWY);
+  EXPECT_EQ(parseFunctor("Lennard-Jones-AVX"), MDFlexConfig::FunctorOption::lj12_6_AVX);
+  EXPECT_EQ(parseFunctor("Lennard-Jones-SVE"), MDFlexConfig::FunctorOption::lj12_6_SVE);
 }

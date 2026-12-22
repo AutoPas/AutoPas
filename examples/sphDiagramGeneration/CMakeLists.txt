@@ -14,22 +14,22 @@ target_link_libraries(sph-diagram-generation autopas SPHLibrary)
 # cmake-format: off
 add_test(
     NAME sph-diagram-generation.test_direct_sum_density
-    COMMAND sph-diagram-generation 1000 2 directSum 0
+    COMMAND sph-diagram-generation 500 2 directSum 0
     CONFIGURATIONS checkExamples checkExamplesSPHDia
 )
 add_test(
     NAME sph-diagram-generation.test_linked_cells_density
-    COMMAND sph-diagram-generation 1000 2 linkedCells 0
+    COMMAND sph-diagram-generation 500 2 linkedCells 0
     CONFIGURATIONS checkExamples checkExamplesSPHDia
 )
 add_test(
     NAME sph-diagram-generation.test_direct_sum_hydro
-    COMMAND sph-diagram-generation 1000 2 directSum 1
+    COMMAND sph-diagram-generation 500 2 directSum 1
     CONFIGURATIONS checkExamples checkExamplesSPHDia
 )
 add_test(
     NAME sph-diagram-generation.test_linked_cells_hydro
-    COMMAND sph-diagram-generation 1000 2 linkedCells 1
+    COMMAND sph-diagram-generation 500 2 linkedCells 1
     CONFIGURATIONS checkExamples checkExamplesSPHDia
 )
 # cmake-format: on

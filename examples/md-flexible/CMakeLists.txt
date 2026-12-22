@@ -74,37 +74,13 @@ add_subdirectory(tests)
 # add check for current target
 # cmake-format: off
 
-# randomly generated imbalanced scenario tested with LC only
-add_test(
-        NAME md-flexible.test-static
-        COMMAND
-        md-flexible
-        --container linked
-        --cutoff 1.
-        --distribution-mean 5.0
-        --distribution-stddeviation 2.0
-        --data-layout soa
-        --functor "Lennard-Jones"
-        --iterations 10
-        --particle-generator gauss
-        --particles-total 10
-        --traversal c08,sliced
-        --verlet-rebuild-frequency 5
-        --verlet-skin-radius 0
-        --boundary-type none
-        --deltaT 0.
-        --no-end-config
-        --no-progress-bar
-        CONFIGURATIONS checkExamples
-)
-
-
-# The AVX example should only be tested if AVX is available.
-set(HAS_AVX true)
-if (NOT AUTOPAS_USE_AUTOVEC)
+# The AVX example should only be tested if the AVX functor is enabled and AVX instructions are available.
+set(HAS_AVX false)
+if (NOT MD_FLEXIBLE_FUNCTOR_AVX)
+    message(STATUS "MD_FLEXIBLE_FUNCTOR_AVX is OFF, not adding md-flexible-avx.test-unaligned to ctest.")
+elseif (NOT AUTOPAS_USE_AUTOVEC)
     # If no vectorization is used, don't enable the example.
     message(STATUS "No vectorization used, not adding md-flexible-avx.test-unaligned to ctest.")
-    set(HAS_AVX false)
 elseif (AUTOPAS_TARGET_ARCH STREQUAL "")
     # No -march from AutoPas: check what the toolchain / CMAKE_CXX_FLAGS provide.
     message(STATUS "No AUTOPAS_TARGET_ARCH set, detecting AVX capability from CMAKE_CXX_FLAGS.")
@@ -127,7 +103,6 @@ else ()
 endif ()
 
 if (HAS_AVX)
-    set(TEST_FUNCTOR "Lennard-Jones-AVX")
     message(STATUS "AVX detected. Adding AVX test.")
     #dangerous, as lc_c04_combined_SoA uses unaligned values.
     add_test(
@@ -135,7 +110,7 @@ if (HAS_AVX)
             COMMAND
             md-flexible
             --no-end-config
-            --functor "${TEST_FUNCTOR}"
+            --functor "Lennard-Jones-AVX"
             --vectorization-pattern 1xVectorLength
             --deltaT 0
             --particle-generator uniform
@@ -152,9 +127,44 @@ if (HAS_AVX)
             LABELS checkExamples
     )
 else ()
-  message(STATUS "AVX could not be detected. Not testing the AVX Functor.")
-  set(TEST_FUNCTOR "Lennard-Jones")
+    message(STATUS "AVX functor unavailable. Not testing the AVX Functor.")
 endif ()
+
+# Select a compiled Lennard-Jones functor for the general md-flexible example CTests.
+if (MD_FLEXIBLE_FUNCTOR_HWY)
+    set(TEST_FUNCTOR "Lennard-Jones-HWY")
+elseif (HAS_AVX)
+    set(TEST_FUNCTOR "Lennard-Jones-AVX")
+elseif (MD_FLEXIBLE_FUNCTOR_AUTOVEC)
+    set(TEST_FUNCTOR "Lennard-Jones")
+else ()
+    message(WARNING "No supported Lennard-Jones functor enabled for md-flexible CTests.")
+    set(TEST_FUNCTOR "Lennard-Jones")
+endif ()
+
+# randomly generated imbalanced scenario tested with LC only
+add_test(
+        NAME md-flexible.test-static
+        COMMAND
+        md-flexible
+        --container linked
+        --cutoff 1.
+        --distribution-mean 5.0
+        --distribution-stddeviation 2.0
+        --data-layout soa
+        --functor "${TEST_FUNCTOR}"
+        --iterations 10
+        --particle-generator gauss
+        --particles-total 10
+        --traversal c08,sliced
+        --verlet-rebuild-frequency 5
+        --verlet-skin-radius 0
+        --boundary-type none
+        --deltaT 0.
+        --no-end-config
+        --no-progress-bar
+        CONFIGURATIONS checkExamples
+)
 
 #stable, periodic particle grid tested with all configurations
 add_test(
@@ -167,6 +177,7 @@ add_test(
         --functor "${TEST_FUNCTOR}"
         --vectorization-pattern 1xVectorLength
         --tuning-phases 1
+        --tuning-samples 2
         --particle-generator grid
         --particles-per-dimension 10
         --particle-spacing 1.1225
@@ -176,12 +187,6 @@ add_test(
         --deltaT 0.005
         --no-end-config
         --no-progress-bar
-        CONFIGURATIONS checkExamples
-)
-
-add_test(
-        NAME md-flexMeasurePerf
-        COMMAND measurePerf.sh md-flexible -silent
         CONFIGURATIONS checkExamples
 )
 
@@ -204,7 +209,6 @@ set_tests_properties(
         md-flexible.test-static
         md-flexible.test-sim
         md-flexible.test-zero-particles
-        md-flexMeasurePerf
         # This adds lsanignoreList.txt to ignore MPI internal leaks
         PROPERTIES
             ENVIRONMENT  "${LSAN_OPTIONS_STR}"

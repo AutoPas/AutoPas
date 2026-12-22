@@ -19,16 +19,19 @@ using VectorizationPattern = autopas::VectorizationPatternOption::Value;
 using LJFunctorHWYTestingTuple =
     std::tuple<bool /*mixing*/, bool /*newton3*/, bool /*doDeleteSomeParticles*/, VectorizationPattern>;
 
-class LJFunctorTestHWY : public AutoPasTestBase, public ::testing::WithParamInterface<LJFunctorHWYTestingTuple> {
+using LJFunctorHWYNoVecPatternTestingTuple =
+    std::tuple<bool /*mixing*/, bool /*newton3*/, bool /*doDeleteSomeParticles*/>;
+
+class LJFunctorTestHWYBase : public AutoPasTestBase {
  public:
-  LJFunctorTestHWY() = default;
+  LJFunctorTestHWYBase() = default;
 
   constexpr static double _maxError = 2e-8;
 
   /**
-   * Is called before each test case
+   * Is called before each test case.
    */
-  void SetUp() override;
+  void SetUp() override { setupPPL(); }
 
   /**
    * Called from SetUp to initialize the particle properties library with common values.
@@ -159,3 +162,8 @@ class LJFunctorTestHWY : public AutoPasTestBase, public ::testing::WithParamInte
   // Global PPL for all tests.
   ParticlePropertiesLibrary<double, size_t> _PPL{_cutoff};
 };
+
+class LJFunctorTestHWY : public LJFunctorTestHWYBase, public ::testing::WithParamInterface<LJFunctorHWYTestingTuple> {};
+
+class LJFunctorTestHWYNoVecPattern : public LJFunctorTestHWYBase,
+                                     public ::testing::WithParamInterface<LJFunctorHWYNoVecPatternTestingTuple> {};
