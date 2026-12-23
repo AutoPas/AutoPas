@@ -59,12 +59,13 @@ class DefuzzificationMethodOption : public Option<DefuzzificationMethodOption> {
    * Provides a way to iterate over the possible choices of DefuzzificationMethod.
    * @return map option -> string representation
    */
-  static std::map<DefuzzificationMethodOption, std::string> getOptionNames() {
-    return {
+  static const std::map<DefuzzificationMethodOption, std::string> &getOptionNames() {
+    static const std::map<DefuzzificationMethodOption, std::string> optionNames{
         {DefuzzificationMethodOption::CoG, "centerOfGravity"},
         {DefuzzificationMethodOption::MoM, "meanOfMaximum"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};

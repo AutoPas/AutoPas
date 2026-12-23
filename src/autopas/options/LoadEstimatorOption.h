@@ -10,7 +10,7 @@
 
 #include "autopas/options/Option.h"
 
-namespace autopas {
+namespace autopas::inline options {
 
 /**
  * Class representing the load estimator choices.
@@ -62,15 +62,16 @@ class LoadEstimatorOption : public Option<LoadEstimatorOption> {
    * Provides a way to iterate over the possible choices of LoadEstimatorOption.
    * @return map option -> string representation
    */
-  static std::map<LoadEstimatorOption, std::string> getOptionNames() {
-    return {
+  static const std::map<LoadEstimatorOption, std::string> &getOptionNames() {
+    static const std::map<LoadEstimatorOption, std::string> optionNames{
         {LoadEstimatorOption::none, "none"},
         {LoadEstimatorOption::squaredParticlesPerCell, "squared-particles-per-cell"},
         {LoadEstimatorOption::neighborListLength, "neighbor-list-length"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};
 };
-}  // namespace autopas
+}  // namespace autopas::inline options

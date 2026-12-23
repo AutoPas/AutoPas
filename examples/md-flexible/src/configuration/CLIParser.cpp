@@ -785,7 +785,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         break;
       }
       case decltype(config.loadBalancer)::getoptChar: {
-        auto parsedOptions = LoadBalancerOption::parseOptions(strArg);
+        auto parsedOptions = options::LoadBalancerOption::parseOptions(strArg);
 
         if (parsedOptions.size() != 1) {
           cerr << "Pass exactly one load balancer option." << endl
@@ -798,7 +798,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         config.loadBalancer.value = *parsedOptions.begin();
 
 #ifndef MD_FLEXIBLE_ENABLE_ALLLBL
-        if (config.loadBalancer.value == LoadBalancerOption::all) {
+        if (config.loadBalancer.value == options::LoadBalancerOption::all) {
           cerr << "CLI input requests ALL but md-flexible was not compiled with ALL." << endl;
           displayHelp = true;
         }

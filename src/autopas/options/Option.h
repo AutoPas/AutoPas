@@ -7,6 +7,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cctype>
 #include <iterator>
 #include <map>
 #include <set>
@@ -14,10 +15,10 @@
 #include <type_traits>
 #include <vector>
 
+#include "autopas/utils/ExceptionHandler.h"
 #include "autopas/utils/StringUtils.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Base class for autopas options.
  * @tparam actualOption_T Curiously recurring template pattern.
@@ -35,25 +36,30 @@ class Option {
    * Provides a way to iterate over the possible options.
    * @return Set of all possible values of this option type.
    */
-  static std::set<actualOption_T> getAllOptions() {
-    const auto mapOptionNames = actualOption_T::getOptionNames();
-    std::set<actualOption_T> retSet;
-    std::for_each(mapOptionNames.begin(), mapOptionNames.end(),
-                  [&](auto pairOpStr) { retSet.insert(pairOpStr.first); });
+  static const std::set<actualOption_T> &getAllOptions() {
+    static const std::set<actualOption_T> retSet = []() {
+      std::set<actualOption_T> s;
+      for (const auto &[op, _] : actualOption_T::getOptionNames()) {
+        s.insert(op);
+      }
+      return s;
+    }();
     return retSet;
-  };
+  }
 
   /**
-   * Provides a way to iterate over the possible options minus those that are very unlikely to be on interest.
+   * Provides a way to iterate over the possible options minus those that are very unlikely to be of interest.
    * @note This function is meant to provide sane defaults.
    * @return
    */
-  static std::set<actualOption_T> getMostOptions() {
-    const auto allOptions = getAllOptions();
-    const auto discouragedOptions = actualOption_T::getDiscouragedOptions();
-    std::set<actualOption_T> retSet;
-    std::set_difference(allOptions.begin(), allOptions.end(), discouragedOptions.begin(), discouragedOptions.end(),
-                        std::inserter(retSet, retSet.begin()));
+  static const std::set<actualOption_T> &getMostOptions() {
+    static const std::set<actualOption_T> retSet = []() {
+      const auto &allOptions = getAllOptions();
+      const auto discouragedOptions = actualOption_T::getDiscouragedOptions();
+      std::set<actualOption_T> s;
+      std::ranges::set_difference(allOptions, discouragedOptions, std::inserter(s, s.begin()));
+      return s;
+    }();
     return retSet;
   }
 
@@ -62,19 +68,21 @@ class Option {
    * @param fixedLength Whether result should be filled up with spaces to the length of the longest option.
    * @return The string representation or "Unknown Option (<IntValue>)".
    */
-  [[nodiscard]] std::string to_string(bool fixedLength = false) const {
+  [[nodiscard]] std::string to_string(const bool fixedLength = false) const {
+    static_assert(std::is_lvalue_reference_v<decltype(actualOption_T::getOptionNames())> and
+                      std::is_const_v<std::remove_reference_t<decltype(actualOption_T::getOptionNames())>>,
+                  "Option::getOptionNames() must return a const reference to a static const map.");
     const auto &actualThis = *static_cast<const actualOption_T *>(this);
-    const auto mapOptNames = actualOption_T::getOptionNames();  // <- not copying the map destroys the strings
+    const auto &mapOptNames = actualOption_T::getOptionNames();
     const auto match = mapOptNames.find(actualThis);
     if (match == mapOptNames.end()) {
       return "Unknown Option (" + std::to_string(actualThis) + ")";
-    } else {
-      std::string result = match->second;
-      if (fixedLength) {
-        result.resize(maxStringLength(), ' ');
-      }
-      return result;
     }
+    std::string result = match->second;
+    if (fixedLength) {
+      result.resize(maxStringLength(), ' ');
+    }
+    return result;
   }
 
   /**
@@ -82,12 +90,13 @@ class Option {
    * @return the number of characters in the string representation of the longest option.
    */
   [[nodiscard]] static size_t maxStringLength() {
-    static size_t maxLength = 0;
-    if (maxLength == 0) {
+    static const size_t maxLength = []() {
+      size_t len = 0;
       for (const auto &[_, name] : actualOption_T::getOptionNames()) {
-        maxLength = std::max(maxLength, name.size());
+        len = std::max(len, name.size());
       }
-    }
+      return len;
+    }();
     return maxLength;
   }
 
@@ -103,23 +112,22 @@ class Option {
    * @note If the only token in the string is "all", all options will be returned.
    *
    * @tparam OutputContainer Type of the container in which the parsed values are stored.
-   * By default this will be a std::set to avoid duplicated but if ordering is important a std::vector could be used.
-   * @param optionsString String containing traversal options.
+   * By default, this will be a std::set to avoid duplicates but if ordering is important a std::vector could be used.
+   * @param optionsString String containing options.
    * @return Container of option enums. If no valid option was found the empty set is returned.
    */
   template <class OutputContainer = std::set<actualOption_T>>
   static OutputContainer parseOptions(const std::string &optionsString) {
-    const auto needles = autopas::utils::StringUtils::tokenize(optionsString, autopas::utils::StringUtils::delimiters);
+    const auto needles = utils::StringUtils::tokenize(optionsString, utils::StringUtils::delimiters);
 
     // Shorthand to get everything
     if (needles.size() == 1 and needles.front() == "all") {
       if constexpr (std::is_same_v<OutputContainer, std::set<actualOption_T>>) {
         return actualOption_T::getAllOptions();
       } else {
-        const auto allOptionsSet = actualOption_T::getAllOptions();
+        const auto &allOptionsSet = actualOption_T::getAllOptions();
         OutputContainer allOptionsOut;
-        std::copy(allOptionsSet.begin(), allOptionsSet.end(),
-                  std::insert_iterator(allOptionsOut, allOptionsOut.begin()));
+        std::ranges::copy(allOptionsSet, std::inserter(allOptionsOut, allOptionsOut.begin()));
         return allOptionsOut;
       }
     }
@@ -127,21 +135,20 @@ class Option {
     // create a map of enum -> string with lowercase enums as a lookup and fill strings in the haystack
     std::map<std::string, actualOption_T> allOptionNamesLower;
     std::vector<std::string> haystack;
-    for (auto &[optionEnum, optionString] : actualOption_T::getOptionNames()) {
-      std::transform(optionString.begin(), optionString.end(), optionString.begin(), ::tolower);
+    for (auto [optionEnum, optionString] : actualOption_T::getOptionNames()) {
+      std::ranges::transform(optionString, optionString.begin(), ::tolower);
       allOptionNamesLower.emplace(optionString, optionEnum);
-      haystack.push_back(optionString);
+      haystack.push_back(std::move(optionString));
     }
 
     // convert all needles to options.
     OutputContainer foundOptions;
-    std::transform(needles.begin(), needles.end(), std::insert_iterator(foundOptions, foundOptions.begin()),
-                   [&](const auto &needle) {
-                     // first find the best matching string
-                     const auto matchingString = autopas::utils::StringUtils::matchStrings(haystack, needle);
-                     // then find the corresponding enum and add it to the return set
-                     return allOptionNamesLower[matchingString];
-                   });
+    std::ranges::transform(needles, std::inserter(foundOptions, foundOptions.begin()), [&](const auto &needle) {
+      // first find the best matching string
+      const auto matchingString = utils::StringUtils::matchStrings(haystack, needle);
+      // then find the corresponding enum and add it to the return set
+      return allOptionNamesLower[matchingString];
+    });
 
     return foundOptions;
   }
@@ -157,12 +164,17 @@ class Option {
    */
   template <bool lowercase = false>
   static actualOption_T parseOptionExact(const std::string &optionString) {
-    for (auto [optionEnum, optionName] : actualOption_T::getOptionNames()) {
+    for (const auto &[optionEnum, rawOptionName] : actualOption_T::getOptionNames()) {
       if constexpr (lowercase) {
-        std::transform(std::begin(optionName), std::end(optionName), std::begin(optionName), ::tolower);
-      }
-      if (optionString == optionName) {
-        return optionEnum;
+        auto optionName = rawOptionName;
+        std::ranges::transform(optionName, optionName.begin(), ::tolower);
+        if (optionString == optionName) {
+          return optionEnum;
+        }
+      } else {
+        if (optionString == rawOptionName) {
+          return optionEnum;
+        }
       }
     }
 
@@ -192,7 +204,7 @@ class Option {
     // Buffer for the current char.
     char c = ' ';
     // Skip any leading whitespace
-    while (std::iswspace(c)) {
+    while (std::isspace(c)) {
       in.get(c);
     }
     // String that is parsed.
@@ -222,5 +234,4 @@ inline std::string format_as(const Option<actualOption_T> &opt) {
   return opt.to_string();
 }
 
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

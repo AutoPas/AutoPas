@@ -10,8 +10,7 @@
 
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the container choices.
  */
@@ -92,15 +91,16 @@ class ContainerOption : public Option<ContainerOption> {
    * @return
    */
   static std::set<ContainerOption> getDiscouragedOptions() {
-    return {Value::directSum, Value::linkedCellsReferences, Value::varVerletListsAsBuild, Value::octree};
+    return {ContainerOption::directSum, ContainerOption::linkedCellsReferences, ContainerOption::varVerletListsAsBuild,
+            ContainerOption::octree};
   }
 
   /**
    * Provides a way to iterate over the possible choices of ContainerOption.
    * @return map option -> string representation
    */
-  static std::map<ContainerOption, std::string> getOptionNames() {
-    return {
+  static const std::map<ContainerOption, std::string> &getOptionNames() {
+    static const std::map<ContainerOption, std::string> optionNames{
         {ContainerOption::directSum, "DirectSum"},
         {ContainerOption::linkedCells, "LinkedCells"},
         {ContainerOption::linkedCellsReferences, "LinkedCellsReferences"},
@@ -111,10 +111,10 @@ class ContainerOption : public Option<ContainerOption> {
         {ContainerOption::pairwiseVerletLists, "PairwiseVerletLists"},
         {ContainerOption::octree, "Octree"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options
