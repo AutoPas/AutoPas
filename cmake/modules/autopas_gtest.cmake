@@ -69,3 +69,62 @@ if (NOT TARGET gmock)
             "The googletest used by AutoPas provides no gmock target, which AutoPas's tests link. Build it with BUILD_GMOCK=ON, or set AUTOPAS_BUILD_TESTS=OFF."
     )
 endif ()
+
+set(AUTOPAS_GTEST_SHARDS
+    0
+    CACHE STRING
+    "If > 0, register up to this many GTest shard tests per target in CTest instead of per-test discovery (0 keeps per-test discovery for IDEs)."
+)
+
+include(GoogleTest)
+
+# Registers a GoogleTest executable with CTest.
+# - When AUTOPAS_GTEST_SHARDS == 0 (default): uses gtest_discover_tests() for per-test IDE integration.
+# - When AUTOPAS_GTEST_SHARDS > 0: registers up to min(AUTOPAS_GTEST_SHARDS, MAX_SHARDS) CTest shard entries using
+#   GTEST_TOTAL_SHARDS / GTEST_SHARD_INDEX, avoiding per-test process startup and PRE_TEST discovery overhead.
+function(autopas_add_gtest_target)
+    cmake_parse_arguments(ARG "" "TARGET;PREFIX;MAX_SHARDS" "" ${ARGN})
+    if (NOT ARG_PREFIX)
+        set(ARG_PREFIX "${ARG_TARGET}")
+    endif ()
+    if (NOT ARG_MAX_SHARDS)
+        set(ARG_MAX_SHARDS 16)
+    endif ()
+
+    if (AUTOPAS_GTEST_SHARDS GREATER 0)
+        set(num_shards ${AUTOPAS_GTEST_SHARDS})
+        if (num_shards GREATER ARG_MAX_SHARDS)
+            set(num_shards ${ARG_MAX_SHARDS})
+        endif ()
+        math(EXPR last_shard "${num_shards} - 1")
+        foreach (shard_idx RANGE 0 ${last_shard})
+            set(shard_dir "${CMAKE_CURRENT_BINARY_DIR}/${ARG_TARGET}_shard_${shard_idx}")
+            file(MAKE_DIRECTORY "${shard_dir}")
+            set(test_name "${ARG_PREFIX}/shard_${shard_idx}")
+            add_test(
+                NAME "${test_name}"
+                COMMAND ${ARG_TARGET} --gtest_brief=1
+                WORKING_DIRECTORY "${shard_dir}"
+            )
+            set(shard_env "GTEST_TOTAL_SHARDS=${num_shards};GTEST_SHARD_INDEX=${shard_idx}")
+            if (LSAN_OPTIONS_STR)
+                list(APPEND shard_env "${LSAN_OPTIONS_STR}")
+            endif ()
+            set_tests_properties("${test_name}" PROPERTIES ENVIRONMENT "${shard_env}")
+        endforeach ()
+    else ()
+        set(discover_props)
+        if (LSAN_OPTIONS_STR)
+            set(discover_props PROPERTIES ENVIRONMENT "${LSAN_OPTIONS_STR}")
+        endif ()
+        gtest_discover_tests(
+            ${ARG_TARGET}
+            TEST_PREFIX "${ARG_PREFIX}/"
+            # Use PRE_TEST discovery mode to avoid running executables during build
+            # This prevents SIGPIPE errors in CI when MPI and sanitizers are enabled
+            DISCOVERY_MODE PRE_TEST
+            DISCOVERY_TIMEOUT 60
+            ${discover_props}
+        )
+    endif ()
+endfunction()

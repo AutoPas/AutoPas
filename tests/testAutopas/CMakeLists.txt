@@ -11,26 +11,13 @@ add_executable(runTests ${MY_SRC})
 # (headers are included as "testingHelpers/...").
 target_include_directories(runTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
-target_compile_definitions(runTests PRIVATE)
-
 target_link_libraries(
         runTests
+        PRIVATE
         $<$<BOOL:${AUTOPAS_ENABLE_COVERAGE}>:gcov>
         autopas
         molecularDynamicsLibrary
         gmock # gmock includes the gtest target, so we don't need it here.
-        Eigen3 # Eigen3 is needed for the tests, but normally not required when using AutoPas.
 )
 
-include(GoogleTest)
-# queries the compiled executable for tests, this requires the executable to be runnable. if you are
-# cross compiling, make sure to properly set CMAKE_CROSSCOMPILING_EMULATOR.
-gtest_discover_tests(
-        runTests TEST_PREFIX "testAutopas/"
-        # Use PRE_TEST discovery mode to avoid running MPI executable during build
-        # This prevents SIGPIPE errors in CI when MPI and sanitizers are enabled (this is needed still, even with these
-        # non-MPI tests)
-        DISCOVERY_MODE PRE_TEST
-        # increase the discovery timeout for `runTests --gtest_list_tests`
-        DISCOVERY_TIMEOUT 60
-)
+autopas_add_gtest_target(TARGET runTests PREFIX "testAutopas" MAX_SHARDS 16)

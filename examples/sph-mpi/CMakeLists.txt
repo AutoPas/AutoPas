@@ -1,19 +1,14 @@
+if (NOT AUTOPAS_INCLUDE_MPI)
+    message(STATUS "sph-main-mpi - MPI not included. Skipping!")
+    return()
+endif ()
+
 file(
     GLOB_RECURSE
     MY_SRC
     "*.cpp"
     "*.h"
 )
-
-message(STATUS "sph-main-mpi - searching for mpi...")
-find_package(MPI)
-
-if (NOT ${MPI_CXX_FOUND})
-    message(STATUS "sph-main-mpi - MPI compiler NOT found. Skipping!")
-    return()
-else ()
-    message(STATUS "sph-main-mpi - MPI compiler found: ${MPI_CXX_COMPILER}")
-endif ()
 
 add_executable(sph-main-mpi ${MY_SRC})
 
