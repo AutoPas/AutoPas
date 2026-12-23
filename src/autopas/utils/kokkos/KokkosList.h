@@ -184,12 +184,12 @@ class KokkosList {
    */
   template <typename ExecSpace_T, bool useDeviceView = true>
   void convertTo(DataLayoutOption targetLayout) {
+    _aos.template sync<ExecSpace_T>();
+    _soa.template syncAll<ExecSpace_T>();
+
     if (targetLayout == _activeDataLayout) {
       return;
     }
-
-    _aos.template sync<ExecSpace_T>();
-    _soa.template syncAll<ExecSpace_T>();
 
     switch (targetLayout) {
       case DataLayoutOption::aos: {
