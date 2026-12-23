@@ -47,7 +47,7 @@ It is still possible that there is a dummy that is not updated, and a new partic
 - The particle is immediately added as a halo again. Since halo particles are not allowed to exist in non-halo cells, the existing dummy is not updated, and a new halo particle is added to buffers.
 
 ## Related Files and Folders
-- `src/autopas/containers/LeavingParticleCollector.h`
-- `src/autopas/LogicHandler.h`
-- `src/autopas/containers/ParticleContainerInterface.h`
-- `src/autopas/remainder/`
+- [`src/autopas/containers/LeavingParticleCollector.h`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/containers/LeavingParticleCollector.h)
+- [`src/autopas/LogicHandler.h`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/LogicHandler.h)
+- [`src/autopas/containers/ParticleContainerInterface.h`](https://github.com/AutoPas/AutoPas/blob/master/src/autopas/containers/ParticleContainerInterface.h)
+- [`src/autopas/remainder/`](https://github.com/AutoPas/AutoPas/tree/master/src/autopas/remainder)

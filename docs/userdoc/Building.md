@@ -8,11 +8,11 @@
 
 Optional:
 * For `tuningLogToSQL`: `libsqlite3`
-* For rule based tuning and fuzzy tuning: `pkg-config`. By default, rule based tuning and fuzzy tuning are disabled but can be enabled via the CMake 
-(see [below](#rules-based-tuning-fuzzy-tuning))
+* For rule based tuning and fuzzy tuning: `pkg-config`. By default, rule based tuning and fuzzy tuning are disabled but can be enabled via CMake
+(see [below](#enabling-rules-based-tuning-and-fuzzy-tuning)).
 
 There are a few more dependencies, however you don't need to install them because they come bundled with AutoPas.
-See [libs/](/libs) for a complete list.
+See [libs/](https://github.com/AutoPas/AutoPas/tree/master/libs) for a complete list.
 
 By default, AutoPas prefers a version provided by a parent project or installed on your system over the bundled copy.
 To always use the bundled copy of one library, set `<LIBNAME>_ForceBundled=ON`, or set `AUTOPAS_FORCE_ALL_BUNDLED=ON` to do so for all of them.
@@ -45,7 +45,7 @@ cmake --build . --target md-flexible --parallel 12
 ```
 
 ### Building the Stand-Alone Tools
-The stand-alone tools in [tools/](/tools), namely `ruleChecker` and `tuningLogToSQL`, are not built by default.
+The stand-alone tools in [tools/](https://github.com/AutoPas/AutoPas/tree/master/tools), namely `ruleChecker` and `tuningLogToSQL`, are not built by default.
 They can be enabled via the CMake option:
 ```bash
 cmake -DAUTOPAS_BUILD_TOOLS=ON ..
@@ -53,8 +53,6 @@ cmake -DAUTOPAS_BUILD_TOOLS=ON ..
 Note that `ruleChecker` additionally requires `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=ON` and `tuningLogToSQL` requires `libsqlite3`.
 
 ### Enabling Rules-Based Tuning and Fuzzy Tuning
-<a id="rules-based-tuning-fuzzy-tuning"></a>
-
 
 Two of the possible tuning strategies of AutoPas, rules-based tuning and fuzzy-tuning, require the dependency `antlr4cpp`. This
 is bundled with AutoPas, but can take some time to compile, if not already installed. 
@@ -134,14 +132,30 @@ Applications that embed AutoPas and want the old behavior can set `-DAUTOPAS_TAR
 `AUTOPAS_TARGET_ARCH` only has an effect if `AUTOPAS_USE_AUTOVEC=ON` (default).
 `AUTOPAS_USE_AUTOVEC=OFF` disables auto-vectorization (`-fno-tree-vectorize` / `-fno-vectorize` / `-no-vec`) for AutoPas and all code that links against it.
 
+## Building Documentation
+
+AutoPas provides CMake targets for both the full internal Doxygen reference (`doc_doxygen`, requires `doxygen` and Graphviz `dot`) and the Sphinx + Breathe HTML documentation (`doc_sphinx`, requires `doxygen` and `docs/requirements.txt`, no Graphviz needed):
+
+```bash
+# Install Sphinx dependencies (recommended inside a Python virtual environment)
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r docs/requirements.txt
+
+# Configure and build Sphinx HTML into build/doc_sphinx/
+cmake -S . -B build -DAUTOPAS_BUILD_SPHINX_DOC=ON
+cmake --build build --target doc_sphinx
+```
+
+If `sphinx-build` is not on your `PATH`, pass `-DSPHINX_EXECUTABLE=/path/to/sphinx-build` to CMake. Once Doxygen XML has been generated via `cmake --build build --target doc_doxygen_xml`, you can also iterate on prose/styling directly without CMake:
+
+```bash
+sphinx-build -b html docs build/doc_sphinx
+```
+
 ## Profiling Compilation Time 
 
 AutoPas offers easy access to compiler-based compile-time profiling for GCC and Clang via the CMake option `AUTOPAS_COMPILE_TIME_PROFILING`.
 This generates one `.json` file per compilation unit next to the generated object file deep in the build folder.
 Chrome has a built-in tool for viewing these files as flame graphs.
 It can be accessed through the URL `chrome://tracing`.
-
-## Related Files and Folders
-- `cmake/`
-- `CMakeLists.txt`
-- [CMake Options Reference](CMakeOptions.md)

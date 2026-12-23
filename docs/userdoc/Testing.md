@@ -96,6 +96,6 @@ make coverage
 After these commands have been executed, a folder named `$BUILD_DIR/coverage` can be found which contains the HTML output. This can be downloaded and viewed in a browser.
 
 ## Related Files and Folders
-- `tests/testAutopas/`
-- `tests/MPIParallelAutoPasTests/`
-- `examples/md-flexible/tests/`
+- [`tests/testAutopas/`](https://github.com/AutoPas/AutoPas/tree/master/tests/testAutopas)
+- [`tests/MPIParallelAutoPasTests/`](https://github.com/AutoPas/AutoPas/tree/master/tests/MPIParallelAutoPasTests)
+- [`examples/md-flexible/tests/`](https://github.com/AutoPas/AutoPas/tree/master/examples/md-flexible/tests)
