@@ -3,6 +3,7 @@
 AutoPas contains multiple loggers with different purposes that can help shed light on the black box.
 Under the hood, they use [spdlog](https://github.com/gabime/spdlog).
 When deactivated via `CMake`, these loggers do not add any run time overhead.
+All CSV loggers below can also be enabled together with `-DAUTOPAS_LOG_ALL=ON`.
 
 ## AutoPasLog
 This is the main general-purpose logger.
@@ -19,17 +20,17 @@ To conveniently use this logger, a macro is provided that takes the log level in
 AutoPasLog(INFO, "Message with two arguments: {} {}", arg0, arg1);
 ```
 
-## GaussianClusterLogger
-Creates a graph representation of the Gaussian cluster model that was created during the simulation.
-This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_GAUSSIANCLUSTER`.
-
 ## IterationLogger
-Creates a CSV file containing information about the configuration and timings of every single call to `computeInteractions()`.
+Creates a CSV file containing information about the configuration, timings (container traversal, remainder traversal, rebuild, total), and optional energy measurements of every single call to `computeInteractions()`.
 This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_ITERATIONS`.
 
+## LiveInfoLogger
+Creates a CSV file logging the domain characteristics gathered by `LiveInfo` (such as density, homogeneity, and particle distribution statistics) on each iteration.
+This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_LIVEINFO`.
+Note that this comes with a noticeable performance overhead and is therefore not recommended for production runs.
+
 ## OctreeLogger
-Creates a VTK file to visualize the Octree particle container.
-This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_OCTREE`.
+Provides `OctreeLogger::logTree(...)` to write an octree's leaf boxes to a `.vtk` file directly, and optional JSON traversal logging during octree traversal when compiled with `-DAUTOPAS_LOG_OCTREE=1`.
 
 ## PredictionLogger
 Creates a CSV containing the predictions made by the PredictiveTuning strategy.
@@ -48,16 +49,12 @@ This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_TUNINGRESUL
 
 ## FLOPLogger
 Creates a CSV containing the "useful" FLOP count and hit rate per particle interaction.
-By "useful" FLOPs, we mean avoiding anything which does not contribute to the particle interaction 
-e.g. FLOPs spent on masked vector registers.
-As this is subjective, please refer to the documentation of the Functor you are using for more details.
-By hit rate, we mean the proportion of distance calculations that are within the cutoff.
+By "useful" FLOPs, we mean avoiding anything which does not contribute to the particle interaction, e.g. FLOPs spent on masked vector registers.
+As this is subjective, please refer to the documentation of the functor you are using for more details.
+By hit rate, we mean the proportion of evaluated pair (or triplet, for triwise functors) candidates whose distances are within the cutoff.
 If a functor has not implemented `getNumFLOPs` or `getHitRate`, "Not Implemented" will be outputted instead.
 This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_FLOPS`.
 
 ## Related Files and Folders
-- IteratorBehavior.h
-- LogicHandler.h
-- markParticleAsDeleted.h
-- OwnershipState.h
-- ParticleBase.h
+- `src/autopas/utils/logging/`
+- `cmake/modules/autopas_logging.cmake`

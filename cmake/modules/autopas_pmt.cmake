@@ -1,6 +1,6 @@
 option(AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
-        "Enables energy measurements and tuning using PMT library and enables the RAPL interface, by default, allowing for energy measurement on Intel and AMD hardware."
-        ON
+        "Enables energy measurements and tuning using PMT library (enables the RAPL interface by default when active), allowing for energy measurement on Intel and AMD hardware."
+        OFF
 )
 
 if (AUTOPAS_ENABLE_ENERGY_MEASUREMENTS)

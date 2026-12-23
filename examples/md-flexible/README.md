@@ -13,10 +13,11 @@ Alternatively you can build the documentation on your own:
 
 ## MD-flexible modes
 MD-flexible supports two types of particle simulation: single-site and multi-site Molecular
-Dynamics simulations. Single-Site MD supports simple MD simulations using only single-site
-Lennard-Jones molecules. Multi-Site MD supports molecules formed from fixed rigid bodies of
-LJ sites. The different modes can be toggled at compile time (see below) and requires slightly
-different input files (see `AllOptions.yaml`).
+Dynamics simulations. Single-Site MD supports single-site Lennard-Jones (2-body) simulations — including
+portable Google Highway SIMD kernels (`lj-hwy`) as well as AVX/SVE/auto-vectorized kernels — and optional
+three-body Axilrod-Teller-Muto (`axilrod-teller-muto`) interactions. Multi-Site MD supports molecules formed
+from fixed rigid bodies of LJ sites. The different modes can be toggled at compile time (see below) and
+require slightly different input files (see `AllOptions.yaml` and `3BodyTest.yaml`).
 
 
 ## Compiling
@@ -44,10 +45,10 @@ By default, md-flexible is compiled in single-site MD mode.
 To use the MPI parallelization of md-flexible activate `MD_FLEXIBLE_USE_MPI` via `cmake`:
 ```bash
 cmake -DMD_FLEXIBLE_USE_MPI=ON ..
+```
 Using this option does not guarantee that MPI will be used. There are some additional requirements:
 * MPI is installed
-* mpirun is called with more than 1 process
-```
+* `mpirun` is called with more than 1 process
 
 ## Testing
 Simple tests can be run via:
@@ -76,6 +77,14 @@ The Falling Drop example simulation can be started with:
  cd examples/md-flexible
  ./md-flexible --yaml-filename fallingDrop.yaml
 ```
+
+A combined two-body Lennard-Jones + three-body Axilrod-Teller-Muto simulation (Single-Site mode, compiled with `-DMD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC=ON`) can be run via:
+```bash
+ ./md-flexible --yaml-filename 3BodyTest.yaml
+```
+Triwise options are configured with `functor-3b`, `traversal-3b`, `newton3-3b`, and `data-layout-3b`. 
+Energy tuning (`tuning-metric: energy`) requires enabling PMT at configure time (`-DAUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON`, `OFF` by default), which uses `energy-sensor: rapl` by default; selecting `energy-sensor: likwid` additionally requires an installed LIKWID library and `-DPMT_BUILD_LIKWID=ON`.
+See the [CMake Options Reference](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/CMakeOptions.md) for all `MD_FLEXIBLE_*` build flags.
 
 To execute md-flexible using MPI run the following command in the build directory:
 ```bash

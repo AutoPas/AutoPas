@@ -10,8 +10,7 @@
 
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 
 /**
  * Class representing the choices of possible vectorization patterns for the Pairwise Functors
@@ -113,19 +112,19 @@ class VectorizationPatternOption : public Option<VectorizationPatternOption> {
    * Provides a way to iterate over the possible choices of Vectorization Patterns
    * @return map option -> string representation
    */
-  static std::map<VectorizationPatternOption, std::string> getOptionNames() {
-    return {
+  static const std::map<VectorizationPatternOption, std::string> &getOptionNames() {
+    static const std::map<VectorizationPatternOption, std::string> optionNames{
         {NA, "NotApplicable"},
         {p1xVec, "1xVectorLength"},
         {p2xVecDiv2, "2xVectorLengthDiv2"},
         {pVecDiv2x2, "VectorLengthDiv2x2"},
         {pVecx1, "VectorLengthx1"},
     };
+    return optionNames;
   }
 
  private:
   Value _value{Value(-1)};
 };
 
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

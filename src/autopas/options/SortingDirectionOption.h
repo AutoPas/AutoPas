@@ -12,8 +12,7 @@
 
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the classification of a normalized cell-pair sortingDirection by the number of its zero
  * components.
@@ -66,13 +65,14 @@ class SortingDirectionOption : public Option<SortingDirectionOption> {
    * Provides a way to iterate over the possible choices of SortingDirectionOption.
    * @return map option -> string representation
    */
-  static std::map<SortingDirectionOption, std::string> getOptionNames() {
-    return {
+  static const std::map<SortingDirectionOption, std::string> &getOptionNames() {
+    static const std::map<SortingDirectionOption, std::string> optionNames{
         {SortingDirectionOption::corner, "Corner"},
         {SortingDirectionOption::edge, "Edge"},
         {SortingDirectionOption::face, "Face"},
     };
-  };
+    return optionNames;
+  }
 
   /**
    * Classifies a normalized sortingDirection by its number of zero components.
@@ -86,5 +86,4 @@ class SortingDirectionOption : public Option<SortingDirectionOption> {
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options
