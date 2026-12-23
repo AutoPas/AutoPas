@@ -247,11 +247,30 @@ class KokkosDirectSum : public ParticleContainerInterface<Particle_T>, public Ko
    * @copydoc autopas::ParticleContainerInterface::deleteParticle()
    */
   void deleteParticle(Particle_T &particle) override {
-    // TODO: implement
+    utils::ExceptionHandler::exception(
+        "deleteParticle(Particle_T&) is not supported for the KokkosDirectSum container. Use the ContainerIterator-based deletion instead.");
   }
 
+  /**
+   * This function must only be used from within the ContainerIterator.
+   * It assumes that the particles are synced to the host.
+   * @param cellIndex
+   * @param particleIndex
+   */
   void deleteParticle(size_t cellIndex, size_t particleIndex) override {
-    // TODO: implement
+
+    if (cellIndex > 1) {
+      return;
+    }
+
+    auto& list = cellIndex == 0 ? _ownedParticles : _haloParticles;
+    if (particleIndex >= list.size()) {
+      // requested particle does not exist in the list
+      return;
+    }
+
+    list.template operator()<Particle_T::AttributeNames::ownershipState, false>(particleIndex) = OwnershipState::dummy;
+    list.template modify<utils::kokkos::HostExecSpace, Particle_T::AttributeNames::ownershipState>();
   }
 
   void initiateContainerLayoutConversion() override {

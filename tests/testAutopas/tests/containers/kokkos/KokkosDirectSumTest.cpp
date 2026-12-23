@@ -242,6 +242,46 @@ TEST_F(KokkosDirectSumTest, testComputeInteractionsPropagatesFunctorChangesToIte
 }
 
 /**
+ * Deleting a particle marks it as a dummy without removing it from its list. Check both the owned and halo lists and
+ * both data layouts.
+ */
+TEST_F(KokkosDirectSumTest, testDeleteParticleMarksOwnedAndHaloParticlesAsDummy) {
+  for (auto dataLayout : {autopas::DataLayoutOption::soa, autopas::DataLayoutOption::aos}) {
+    auto container = makeContainer(dataLayout);
+    for (unsigned int id = 0; id < 3; ++id) {
+      container.addParticle<false>(TestParticleFP32({{1., 1., 1.}}, {{0., 0., 0.}}, id));
+    }
+    for (unsigned int id = 3; id < 5; ++id) {
+      container.addHaloParticle<false>(
+          TestParticleFP32({{-1., 1., 1.}}, {{0., 0., 0.}}, id, autopas::OwnershipState::halo));
+    }
+
+    // Owned particle 1 and halo particle 3 are deleted by their indices in their respective lists.
+    container.deleteParticle(0, 1);
+    container.deleteParticle(1, 0);
+
+    std::vector<unsigned int> dummyIds;
+    for (auto iter = container.begin(autopas::IteratorBehavior::ownedOrHaloOrDummy); iter.isValid(); ++iter) {
+      if (iter->isDummy()) {
+        dummyIds.push_back(iter->getID());
+      }
+    }
+    std::sort(dummyIds.begin(), dummyIds.end());
+    EXPECT_EQ(dummyIds, (std::vector<unsigned int>{1, 3}));
+
+    std::vector<unsigned int> aliveIds;
+    for (auto iter = container.begin(autopas::IteratorBehavior::ownedOrHalo); iter.isValid(); ++iter) {
+      aliveIds.push_back(iter->getID());
+    }
+    std::sort(aliveIds.begin(), aliveIds.end());
+    EXPECT_EQ(aliveIds, (std::vector<unsigned int>{0, 2, 4}));
+
+    // Deletion only marks particles; it does not remove them from the container.
+    EXPECT_EQ(container.size(), 5u);
+  }
+}
+
+/**
  * A traversal that is not a DsKokkosTraversalInterface must be rejected by the container.
  */
 TEST_F(KokkosDirectSumTest, testComputeInteractionsIncompatibleTraversalThrows) {
