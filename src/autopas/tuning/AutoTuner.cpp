@@ -414,6 +414,8 @@ bool AutoTuner::canMeasureEnergy() const { return _energyMeasurementPossible; }
 
 void AutoTuner::setRebuildFrequency(double rebuildFrequency) { _rebuildFrequency = rebuildFrequency; }
 
+double AutoTuner::getRebuildFrequency() const { return _rebuildFrequency; }
+
 void AutoTuner::checkEarlyStoppingCondition(const size_t tuningPhase) {
   if (_evidenceCollection.empty(tuningPhase)) {
     // Since there is no prior evidence, we must fully evaluate the first configuration.
