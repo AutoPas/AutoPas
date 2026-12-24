@@ -38,10 +38,10 @@ bool autopas::SlowConfigFilter::optimizeSuggestions(std::vector<Configuration> &
   // SlowConfigFilter does no intentional config wipes
   return false;
 }
-bool autopas::SlowConfigFilter::reset(size_t /*iteration*/, size_t /*tuningPhase*/,
+void autopas::SlowConfigFilter::reset(size_t /*iteration*/, size_t /*tuningPhase*/,
                                       std::vector<Configuration> &configQueue,
                                       const autopas::EvidenceCollection &evidenceCollection) {
-  return optimizeSuggestions(configQueue, evidenceCollection);
+  optimizeSuggestions(configQueue, evidenceCollection);
 }
 
 autopas::TuningStrategyOption autopas::SlowConfigFilter::getOptionType() const {

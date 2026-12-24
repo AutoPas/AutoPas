@@ -57,6 +57,22 @@ void calculateQuaternionsAndResetTorques(autopas::AutoPas<ParticleType> &autoPas
                                          const std::array<double, 3> &gravity);
 
 /**
+ * Reset the force of every particle to the global force plus mass-scaled gravity, and for multi-site molecules the
+ * torque to that determined by the global force and gravity, without moving the particles.
+ *
+ * Unlike calculatePositionsAndResetForces(), the old force is not touched. Used for iterations in which the simulation
+ * does not advance, e.g. while it is paused during tuning.
+ *
+ * @param autoPasContainer The container for which to reset the forces.
+ * @param particlePropertiesLibrary The particle properties library for the particles in the container.
+ * @param globalForce Base force value to which every particle is reset.
+ * @param gravity Gravitational acceleration which is scaled by particle mass.
+ */
+void resetForcesAndTorques(autopas::AutoPas<ParticleType> &autoPasContainer,
+                           const ParticlePropertiesLibraryType &particlePropertiesLibrary,
+                           const std::array<double, 3> &globalForce, const std::array<double, 3> &gravity);
+
+/**
  * Calculate and update the velocity for every particle using the Störmer-Verlet Algorithm.
  *
  * Specifically

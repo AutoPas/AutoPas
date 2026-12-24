@@ -140,6 +140,9 @@ class AutoPas {
 
   /**
    * Force the internal tuner to enter a new tuning phase upon the next call to computeInteractions().
+   *
+   * @warning In a multi-rank simulation, with either MPI-parallelized tuning or aligned tuning phases enabled, all
+   * ranks must call forceRetune in the same iteration, otherwise AutoPas will hang.
    */
   void forceRetune();
 
@@ -149,8 +152,8 @@ class AutoPas {
    * If no MPI is used just call this at the end of the program.
    */
   void finalize() {
-    if (not _externalMPICommunicator) {
-      AutoPas_MPI_Comm_free(&_tuningStrategyFactoryInfo.autopasMpiCommunicator);
+    if (not _externalMPICommunicator and _MPICommunicator != AUTOPAS_MPI_COMM_NULL) {
+      AutoPas_MPI_Comm_free(&_MPICommunicator);
     }
   }
 
@@ -720,6 +723,30 @@ class AutoPas {
   void setTuningInterval(unsigned int tuningInterval) { _autoTunerInfo.tuningInterval = tuningInterval; }
 
   /**
+   * Getter for whether the tuning interval is counted from the end of the previous tuning phase.
+   * @return True, if a tuning phase starts tuningInterval iterations after the previous one ended.
+   */
+  [[nodiscard]] bool getTuningIntervalFromPhaseEnd() const { return _autoTunerInfo.tuningIntervalFromPhaseEnd; }
+
+  /**
+   * Setter for counting the tuning interval from the end of the previous tuning phase.
+   *
+   * By default, tuning phases start at multiples of the tuning interval, so the number of iterations between two
+   * tuning phases depends on how long a tuning phase takes. If true, a tuning phase starts tuningInterval iterations
+   * after the previous one ended instead.
+   *
+   * We typically recommend keeping this false.
+   *
+   * With more than one MPI rank, we recommend combining this with setMPIAlignTuningPhases(), otherwise each rank counts
+   * from the end of its own tuning phase.
+   *
+   * @param tuningIntervalFromPhaseEnd
+   */
+  void setTuningIntervalFromPhaseEnd(bool tuningIntervalFromPhaseEnd) {
+    _autoTunerInfo.tuningIntervalFromPhaseEnd = tuningIntervalFromPhaseEnd;
+  }
+
+  /**
    * Get number of samples taken per configuration during the tuning.
    * @return
    */
@@ -1103,21 +1130,46 @@ class AutoPas {
     _tuningStrategyFactoryInfo.mpiTuningWeightForMaxDensity = MPITuningWeightForMaxDensity;
   }
 
+  /**
+   * Getter for whether all MPI ranks align tuning phases (see setter for more details).
+   * @return True, if tuning phases are aligned across the ranks of the AutoPas MPI communicator.
+   */
+  [[nodiscard]] bool getMPIAlignTuningPhases() const { return _autoTunerInfo.mpiAlignTuningPhases; }
+
+  /**
+   * Setter for aligning tuning phases across MPI ranks.
+   *
+   * If true, all ranks of the AutoPas MPI communicator end every tuning phase in the same iteration. A rank that
+   * finishes its tuning phase early runs its selected configuration, so the practical behavior is the same, but
+   * computeInteractions() keeps returning true until all ranks are done. This does not align the actual tuning, just
+   * what is considered a tuning phase. This is useful mostly for studying the benefits of tuning e.g. by pausing the
+   * simulation during tuning. It uses an all-to-all bool MPI communication per tuning phase iteration.
+   *
+   * For most practical use, this is recommended disabled.
+   *
+   * This has no effect with a single rank or without MPI.
+   *
+   * @param mpiAlignTuningPhases
+   */
+  void setMPIAlignTuningPhases(bool mpiAlignTuningPhases) {
+    _autoTunerInfo.mpiAlignTuningPhases = mpiAlignTuningPhases;
+  }
+
 // Only define the interface for the MPI communicator if AUTOPAS_INCLUDE_MPI=ON
-// The internal implementation will use _autopasMPICommunicator with WrapMPI regardless of AUTOPAS_INCLUDE_MPI
+// The internal implementation will use _MPICommunicator with WrapMPI regardless of AUTOPAS_INCLUDE_MPI
 #if defined(AUTOPAS_INCLUDE_MPI)
   /**
    * Setter for the MPI communicator that AutoPas uses for potential MPI calls.
    * If not set, MPI_COMM_WORLD will be used.
    * @param comm: communicator (handle)
    */
-  void setMPICommunicator(MPI_Comm comm) { _tuningStrategyFactoryInfo.autopasMpiCommunicator = comm; }
+  void setMPICommunicator(MPI_Comm comm) { _MPICommunicator = comm; }
 
   /**
    * Getter for the AutoPas MPI communicator
    * @return communicator
    */
-  MPI_Comm getMPICommunicator() { return _tuningStrategyFactoryInfo.autopasMpiCommunicator; }
+  MPI_Comm getMPICommunicator() { return _MPICommunicator; }
 #endif
 
   /**
@@ -1286,6 +1338,10 @@ class AutoPas {
    * TuningManager which contains all the AutoTuner objects and coordinates them.
    */
   std::shared_ptr<TuningManager> _tuningManager;
+  /**
+   * MPI Communicator used within AutoPas.
+   */
+  AutoPas_MPI_Comm _MPICommunicator{AUTOPAS_MPI_COMM_NULL};
   /**
    * Stores whether the mpi communicator was provided externally or not
    */

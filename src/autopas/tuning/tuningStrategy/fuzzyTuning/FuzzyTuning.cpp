@@ -101,7 +101,7 @@ void FuzzyTuning::receiveLiveInfo(const LiveInfo &info) {
 
 void FuzzyTuning::addEvidence(const Configuration &configuration, const Evidence &evidence) {}
 
-bool FuzzyTuning::reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
+void FuzzyTuning::reset(size_t iteration, size_t tuningPhase, std::vector<Configuration> &configQueue,
                         const EvidenceCollection &evidenceCollection) {
 #ifdef AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING
   using namespace autopas::FuzzyLogic;
@@ -125,7 +125,6 @@ bool FuzzyTuning::reset(size_t iteration, size_t tuningPhase, std::vector<Config
   autopas::utils::ExceptionHandler::exception(
       "FuzzyTuning constructed but AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING=OFF! ");
 #endif
-  return false;
 }
 
 bool FuzzyTuning::optimizeSuggestions(std::vector<Configuration> &configQueue,

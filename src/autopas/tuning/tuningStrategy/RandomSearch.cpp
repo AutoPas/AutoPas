@@ -30,12 +30,9 @@ bool autopas::RandomSearch::optimizeSuggestions(std::vector<Configuration> &conf
   return false;
 }
 
-bool autopas::RandomSearch::reset(size_t, size_t tuningPhase, std::vector<Configuration> &configQueue,
+void autopas::RandomSearch::reset(size_t, size_t tuningPhase, std::vector<Configuration> &configQueue,
                                   const autopas::EvidenceCollection &evidenceCollection) {
   _numEvidenceCollected = 0;
-
-  // config queue is not wiped here
-  return false;
 }
 
 void autopas::RandomSearch::addEvidence(const Configuration &configuration, const Evidence &evidence) {

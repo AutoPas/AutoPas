@@ -136,15 +136,12 @@ bool AutoTuner::tuneConfiguration(const size_t currentIteration, const size_t tu
     // then let the strategies filter and sort it
     for (const auto &tuningStrategy : _tuningStrategies) {
       const auto configQueueBackup = _configQueue;
-      const auto intentionalWipe =
-          tuningStrategy->reset(currentIteration, tuningPhase, _configQueue, _evidenceCollection);
+      tuningStrategy->reset(currentIteration, tuningPhase, _configQueue, _evidenceCollection);
       AutoPasLog(DEBUG, "ConfigQueue after applying {}::reset(): (Size={}) {}",
                  tuningStrategy->getOptionType().to_string(), _configQueue.size(),
                  utils::ArrayUtils::to_string(_configQueue, ", ", {"[", "]"},
                                               [](const auto &conf) { return conf.toShortString(false); }));
-      if (not intentionalWipe) {
-        restoreConfigQueueIfEmpty(configQueueBackup, tuningStrategy->getOptionType());
-      }
+      restoreConfigQueueIfEmpty(configQueueBackup, tuningStrategy->getOptionType());
     }
   } else {
     // CASE: somewhere in a tuning phase

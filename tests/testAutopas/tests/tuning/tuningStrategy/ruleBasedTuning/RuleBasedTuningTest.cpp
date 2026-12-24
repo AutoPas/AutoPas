@@ -66,7 +66,7 @@ endif
   // Phase 0: numOwnedParticles = 200 -> DirectSum removed; custom order of remaining configs preserved.
   strategy.receiveLiveInfo(makeLiveInfo(200));
   std::vector<autopas::Configuration> queuePhase0{vlConfig, dsConfig, lcConfig};
-  EXPECT_FALSE(strategy.reset(0, 0, queuePhase0, evidenceCollection));
+  strategy.reset(0, 0, queuePhase0, evidenceCollection);
   const std::vector<autopas::Configuration> expectedPhase0{vlConfig, lcConfig};
   EXPECT_EQ(queuePhase0, expectedPhase0);
 
@@ -77,7 +77,7 @@ endif
   // Phase 1: Same LiveInfo signature, new value (numOwnedParticles = 10) -> LinkedCells removed using cached program.
   strategy.receiveLiveInfo(makeLiveInfo(10));
   std::vector<autopas::Configuration> queuePhase1{vlConfig, dsConfig, lcConfig};
-  EXPECT_FALSE(strategy.reset(100, 1, queuePhase1, evidenceCollection));
+  strategy.reset(100, 1, queuePhase1, evidenceCollection);
   const std::vector<autopas::Configuration> expectedPhase1{vlConfig, dsConfig};
   EXPECT_EQ(queuePhase1, expectedPhase1);
   EXPECT_FALSE(strategy.optimizeSuggestions(queuePhase1, evidenceCollection));
@@ -113,7 +113,7 @@ TEST_F(RuleBasedTuningTest, testHarshRulesLeaveQueueUntouched) {
   strategy.receiveLiveInfo(makeLiveInfo(200));
   std::vector<autopas::Configuration> queue{lcConfig, dsConfig};
   const auto originalQueue = queue;
-  EXPECT_FALSE(strategy.reset(0, 0, queue, evidenceCollection));
+  strategy.reset(0, 0, queue, evidenceCollection);
   EXPECT_EQ(queue, originalQueue);
 
   std::filesystem::remove(ruleFile);
@@ -158,7 +158,7 @@ endif
 
   strategy.receiveLiveInfo(makeLiveInfo(200));
   std::vector<autopas::Configuration> queue{lcConfig, dsConfig};
-  EXPECT_FALSE(strategy.reset(0, 0, queue, evidenceCollection));
+  strategy.reset(0, 0, queue, evidenceCollection);
   // Verify mode keeps all configurations in the queue.
   EXPECT_EQ(queue.size(), 2);
 
