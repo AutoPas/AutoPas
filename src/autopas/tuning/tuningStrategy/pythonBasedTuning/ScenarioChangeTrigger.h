@@ -13,6 +13,7 @@
 #include <memory>
 #include <string>
 
+#include "autopas/tuning/TuningPhaseGateInterface.h"
 #include "autopas/tuning/tuningStrategy/LiveInfo.h"
 #include "autopas/utils/PythonInterpreter.h"
 
@@ -31,13 +32,19 @@ namespace autopas {
  * @note This requires the CMake variable AUTOPAS_ENABLE_PYTHON_BASED_TUNING set to ON (the switch for all Python code
  * in AutoPas, shared with PythonBasedTuning).
  */
-class ScenarioChangeTrigger {
+// Same as in PythonBasedTuning.h:
+// pybind11 declares its types with hidden visibility. A class with a pybind11 member must be hidden too, otherwise GCC
+// warns (-Wattributes). As AutoPas is a static-only library, and no parent project needs this class.
+class __attribute__((visibility("hidden"))) ScenarioChangeTrigger : public TuningPhaseGateInterface {
+  // class ScenarioChangeTrigger : public TuningPhaseGateInterface {
  public:
   /**
    * Constructor.
    * @param distance Distance measure, one of the names in scenario_change.py (e.g. VOLSIM, MSE, LIVEINFO)
-   * @param thresholds JSON object bin size -> threshold lambda (e.g. {"8": 0.3, "16": 0.25, "32": 0.22, "64":0.2})
-   * @param modelFileName Model.pth for trained models, statistics file for LIVEINFO/DT, empty for MSE/CORR.
+   * @param thresholds A preset name (aggressive, medium, conservative, minimal) or a JSON object bin size -> threshold
+   * lambda (e.g. {"8": 0.3, "16": 0.25, "32": 0.22, "64": 0.2}).
+   * @param modelFileName Model.pth for trained models, statistics file for LIVEINFO/DT, unused for MSE/CORR. Empty: the
+   * default file in siameseNetwork/models/.
    */
   ScenarioChangeTrigger(const std::string &distance, const std::string &thresholds, const std::string &modelFileName);
 
@@ -49,7 +56,7 @@ class ScenarioChangeTrigger {
    * or the statistics, depending on the distance.
    * @return True if the scenario changed enough to tune.
    */
-  bool shouldTune(size_t iteration, const LiveInfo &liveInfo);
+  bool shouldTune(size_t iteration, const LiveInfo &liveInfo) override;
 
  private:
   // kept from PythonBasedTuning.h

@@ -10,9 +10,22 @@
 #include <iterator>
 #include <ranges>
 
+#include "autopas/tuning/tuningStrategy/pythonBasedTuning/ScenarioChangeTrigger.h"
+
 namespace autopas {
 
-TuningManager::TuningManager(const AutoTunerInfo &autoTunerInfo) : _tuningInterval(autoTunerInfo.tuningInterval) {}
+TuningManager::TuningManager(const AutoTunerInfo &autoTunerInfo, const ScenarioChangeTriggerInfo &triggerInfo)
+    : _tuningInterval(autoTunerInfo.tuningInterval) {
+  // THe scenario change trigger is the gate in front of the scheduled tuning phases, if selected.
+  if (not triggerInfo.distance.empty()) {
+    _tuningPhaseGate =
+        std::make_unique<ScenarioChangeTrigger>(triggerInfo.distance, triggerInfo.thresholds, triggerInfo.modelFile);
+  }
+}
+
+void TuningManager::setTuningPhaseGate(std::unique_ptr<TuningPhaseGateInterface> gate) {
+  _tuningPhaseGate = std::move(gate);
+}
 
 void TuningManager::addAutoTuner(std::unique_ptr<AutoTuner> tuner, const InteractionTypeOption::Value interactionType) {
   _autoTuners[interactionType] = std::move(tuner);
@@ -21,6 +34,13 @@ void TuningManager::addAutoTuner(std::unique_ptr<AutoTuner> tuner, const Interac
 bool TuningManager::tune(const size_t currentIteration, const LiveInfo &info) {
   if (_lastTuningIteration != currentIteration) {
     _lastTuningIteration = currentIteration;
+
+    // Tuning phase gate: decide once if the phase really starts tuning or not. The gate also gets the state at a forced
+    // retune (as its possible new reference), but a forced retune always starts (regardless of the gate).
+    if (_tuningPhaseGate and isStartOfTuningPhase(currentIteration)) {
+      _gateDecision = _tuningPhaseGate->shouldTune(currentIteration, info) or _forceRetunePending;
+      _gateDecisionIteration = currentIteration;
+    }
 
     const bool isStart = isStartOfTuningPhase(currentIteration);
     const bool aboutToBegin = tuningPhaseAboutToBegin(currentIteration);
@@ -86,8 +106,10 @@ bool TuningManager::requiresRebuilding(const size_t currentIteration) {
 bool TuningManager::needsLiveInfo(const size_t currentIteration) {
   const bool isStart = isStartOfTuningPhase(currentIteration);
   const bool aboutToBegin = tuningPhaseAboutToBegin(currentIteration);
+  // The gate gets LiveInfo (including the density grid) at every possible start of a tuning phase.
   const bool needLiveInfo =
-      isStart and std::ranges::any_of(_autoTuners, [&](const auto &tuner) { return tuner.second->needsLiveInfo(); });
+      isStart and (_tuningPhaseGate != nullptr or
+                   std::ranges::any_of(_autoTuners, [&](const auto &tuner) { return tuner.second->needsLiveInfo(); }));
   const bool needDomainStats = aboutToBegin and std::ranges::any_of(_autoTuners, [&](const auto &tuner) {
                                  return tuner.second->needsDomainSimilarityStatistics();
                                });
@@ -106,8 +128,17 @@ bool TuningManager::allSearchSpacesAreTrivial() const {
 bool TuningManager::tuningPhaseJustFinished() const { return _tuningFinishedLastIteration; }
 
 bool TuningManager::isStartOfTuningPhase(const size_t currentIteration) const {
-  // If it's a multiple of the interval, or if a retune was forced
-  return (currentIteration % _tuningInterval == 0) or _forceRetunePending;
+  // A forced retune always starts a tuning phase.
+  if (_forceRetunePending) {
+    return true;
+  }
+  // Only multiples of the interval are scheduled tuning phases.
+  if (currentIteration % _tuningInterval != 0) {
+    return false;
+  }
+  // Tuning phase gate: before its decision in tune() (rebuild check, needs LiveInfo),
+  // as a start, so that LiveInfo is gathered (at most one unneccesarry rebuild).
+  return _tuningPhaseGate == nullptr or _gateDecisionIteration != currentIteration or _gateDecision;
 }
 
 bool TuningManager::inFirstConfigurationLastSample(const size_t currentIteration) const {

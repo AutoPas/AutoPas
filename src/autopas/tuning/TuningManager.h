@@ -15,6 +15,8 @@
 #include "autopas/options/ContainerOption.h"
 #include "autopas/options/InteractionTypeOption.h"
 #include "autopas/tuning/AutoTuner.h"
+#include "autopas/tuning/TuningPhaseGateInterface.h"
+#include "autopas/tuning/utils/ScenarioChangeTriggerInfo.h"
 
 namespace autopas {
 
@@ -29,8 +31,9 @@ class TuningManager {
   /**
    * Constructor of the TuningManager.
    * @param autoTunerInfo to get the tuning interval
+   * @param triggerInfo Settings of the scenario change trigger. Default: no trigger.
    */
-  explicit TuningManager(const AutoTunerInfo &autoTunerInfo);
+  explicit TuningManager(const AutoTunerInfo &autoTunerInfo, const ScenarioChangeTriggerInfo &triggerInfo = {});
 
   /**
    * Add an AutoTuner to the TuningManager, which will take over ownership.
@@ -38,6 +41,13 @@ class TuningManager {
    * @param tuner A unique_ptr to the new tuner.
    */
   void addAutoTuner(std::unique_ptr<AutoTuner> tuner, InteractionTypeOption::Value interactionType);
+
+  /**
+   * Set a gate that decides at every scheduled tuning phase whether it starts. Replaces the gate created from
+   * AutoTunerInfo, if any. nullptr removes the gate.
+   * @param gate The new gate.
+   */
+  void setTuningPhaseGate(std::unique_ptr<TuningPhaseGateInterface> gate);
 
   /**
    * This method is the backbone of the TuningManager. It handles tuning phases and orchestrates between all active
@@ -123,6 +133,8 @@ class TuningManager {
 
   /**
    * Calculate whether we are at the start of a new tuning phase based on the current iteration and tuning interval.
+   * With a tuning phase gate, a scheduled tuning phase (multiple of the tuning intervals) only starts if the gate says
+   * so in tune(). Before that decision, it counts as a start.
    * @param currentIteration Current LogicHandler iteration number.
    * @return True, if this is the first tuning iteration.
    */
@@ -230,6 +242,23 @@ class TuningManager {
    * in the next iteration.
    */
   bool _forceRetunePending{false};
+
+  /**
+   * Optional gate in front of every scheduled tuning pahse (every multiple of _tuningInterval): the phase only starts
+   * if the gate says so. nullptr: no gate, AutoPas tunes at every multiple of _tuningInterval.
+   */
+  std::unique_ptr<TuningPhaseGateInterface> _tuningPhaseGate{};
+
+  /**
+   * Iteration of the last decision of the gate. The decision is made once in tune(),
+   * called several times per iteration.
+   */
+  size_t _gateDecisionIteration{std::numeric_limits<size_t>::max()};
+
+  /**
+   * Last decision of the gate: true if AutoPas tunes in _gateDecisionIteration.
+   */
+  bool _gateDecision{true};
 };
 
 }  // namespace autopas
