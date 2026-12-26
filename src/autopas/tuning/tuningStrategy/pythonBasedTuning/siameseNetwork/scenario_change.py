@@ -2,7 +2,7 @@
 # @Author Hannes Neubauer
 # @Date 21-12-2026
 
-""" Decides at the beginning of every scheduled tuning phase tuning phase whether AutoPas should tune,
+""" Decides at the beginning of every scheduled tuning phase whether AutoPas should tune,
 only if the distance between the state of the last tuning phase and the current one is larger than a threshold lambda.
 The state is the density grid (trained model, MSE, CORR) or LiveInfo statistics (baselines LIVEINFO, DT).
 """
@@ -13,7 +13,6 @@ import os
 
 import numpy as np
 
-from grid_log import coarsen
 from sequences import BIN_SIZES, is_possible, to_input_size
 from volsim.distance_model import DistanceModel
 from volsim.metrics import Metric
@@ -42,6 +41,16 @@ DT_FEATURES = ("meanParticlesPerCell", "medianParticlesPerCell", "maxParticlesPe
 
 DENSITY_GRID_BINS = 64  # bins per dimension of LiveInfo's density grid (LiveInfo::buildDensityGridBinStructure)
 
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+# Files used if no model file is given: the model shipped with AutoPas and the statistics of the training runs
+DEFAULT_MODEL_FILES = {"VOLSIM": "models/VOLSIM.pth", "LIVEINFO": "models/statistics.json",
+                       "DT": "models/statistics.json"}
+# Threshold presets, from tuning often to tuning rarely
+PRESETS = ("aggressive", "medium", "conservative", "minimal")
+# distance -> preset -> {bin size: lambda}. TODO: values after the evaluation, from the replay distances of the
+# validation runs
+THRESHOLD_PRESETS = {}
+
 class ScenarioChangeTrigger:
     """
     Stores the state of the last tuning phase (the so called reference state) and compares every scheduled tuning phase with it.
@@ -56,11 +65,16 @@ class ScenarioChangeTrigger:
         
         Args:
             distance (str): One of TRAINED_MODELS, GRID_METRICS or STATISTICS_DISTANCE.
-            thresholds (str): JSON object bin size -> threshold lambda, e.g. '{"8": 0.3, "16": 0.25}'.
-            model_file (str): TRAINED_MODELS: the Model.pth written by training.py. STATISTICS_DISTANCE: a JSON
-                file with the standard deviation of every statistic over the training runs, used to scale the
-                statistics before the Euclidean distance. Unused for GRID_METRICS.
+            thresholds (str): A preset name (PRESETS) or a JSON object bin size -> threshold lambda, e.g.
+                '{"8": 0.3, "16": 0.25}'.
+            model_file (str): Empty: the default file in DEFAULT_MODEL_FILES. Otherwise TRAINED_MODELS: the Model.pth
+                written by training.py. STATISTICS_DISTANCE: a JSON file with the standard deviation of every statistic
+                over the training runs, used to scale the statistics before the Euclidean distance. Unused for
+                GRID_METRICS.
         """
+        # No model file given: the default file of this distance, if it has one
+        if not model_file and distance in DEFAULT_MODEL_FILES:
+            model_file = os.path.join(SCRIPT_DIR, DEFAULT_MODEL_FILES[distance])
         if distance in TRAINED_MODELS:
             if not os.path.exists(model_file):
                 raise FileNotFoundError(f"Model file not found: {model_file}")
@@ -77,7 +91,17 @@ class ScenarioChangeTrigger:
                              f"{TRAINED_MODELS + GRID_METRICS + STATISTICS_DISTANCE}.")
 
         self.distance = distance
-        self.thresholds = {int(bins): float(threshold) for bins, threshold in json.loads(thresholds).items()}
+        # thresholds: a preset name or a JSON object bin size -> lambda
+        if thresholds in PRESETS:
+            if thresholds not in THRESHOLD_PRESETS.get(distance, {}):
+                raise ValueError(f"The preset {thresholds} has no values for {distance} yet.")
+            thresholds_by_bins = THRESHOLD_PRESETS[distance][thresholds]
+        else:
+            try:
+                thresholds_by_bins = json.loads(thresholds)
+            except json.JSONDecodeError:
+                raise ValueError(f"thresholds must be one of {PRESETS} or a JSON object, got: {thresholds!r}")
+        self.thresholds = {int(bins): float(threshold) for bins, threshold in thresholds_by_bins.items()}
         self.bins = None  # chosen at the first call
         self.reference = None  # state of the last tuning phase
 
