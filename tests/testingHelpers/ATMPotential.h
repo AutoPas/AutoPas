@@ -110,7 +110,7 @@ constexpr std::array<std::array<double, 3>, 3> calculateATMForce(const std::arra
 
   // loop over all dimensions
   for (size_t i = 0; i < 3; i++) {
-    forceI[i] = posIToPosK[i] * cosI * (cosJ - cosK) +
+    forceI[i] = posKToPosJ[i] * cosI * (cosJ - cosK) +
                 posJToPosI[i] * (cosJ * cosK - distKJSquared * distIKSquared + 5.0 * cos6 / distJISquared) +
                 posIToPosK[i] * (-cosJ * cosK + distJISquared * distKJSquared - 5.0 * cos6 / distIKSquared);
 
@@ -150,9 +150,12 @@ constexpr std::array<std::array<double, 3>, 3> calculateATMVirials(const std::ar
   const auto forceJ = forces[1];
   const auto forceK = forces[2];
 
-  const auto virialI = forceI * posI;
-  const auto virialJ = forceJ * posJ;
-  const auto virialK = forceK * posK;
+  // Calculate the centroid of the triangle formed by the three particles to use as a reference point for the virial
+  // calculation.
+  const auto centroid = (posI + posJ + posK) * (1. / 3.);
+  const auto virialI = forceI * (posI - centroid);
+  const auto virialJ = forceJ * (posJ - centroid);
+  const auto virialK = forceK * (posK - centroid);
 
   return {virialI, virialJ, virialK};
 }

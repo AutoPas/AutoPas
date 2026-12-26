@@ -18,7 +18,7 @@ slice_sizes = np.array([5, 10, 15, 20])
 for slice_size in slice_sizes:
     os.mkdir(f"./slice_size_{slice_size:0>2}")
     os.chdir(f'./slice_size_{slice_size:0>2}')
-    slice_start = 200 - slice_size / 2
+    slice_start = 20 - slice_size / 2
     
     for thread_count in thread_counts:
         os.mkdir(f"./{thread_count:0>2}_threads")
