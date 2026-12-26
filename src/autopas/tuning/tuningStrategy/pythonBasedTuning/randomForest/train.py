@@ -4,7 +4,9 @@
 
 import os
 import argparse
-import glob
+import re
+import sys
+from datetime import datetime, timedelta
 
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -80,57 +82,74 @@ def build_alg_config(tuning_results_df: pd.DataFrame, config_columns: list) -> p
     return tuning_results_df[config_columns].astype(str).agg(';'.join, axis=1)
 
 
-def extract_filename(path_to_file: str) -> str:
-    """
-    Extract the filename from a path.
+# The time stamp that AutoPas appends to the names of its log files, see utils::Timer::getDateStamp().
+TIME_STAMP_REGEX = r'(?P<time_stamp>\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})'
+TIME_STAMP_FORMAT = '%Y-%m-%d_%H-%M-%S'
 
-    E.g. './path/to/file.csv' becomes 'file.csv'.
+# The names of the log files, see LiveInfoLogger and TuningResultLogger. The output suffix may be empty.
+LIVE_INFO_FILENAME_REGEX = re.compile(r'AutoPas_liveInfoLogger_(?P<suffix>.*?)' + TIME_STAMP_REGEX + r'\.csv')
+TUNING_RESULTS_FILENAME_REGEX = re.compile(
+    r'AutoPas_tuningResults_(?P<suffix>.*?)_(?P<interaction_type>pairwise|triwise)_' + TIME_STAMP_REGEX + r'\.csv')
+
+# The largest difference between the time stamps of the live info and the tuning results log of one AutoPas run.
+# AutoPas::init() creates both loggers with only the tuning strategies' construction in between, but a second may pass.
+MAX_TIME_STAMP_DIFFERENCE = timedelta(seconds=10)
+
+
+def pair_log_files(directory: str) -> tuple:
+    """
+    Pair each tuning results log in a directory with the live info log of the same AutoPas run.
+
+    Logs of the same run have the same output suffix, e.g. 'Rank0' in md-flexible, and time stamps that are at most
+    MAX_TIME_STAMP_DIFFERENCE apart. A tuning results log is paired with the live info log with the nearest time stamp.
+    Logs that cannot be paired are skipped with a warning.
+
+    Underscores at the end of the output suffix are ignored, because AutoPas does not write them consistently. E.g. with
+    md-flexible's output suffix 'foo', rank 0 writes 'AutoPas_liveInfoLogger_Rank0_foo_<time stamp>.csv' and
+    'AutoPas_tuningResults_Rank0_foo__pairwise_<time stamp>.csv'.
 
     Args:
-        path_to_file (str): The path to the file.
-    Returns:
-         str: The filename.
-    """
-    return os.path.basename(path_to_file)
-
-def extract_identifier(filename: str) -> str:
-    """
-    Extract the rank and timestamp from the filename, to serve as a unique identifier to match Live Info csvs to
-    tuning results csvs.
-
-    E.g. 'AutoPas_liveInfoLogger_Rank0_2025-05-13_14-11-48.csv' becomes 'Rank0_2025-05-13_14-11-48.csv'
-    'AutoPas_tuningResults_Rank0_pairwise_2025-05-13_14-11-48.csv' becomes 'Rank0_pairwise_2025-05-13_14-11-48.csv'
-    (and therefore the 'pairwise' part must then be removed by remove_interaction_type so they match).
-
-    Args:
-        filename (str): The filename from which to extract the identifier.
+        directory (str): The directory containing the logs.
 
     Returns:
-        str: The extracted identifier.
+        pairs_pairwise (list): The (live info file, tuning results file) pairs for pairwise interactions.
+        pairs_triwise (list): The (live info file, tuning results file) pairs for triwise interactions.
     """
-    return filename.split('_', 2)[2]
+    live_info_logs = []
+    tuning_results_logs = []
+    for filename in sorted(os.listdir(directory)):
+        path = os.path.join(directory, filename)
+        if match := LIVE_INFO_FILENAME_REGEX.fullmatch(filename):
+            time = datetime.strptime(match['time_stamp'], TIME_STAMP_FORMAT)
+            live_info_logs.append((match['suffix'].rstrip('_'), time, path))
+        elif match := TUNING_RESULTS_FILENAME_REGEX.fullmatch(filename):
+            time = datetime.strptime(match['time_stamp'], TIME_STAMP_FORMAT)
+            tuning_results_logs.append((match['suffix'].rstrip('_'), match['interaction_type'], time, path))
 
-def remove_interaction_type(identifier: str) -> str:
-    """
-    Remove the interaction type from the identifier produced by extract_identifier applied to a TuningResults csv.
+    pairs = {'pairwise': [], 'triwise': []}
+    paired_live_info_files = set()
+    for suffix, interaction_type, time, tuning_results_file in tuning_results_logs:
+        candidates = [(abs(live_info_time - time), live_info_file)
+                      for live_info_suffix, live_info_time, live_info_file in live_info_logs
+                      if live_info_suffix == suffix and abs(live_info_time - time) <= MAX_TIME_STAMP_DIFFERENCE]
+        if not candidates:
+            print(f"Warning: Found no live info log for {tuning_results_file}, skipping it.")
+            continue
+        live_info_file = min(candidates)[1]
+        pairs[interaction_type].append((live_info_file, tuning_results_file))
+        paired_live_info_files.add(live_info_file)
 
-    E.g. 'Rank0_pairwise_2025-05-13_14-11-48.csv' becomes 'Rank0_2025-05-13_14-11-48.csv'
+    for _, _, live_info_file in live_info_logs:
+        if live_info_file not in paired_live_info_files:
+            print(f"Warning: Found no tuning results log for {live_info_file}, skipping it.")
 
-    Args:
-        identifier (str): The filename of a tuning results file, after extract_identifier has been applied to it.
-
-    Returns:
-        str: The identifier with the interaction type removed.
-    """
-    parts = identifier.split('_')
-    return '_'.join(parts[:1] + parts[2:])
+    return pairs['pairwise'], pairs['triwise']
 
 
 def load_data_from_directory(results_dir: str) -> tuple:
     """
     Load and merge multiple live info and tuning results CSV files assuming leaf folders contain all experiments with
-    each folder containing matching live info and tuning result CSV files. Files are matched together using their rank
-    and timestamps.
+    each folder containing matching live info and tuning result CSV files. Files are paired with pair_log_files.
 
     Args:
         results_dir (str): The directory containing all experiment CSV files.
@@ -148,30 +167,7 @@ def load_data_from_directory(results_dir: str) -> tuple:
 
     for root, dirs, files in os.walk(results_dir):
         if not dirs:
-            # Get Live Info files and sort them
-            live_info_file_pattern = os.path.join(root,"*liveInfoLogger*")
-            live_info_file_list = glob.glob(live_info_file_pattern)
-
-            # Get Tuning Results files
-            tuning_results_file_pattern = os.path.join(root,"*tuningResults*")
-            tuning_results_file_list = glob.glob(tuning_results_file_pattern)
-
-            # Separate Tuning Results into Pairwise and Triwise
-            tuning_results_file_list_pairwise = [f for f in tuning_results_file_list if '_pairwise' in f]
-            tuning_results_file_list_triwise = [f for f in tuning_results_file_list if '_triwise' in f]
-
-            # Create dictionaries mapping identifiers to files and use it to get a list of matching file pairs
-            live_info_map = {extract_identifier(extract_filename(f)): f for f in live_info_file_list}
-            tuning_results_pairwise_map = {remove_interaction_type(extract_identifier(extract_filename(f))):
-                                               f for f in tuning_results_file_list_pairwise}
-            tuning_results_triwise_map = {remove_interaction_type(extract_identifier(extract_filename(f))):
-                                              f for f in tuning_results_file_list_triwise}
-
-            common_identifiers_pairwise = set(live_info_map) & set(tuning_results_pairwise_map)
-            common_identifiers_triwise = set (live_info_map) & set(tuning_results_triwise_map)
-
-            csv_file_pairs_pairwise = [(live_info_map[id], tuning_results_pairwise_map[id]) for id in common_identifiers_pairwise]
-            csv_file_pairs_triwise = [(live_info_map[id], tuning_results_triwise_map[id]) for id in common_identifiers_triwise]
+            csv_file_pairs_pairwise, csv_file_pairs_triwise = pair_log_files(root)
 
             # Pairwise
             for [live_info_file, tuning_results_file] in csv_file_pairs_pairwise:
@@ -334,6 +330,8 @@ def main():
 
     print("Loading and merging data...")
     merged_df_pairwise, merged_df_triwise, config_columns = load_data_from_directory(args.results_dir)
+    if merged_df_pairwise is None and merged_df_triwise is None:
+        sys.exit(f"Found no pairs of live info and tuning results logs in {args.results_dir}.")
 
     if merged_df_pairwise is None:
         print("No tuning results were found for pairwise interactions. Skipping the training of a pairwise model.")

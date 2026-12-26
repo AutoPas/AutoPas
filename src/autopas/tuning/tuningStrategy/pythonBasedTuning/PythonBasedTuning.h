@@ -12,7 +12,6 @@
 
 #include <map>
 #include <memory>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -30,23 +29,47 @@ namespace autopas {
  * model, trained with randomForest/train.py using the Python scikit-learn library. For how to use a different model,
  * see docs/userdoc/PythonBasedMachineLearningTuning.md.
  *
- * The predicted configurations are all tested in the tuning phase, most promising first. predict.py returns up to
- * NUM_PREDICTIONS of them. If the model predicts none, the configuration queue is left unchanged.
+ * The predicted configurations that are in the configuration queue are all tested in the tuning phase, most promising
+ * first. predict.py returns up to NUM_PREDICTIONS of them. If the model predicts none that are in the queue, the
+ * configuration queue is left unchanged.
  *
  * @note This tuning strategy requires the CMake variable AUTOPAS_ENABLE_PYTHON_BASED_TUNING set to ON
  */
-class PythonBasedTuning : public TuningStrategyInterface {
+// pybind11 declares its types with hidden visibility. A class with a pybind11 member must be hidden too, otherwise GCC
+// warns (-Wattributes). As AutoPas is a static-only library, and no parent project needs this class, there are no
+// downsides of this.
+class __attribute__((visibility("hidden"))) PythonBasedTuning : public TuningStrategyInterface {
  public:
   /**
    * Constructor of PythonBasedTuning.
-   * @param searchSpace Set of configurations to be considered.
    * @param modelFileName Name of the file containing the models.
    * @param interactionType The interaction type (used to select the appropriate pairwise/triwise model).
    */
-  PythonBasedTuning(const std::set<Configuration> &searchSpace, const std::string &modelFileName,
-                    InteractionTypeOption interactionType);
+  PythonBasedTuning(const std::string &modelFileName, InteractionTypeOption interactionType);
 
   ~PythonBasedTuning() override;
+
+  /**
+   * Copy constructor, deleted. Tuning strategies are owned through std::unique_ptr, so they are never copied.
+   */
+  PythonBasedTuning(const PythonBasedTuning &other) = delete;
+
+  /**
+   * Copy assignment operator, deleted. Tuning strategies are owned through std::unique_ptr, so they are never copied.
+   * @return Reference to this.
+   */
+  PythonBasedTuning &operator=(const PythonBasedTuning &other) = delete;
+
+  /**
+   * Move constructor, deleted. Tuning strategies are owned through std::unique_ptr, so they never move.
+   */
+  PythonBasedTuning(PythonBasedTuning &&other) = delete;
+
+  /**
+   * Move assignment operator, deleted. Tuning strategies are owned through std::unique_ptr, so they never move.
+   * @return Reference to this.
+   */
+  PythonBasedTuning &operator=(PythonBasedTuning &&other) = delete;
 
   [[nodiscard]] bool needsLiveInfo() const override;
   void receiveLiveInfo(const LiveInfo &value) override;
@@ -57,6 +80,8 @@ class PythonBasedTuning : public TuningStrategyInterface {
   bool optimizeSuggestions(std::vector<Configuration> &configQueue,
                            const EvidenceCollection &evidenceCollection) override;
 
+  void rejectConfiguration(const Configuration &configuration, bool indefinitely) override;
+
  private:
   /**
    * Get the prediction from the Python script.
@@ -64,7 +89,8 @@ class PythonBasedTuning : public TuningStrategyInterface {
    */
   std::string getPredictionFromPython();
   /**
-   * Update the configuration queue based on the prediction.
+   * Update the configuration queue based on the prediction. Predicted configurations that are not in the queue, apart
+   * from their cell size factor, or that cannot be parsed are dropped.
    * @param configQueue Configuration queue to be updated.
    * @param prediction Prediction from the Python script: a JSON list of configurations, most promising first.
    */
@@ -75,10 +101,6 @@ class PythonBasedTuning : public TuningStrategyInterface {
    */
   std::map<std::string, double> _currentLiveInfo;
   /**
-   * Set of configurations to be considered.
-   */
-  std::set<Configuration> _configurations;
-  /**
    * Name of the file containing the model.
    */
   std::string _modelFileName;
@@ -87,6 +109,17 @@ class PythonBasedTuning : public TuningStrategyInterface {
    * The interaction type for which this tuning strategy predicts.
    */
   InteractionTypeOption _interactionType;
+
+  /**
+   * The current tuning phase.
+   */
+  size_t _tuningPhase{0};
+
+  /**
+   * The configuration queue before the prediction of the current tuning phase, without the configurations rejected
+   * since. The queue falls back to it if all predicted configurations are rejected before any is tested.
+   */
+  std::vector<Configuration> _fallbackQueue;
 
   /**
    * Keeps the embedded Python interpreter alive while this object exists. All PythonBasedTuning instances (e.g.

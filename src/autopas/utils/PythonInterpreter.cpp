@@ -35,7 +35,9 @@ PythonInterpreter::PythonInterpreter() {
           "interpreter alive in between by holding the shared pointer returned by "
           "autopas::utils::PythonInterpreter::getSharedInterpreter().");
     }
-    pybind11::initialize_interpreter(false);
+    // Do not put the program's directory, which is the working directory as there is no argv, first on sys.path.
+    // Otherwise, a module there, e.g. a predict.py, would hide the one AutoPas imports.
+    pybind11::initialize_interpreter(false, 0, nullptr, false);
     _thisClassStartedInterpreter = true;
   }
 #else
