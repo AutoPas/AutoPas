@@ -16,7 +16,7 @@ namespace autopas {
 
 TuningManager::TuningManager(const AutoTunerInfo &autoTunerInfo, const ScenarioChangeTriggerInfo &triggerInfo)
     : _tuningInterval(autoTunerInfo.tuningInterval) {
-  // THe scenario change trigger is the gate in front of the scheduled tuning phases, if selected.
+  // The scenario change trigger is the gate in front of the scheduled tuning phases, if selected.
   if (not triggerInfo.distance.empty()) {
     _tuningPhaseGate =
         std::make_unique<ScenarioChangeTrigger>(triggerInfo.distance, triggerInfo.thresholds, triggerInfo.modelFile);
@@ -36,9 +36,9 @@ bool TuningManager::tune(const size_t currentIteration, const LiveInfo &info) {
     _lastTuningIteration = currentIteration;
 
     // Tuning phase gate: decide once if the phase really starts tuning or not. The gate also gets the state at a forced
-    // retune (as its possible new reference), but a forced retune always starts (regardless of the gate).
+    // retune (as its new reference), but a forced retune always starts (regardless of the gate).
     if (_tuningPhaseGate and isStartOfTuningPhase(currentIteration)) {
-      _gateDecision = _tuningPhaseGate->shouldTune(currentIteration, info) or _forceRetunePending;
+      _gateDecision = _tuningPhaseGate->shouldTune(currentIteration, info, _forceRetunePending) or _forceRetunePending;
       _gateDecisionIteration = currentIteration;
     }
 
@@ -137,7 +137,7 @@ bool TuningManager::isStartOfTuningPhase(const size_t currentIteration) const {
     return false;
   }
   // Tuning phase gate: before its decision in tune() (rebuild check, needs LiveInfo),
-  // as a start, so that LiveInfo is gathered (at most one unneccesarry rebuild).
+  // as a start, so that LiveInfo is gathered (at most one unnecesary rebuild).
   return _tuningPhaseGate == nullptr or _gateDecisionIteration != currentIteration or _gateDecision;
 }
 

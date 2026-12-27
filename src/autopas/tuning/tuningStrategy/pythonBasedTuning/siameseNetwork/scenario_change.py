@@ -105,7 +105,7 @@ class ScenarioChangeTrigger:
         self.bins = None  # chosen at the first call
         self.reference = None  # state of the last tuning phase
 
-    def should_tune(self, iteration: int, live_info_json: str, grid) -> str:
+    def should_tune(self, iteration: int, live_info_json: str, grid, forced: bool = False) -> str:
         """
         Called by C++ at every scheduled tuning phase.
 
@@ -114,9 +114,10 @@ class ScenarioChangeTrigger:
             live_info_json (str): LiveInfo as JSON, as PythonBasedTuning passes it to randomForest/predict.py.
             grid: LiveInfo's density grid (LiveInfo::getDensityGrid()), 64x64x64 particle counts, flat with x as the
                 fastest index, as in the DensityGridLogger.
+            forced (bool): True at a forced retune. No distance is computed then, this state only becomes the reference.
 
         Returns:
-            str: JSON with "iteration", "tune" (bool), "distance" (null at the first call) and "bins".
+            str: JSON with "iteration", "tune" (bool), "distance" (null at the first call or if forced) and "bins".
         """
         live_info = json.loads(live_info_json)
         # flat counts -> [z, y, x], the same layout as grid_log.load_density_grid
@@ -138,8 +139,8 @@ class ScenarioChangeTrigger:
         else:
             state = to_input_size(coarsen(grid[np.newaxis], self.bins)[0])[..., np.newaxis]
 
-        # First call: no tuning phase yet, so tune and keep this state as the reference
-        if self.reference is None:
+        # First call (no tuning phase yet) or forced retune: tune without a distance and keep this state as the reference.
+        if self.reference is None or forced:
             self.reference = state
             return json.dumps({"iteration": iteration, "tune": True, "distance": None, "bins": self.bins})
 

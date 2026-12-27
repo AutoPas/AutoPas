@@ -32,8 +32,10 @@ class FakeTuningPhaseGate : public autopas::TuningPhaseGateInterface {
   FakeTuningPhaseGate(std::vector<bool> answers, std::vector<size_t> &askedAt)
       : _answers(std::move(answers)), _askedAt(askedAt) {}
 
-  bool shouldTune(size_t iteration, const autopas::LiveInfo &liveInfo) override {
+  bool shouldTune(size_t iteration, const autopas::LiveInfo &liveInfo, bool forced) override {
     EXPECT_FALSE(liveInfo.getDensityGrid().empty()) << "No density grid in iteration " << iteration;
+    // The tuning interval is 50, so in all other iterations the gate is only asked because of a forced retune.
+    EXPECT_EQ(forced, iteration % 50 != 0) << "Wrong value of forced in iteration " << iteration;
     _askedAt.push_back(iteration);
     return _answers.at(_askedAt.size() - 1);
   }

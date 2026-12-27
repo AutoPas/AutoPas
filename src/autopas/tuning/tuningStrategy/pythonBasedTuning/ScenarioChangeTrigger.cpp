@@ -54,7 +54,7 @@ ScenarioChangeTrigger::ScenarioChangeTrigger(const std::string &distance, const 
 #endif
 }
 
-bool ScenarioChangeTrigger::shouldTune(size_t iteration, const LiveInfo &liveInfo) {
+bool ScenarioChangeTrigger::shouldTune(size_t iteration, const LiveInfo &liveInfo, bool forced) {
 #ifdef AUTOPAS_ENABLE_PYTHON_BASED_TUNING
   const auto &densityGrid = liveInfo.getDensityGrid();
   if (densityGrid.empty()) {
@@ -85,13 +85,13 @@ bool ScenarioChangeTrigger::shouldTune(size_t iteration, const LiveInfo &liveInf
     const nlohmann::json liveInfoJson = liveInfoValues;
     // pybind11/stl.h converts the grid (std::vector<size_t>) to a Python list.
     const py::object result =
-        _scenarioChangeTriggerPyObj.attr("should_tune")(iteration, liveInfoJson.dump(), densityGrid);
+        _scenarioChangeTriggerPyObj.attr("should_tune")(iteration, liveInfoJson.dump(), densityGrid, forced);
 #if SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_TRACE
     pythonTimer.stop();
     AutoPasLog(TRACE, "Python scenario change decision took {} ms.", pythonTimer.getTotalTime() / 1e6);
 #endif
 
-    // Answer of should_tune: {"iteration", "tune", "distance" (null at the first call), "bins"}
+    // Answer of should_tune: {"iteration", "tune", "distance" (null at the first call or if forced), "bins"}
     const auto answer = nlohmann::json::parse(result.cast<std::string>());
     const bool tune = answer.at("tune").get<bool>();
     AutoPasLog(DEBUG, "Scenario change trigger at iteration {}: distance {}, bin size {}, tune {}", iteration,

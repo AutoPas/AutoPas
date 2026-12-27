@@ -32,9 +32,11 @@ class TuningPhaseGateInterface {
    * Decides whether the tuning phase in this iteration starts.
    * @param iteration Current iteration.
    * @param liveInfo LiveInfo gathered in this iteration.
+   * @param forced True at a forced retune. AutoPas then tunes in any case. The gate does not have to decide,
+   * it only keeps the current state as its new reference.
    * @return True, if AutoPas should tune.
    */
-  virtual bool shouldTune(size_t iteration, const LiveInfo &liveInfo) = 0;
+  virtual bool shouldTune(size_t iteration, const LiveInfo &liveInfo, bool forced) = 0;
 };
 
 }  // namespace autopas

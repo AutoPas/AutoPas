@@ -36,7 +36,6 @@ namespace autopas {
 // pybind11 declares its types with hidden visibility. A class with a pybind11 member must be hidden too, otherwise GCC
 // warns (-Wattributes). As AutoPas is a static-only library, and no parent project needs this class.
 class __attribute__((visibility("hidden"))) ScenarioChangeTrigger : public TuningPhaseGateInterface {
-  // class ScenarioChangeTrigger : public TuningPhaseGateInterface {
  public:
   /**
    * Constructor.
@@ -54,9 +53,10 @@ class __attribute__((visibility("hidden"))) ScenarioChangeTrigger : public Tunin
    * @param iteration Current iteration, only used for logging.
    * @param liveInfo LiveInfo gathered in this iteration, including the density grid. scenario_change.py uses the grid
    * or the statistics, depending on the distance.
-   * @return True if the scenario changed enough to tune.
+   * @param forced True at a forced retune. No distance is computed then, the current state only becomes the reference.
+   * @return True if the scenario changed enough to tune, or if the retune is forced.
    */
-  bool shouldTune(size_t iteration, const LiveInfo &liveInfo) override;
+  bool shouldTune(size_t iteration, const LiveInfo &liveInfo, bool forced) override;
 
  private:
   // kept from PythonBasedTuning.h
