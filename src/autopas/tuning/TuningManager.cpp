@@ -137,7 +137,7 @@ bool TuningManager::isStartOfTuningPhase(const size_t currentIteration) const {
     return false;
   }
   // Tuning phase gate: before its decision in tune() (rebuild check, needs LiveInfo),
-  // as a start, so that LiveInfo is gathered (at most one unnecesary rebuild).
+  // as a start, so that LiveInfo is gathered (at most one unnecessary rebuild).
   return _tuningPhaseGate == nullptr or _gateDecisionIteration != currentIteration or _gateDecision;
 }
 

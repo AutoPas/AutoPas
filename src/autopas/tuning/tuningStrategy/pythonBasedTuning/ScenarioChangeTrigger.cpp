@@ -66,7 +66,9 @@ bool ScenarioChangeTrigger::shouldTune(size_t iteration, const LiveInfo &liveInf
 
   // Only the numeric LiveInfo entries, as in PythonBasedTuning::receiveLiveInfo.
   std::map<std::string, double> liveInfoValues;
-  for (const auto &[name, entry] : liveInfo.get()) {
+  for (const auto &infoEntry : liveInfo.get()) {
+    const auto &name = infoEntry.first;
+    const auto &entry = infoEntry.second;
     std::visit(
         [&](auto value) {
           if constexpr (std::is_arithmetic_v<decltype(value)>) {
