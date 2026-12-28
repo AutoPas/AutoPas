@@ -148,6 +148,18 @@ void loadParticlesFromRankRecord(std::string_view filename, const size_t &rank, 
   findWord(inputStream, "torques");
   inputStream.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
   const auto torques = readPayload<std::array<double, 3>, 3>(inputStream, numParticles);
+#elif MD_FLEXIBLE_MODE == DEM
+  findWord(inputStream, "angularVelocities");
+  inputStream.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+  const auto angularVelocities = readPayload<std::array<double, 3>, 3>(inputStream, numParticles);
+
+  findWord(inputStream, "torques");
+  inputStream.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+  const auto torques = readPayload<std::array<double, 3>, 3>(inputStream, numParticles);
+
+  findWord(inputStream, "temperatures");
+  inputStream.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+  const auto temperatures = readPayload<double, 1>(inputStream, numParticles);
 #endif
 
   findWord(inputStream, "typeIds");
@@ -177,6 +189,10 @@ void loadParticlesFromRankRecord(std::string_view filename, const size_t &rank, 
     particle.setQuaternion(quaternions[i]);
     particle.setAngularVel(angularVelocities[i]);
     particle.setTorque(torques[i]);
+#elif MD_FLEXIBLE_MODE == DEM
+    particle.setAngularVel(angularVelocities[i]);
+    particle.setTorque(torques[i]);
+    particle.setTemperature(temperatures[i]);
 #endif
 
     particles.push_back(particle);
@@ -224,7 +240,7 @@ std::string MDFlexConfig::to_string() const {
 
 #if MD_FLEXIBLE_MODE == MULTISITE
   os << "# Running multi-site MD simulation.\n" << endl;
-#elif defined(MD_FLEXIBLE_FUNCTOR_DEM)
+#elif MD_FLEXIBLE_MODE == DEM
   os << "# Running DEM simulation.\n" << endl;
 #else
   os << "# Running single-site MD simulation.\n" << endl;
@@ -354,15 +370,19 @@ std::string MDFlexConfig::to_string() const {
   printOption(boundaryOption);
 
   os << setw(valueOffset) << left << "Sites:" << endl;
-  for (auto [siteId, epsilon] : epsilonMap.value) {
+  for (auto [siteId, mass] : massMap.value) {
     os << "  " << siteId << ":" << endl;
-    os << "    " << setw(valueOffset - 4) << left << epsilonMap.name << ":  " << epsilon << endl;
-    os << "    " << setw(valueOffset - 4) << left << sigmaMap.name << ":  " << sigmaMap.value.at(siteId) << endl;
-    os << "    " << setw(valueOffset - 4) << left << nuMap.name << ":  " << nuMap.value.at(siteId) << endl;
-    os << "    " << setw(valueOffset - 4) << left << massMap.name << ":  " << massMap.value.at(siteId) << endl;
+#if MD_FLEXIBLE_MODE == DEM
+    os << "    " << setw(valueOffset - 4) << left << massMap.name << ":  " << mass << endl;
     os << "    " << setw(valueOffset - 4) << left << radiusMap.name << ":  " << radiusMap.value.at(siteId) << endl;
     os << "    " << setw(valueOffset - 4) << left << specificHeatMap.name << ":  " << specificHeatMap.value.at(siteId)
        << endl;
+#else
+    os << "    " << setw(valueOffset - 4) << left << epsilonMap.name << ":  " << epsilonMap.value.at(siteId) << endl;
+    os << "    " << setw(valueOffset - 4) << left << sigmaMap.name << ":  " << sigmaMap.value.at(siteId) << endl;
+    os << "    " << setw(valueOffset - 4) << left << nuMap.name << ":  " << nuMap.value.at(siteId) << endl;
+    os << "    " << setw(valueOffset - 4) << left << massMap.name << ":  " << mass << endl;
+#endif
   }
 #if MD_FLEXIBLE_MODE == MULTISITE
   os << setw(valueOffset) << left << "Molecules:" << endl;
@@ -409,7 +429,7 @@ std::string MDFlexConfig::to_string() const {
     printOption(gravity);
   }
 
-#if defined(MD_FLEXIBLE_FUNCTOR_DEM)
+#if MD_FLEXIBLE_MODE == DEM
   printOption(demElasticStiffness);
   printOption(demNormalViscosity);
   printOption(demFrictionViscosity);
@@ -615,8 +635,20 @@ void MDFlexConfig::initializeParticlePropertiesLibrary() {
 
   // initialize site Ids with mandatory mass parameter
   for (auto [siteTypeId, mass] : massMap.value) {
-    _particlePropertiesLibrary->addSiteType(siteTypeId, massMap.value.at(siteTypeId));
+    _particlePropertiesLibrary->addSiteType(siteTypeId, mass);
   }
+
+#if MD_FLEXIBLE_MODE == DEM
+  if (radiusMap.value.size() != specificHeatMap.value.size()) {
+    throw std::runtime_error(
+        "MDFlexConfig::initializeParticlePropertiesLibrary(): Number of DEM site-level properties differ! Potentially "
+        "missing radius or specific-heat for some DEM sites.");
+  }
+  // initialize DEM parameters
+  for (auto [siteTypeId, radius] : radiusMap.value) {
+    _particlePropertiesLibrary->addDEMParametersToSite(siteTypeId, radius, specificHeatMap.value.at(siteTypeId));
+  }
+#else
   // check size of LJ site parameter vectors match
   if (epsilonMap.value.size() != sigmaMap.value.size()) {
     throw std::runtime_error(
@@ -632,11 +664,6 @@ void MDFlexConfig::initializeParticlePropertiesLibrary() {
     _particlePropertiesLibrary->addATMParametersToSite(siteTypeId, nu);
   }
 
-  // initialize DEM parameters
-  for (auto [siteTypeId, radius] : radiusMap.value) {
-    _particlePropertiesLibrary->addDEMParametersToSite(siteTypeId, radius, specificHeatMap.value.at(siteTypeId));
-  }
-
   // if doing Multi-site MD simulation, also check molecule level vectors match and initialize at molecular level
 #if MD_FLEXIBLE_MODE == MULTISITE
   // check size of molecular level vectors match
@@ -649,6 +676,7 @@ void MDFlexConfig::initializeParticlePropertiesLibrary() {
     _particlePropertiesLibrary->addMolType(molTypeId, siteTypeIds, molToSitePosMap.at(molTypeId),
                                            momentOfInertiaMap.at(molTypeId));
   }
+#endif
 #endif
 
   _particlePropertiesLibrary->calculateMixingCoefficients();

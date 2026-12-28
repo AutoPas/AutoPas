@@ -17,6 +17,9 @@
 // instantiation. They are instantiated in the respective cpp file inside the templateInstantiations folder.
 //! @cond Doxygen_Suppress
 extern template class autopas::AutoPas<ParticleType>;
+#if MD_FLEXIBLE_MODE == DEM
+extern template bool autopas::AutoPas<ParticleType>::computeInteractions(DEMFunctorType *);
+#else
 #if defined(MD_FLEXIBLE_FUNCTOR_AUTOVEC)
 extern template bool autopas::AutoPas<ParticleType>::computeInteractions(LJFunctorTypeAutovec *);
 #endif
@@ -26,11 +29,12 @@ extern template bool autopas::AutoPas<ParticleType>::computeInteractions(LJFunct
 #if defined(MD_FLEXIBLE_FUNCTOR_SVE) && defined(__ARM_FEATURE_SVE)
 extern template bool autopas::AutoPas<ParticleType>::computeInteractions(LJFunctorTypeSVE *);
 #endif
-#if defined(MD_FLEXIBLE_FUNCTOR_AT_AUTOVEC)
-extern template bool autopas::AutoPas<ParticleType>::computeInteractions(ATFunctor *);
+#if defined(MD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC)
+extern template bool autopas::AutoPas<ParticleType>::computeInteractions(ATMFunctor *);
 #endif
 #if defined(MD_FLEXIBLE_FUNCTOR_HWY)
 extern template bool autopas::AutoPas<ParticleType>::computeInteractions(LJFunctorTypeHWY *);
+#endif
 #endif
 //! @endcond
 
@@ -126,7 +130,9 @@ Simulation::Simulation(const MDFlexConfig &configuration,
   if (_configuration.getInteractionTypes().empty()) {
     std::string functorName{};
     std::tie(_configuration.functorOption.value, functorName) =
-#if defined(MD_FLEXIBLE_FUNCTOR_HWY)
+#if MD_FLEXIBLE_MODE == DEM
+        std::make_pair(MDFlexConfig::FunctorOption::dem, "Discrete Element Method Functor.");
+#elif defined(MD_FLEXIBLE_FUNCTOR_HWY)
         std::make_pair(MDFlexConfig::FunctorOption::lj12_6_HWY, "Lennard-Jones HWY Functor.");
 #elif defined(MD_FLEXIBLE_FUNCTOR_AVX) && defined(__AVX__)
         std::make_pair(MDFlexConfig::FunctorOption::lj12_6_AVX, "Lennard-Jones AVX Functor.");
@@ -301,7 +307,7 @@ void Simulation::run() {
     }
 
     updateInteractionForces();
-#if defined(MD_FLEXIBLE_FUNCTOR_DEM)
+#if MD_FLEXIBLE_MODE == DEM
     applyBackgroundFriction(_configuration.demBackgroundForceFrictionCoeff.value,
                             _configuration.demBackgroundTorqueFrictionCoeff.value,
                             *_configuration.getParticlePropertiesLibrary());
@@ -316,7 +322,7 @@ void Simulation::run() {
       updateVelocities();
 #if MD_FLEXIBLE_MODE == MULTISITE
       updateAngularVelocities();
-#elif defined(MD_FLEXIBLE_FUNCTOR_DEM)
+#elif MD_FLEXIBLE_MODE == DEM
       updateAngularVelocities();
       updateTemperatures();
 #endif
@@ -601,7 +607,7 @@ void Simulation::applyBackgroundFriction(const double backgroundForceFrictionCoe
                                          const double backgroundTorqueFrictionCoeff,
                                          ParticlePropertiesLibraryType &particlePropertiesLib) {
   using namespace autopas::utils::ArrayMath::literals;
-#if defined(MD_FLEXIBLE_FUNCTOR_DEM)
+#if MD_FLEXIBLE_MODE == DEM
   AUTOPAS_OPENMP(parallel shared(_autoPasContainer))
   for (auto particle = _autoPasContainer->begin(autopas::IteratorBehavior::owned); particle.isValid(); ++particle) {
     const std::array<double, 3> forceDamping = particle->getV() * backgroundForceFrictionCoeff;
@@ -614,7 +620,7 @@ void Simulation::applyBackgroundFriction(const double backgroundForceFrictionCoe
   }
 #else
   autopas::utils::ExceptionHandler::exception(
-      "Attempting to perform DEM temperature integrations when md-flexible has not been compiled with DEM functor!");
+      "Attempting to apply DEM background friction when md-flexible has not been compiled in DEM mode!");
 #endif
 }
 
@@ -657,6 +663,10 @@ void Simulation::updateSimulationPauseState() {
     for (auto particle = _autoPasContainer->begin(autopas::IteratorBehavior::owned); particle.isValid(); ++particle) {
       const auto m = _configuration.getParticlePropertiesLibrary()->getMolMass(particle->getTypeId());
       particle->setF(_configuration.globalForce.value + _configuration.gravity.value * m);
+#if MD_FLEXIBLE_MODE == DEM
+      particle->setTorque({0., 0., 0.});
+      particle->setHeatFlux(0.);
+#endif
     }
 
     // calculate the forces of the latest iteration again
@@ -723,7 +733,7 @@ void Simulation::logMeasurements() {
     std::cout << timerToString("      ForceUpdateNonTuning        ", forceUpdateNonTuning, maximumNumberOfDigits,
                                forceUpdateTotal);
     std::cout << timerToString("    VelocityUpdate                ", velocityUpdate, maximumNumberOfDigits, simulate);
-#if MD_FLEXIBLE_MODE == MULTISITE
+#if MD_FLEXIBLE_MODE == MULTISITE || MD_FLEXIBLE_MODE == DEM
     std::cout << timerToString("    AngularVelocityUpdate         ", angularVelocityUpdate, maximumNumberOfDigits,
                                simulate);
 #endif
@@ -882,43 +892,43 @@ ReturnType Simulation::applyWithChosenFunctor(FunctionType f) {
   auto &particlePropertiesLibrary = *_configuration.getParticlePropertiesLibrary();
   switch (_configuration.functorOption.value) {
     case MDFlexConfig::FunctorOption::lj12_6: {
-#if defined(MD_FLEXIBLE_FUNCTOR_AUTOVEC)
+#if MD_FLEXIBLE_MODE != DEM && defined(MD_FLEXIBLE_FUNCTOR_AUTOVEC)
       return f(LJFunctorTypeAutovec{cutoff, particlePropertiesLibrary});
 #else
       throw std::runtime_error(
           "MD-Flexible was not compiled with support for LJFunctor AutoVec. Activate it via `cmake "
-          "-DMD_FLEXIBLE_FUNCTOR_AUTOVEC=ON`.");
+          "-DMD_FLEXIBLE_FUNCTOR_AUTOVEC=ON` (and MD_FLEXIBLE_MODE=SINGLESITE or MULTISITE).");
 #endif
     }
     case MDFlexConfig::FunctorOption::lj12_6_AVX: {
-#if defined(MD_FLEXIBLE_FUNCTOR_AVX) && defined(__AVX__)
+#if MD_FLEXIBLE_MODE != DEM && defined(MD_FLEXIBLE_FUNCTOR_AVX) && defined(__AVX__)
       return f(LJFunctorTypeAVX{cutoff, particlePropertiesLibrary});
 #else
       throw std::runtime_error(
           "MD-Flexible was not compiled with support for LJFunctor AVX. Activate it via `cmake "
-          "-DMD_FLEXIBLE_FUNCTOR_AVX=ON`.");
+          "-DMD_FLEXIBLE_FUNCTOR_AVX=ON` (and MD_FLEXIBLE_MODE=SINGLESITE).");
 #endif
     }
     case MDFlexConfig::FunctorOption::lj12_6_SVE: {
-#if defined(MD_FLEXIBLE_FUNCTOR_SVE) && defined(__ARM_FEATURE_SVE)
+#if MD_FLEXIBLE_MODE != DEM && defined(MD_FLEXIBLE_FUNCTOR_SVE) && defined(__ARM_FEATURE_SVE)
       return f(LJFunctorTypeSVE{cutoff, particlePropertiesLibrary});
 #else
       throw std::runtime_error(
           "MD-Flexible was not compiled with support for LJFunctor SVE. Activate it via `cmake "
-          "-DMD_FLEXIBLE_FUNCTOR_SVE=ON`.");
+          "-DMD_FLEXIBLE_FUNCTOR_SVE=ON` (and MD_FLEXIBLE_MODE=SINGLESITE).");
 #endif
     }
     case MDFlexConfig::FunctorOption::lj12_6_HWY: {
-#if defined(MD_FLEXIBLE_FUNCTOR_HWY)
+#if MD_FLEXIBLE_MODE != DEM && defined(MD_FLEXIBLE_FUNCTOR_HWY)
       return f(LJFunctorTypeHWY{cutoff, std::ref(particlePropertiesLibrary)});
 #else
       throw std::runtime_error(
           "MD-Flexible was not compiled with support for LJFunctor HWY. Activate it via `cmake "
-          "-DMD_FLEXIBLE_FUNCTOR_HWY=ON`.");
+          "-DMD_FLEXIBLE_FUNCTOR_HWY=ON` (and MD_FLEXIBLE_MODE=SINGLESITE).");
 #endif
     }
     case MDFlexConfig::FunctorOption::dem: {
-#if defined(MD_FLEXIBLE_FUNCTOR_DEM)
+#if MD_FLEXIBLE_MODE == DEM
       demLib::DEMParameters demParameters{
           _configuration.demElasticStiffness.value,     _configuration.demNormalViscosity.value,
           _configuration.demFrictionViscosity.value,    _configuration.demRollingViscosity.value,
@@ -929,8 +939,7 @@ ReturnType Simulation::applyWithChosenFunctor(FunctionType f) {
       return f(DEMFunctorType{cutoff, demParameters, particlePropertiesLibrary});
 #else
       throw std::runtime_error(
-          "MD-Flexible was not compiled with support for DEMFunctor. Activate it via `cmake "
-          "-DMD_FLEXIBLE_FUNCTOR_DEM=ON`.");
+          "MD-Flexible was not compiled in DEM mode. Activate it via `cmake -DMD_FLEXIBLE_MODE=DEM`.");
 #endif
     }
     default: {
@@ -946,12 +955,12 @@ ReturnType Simulation::applyWithChosenFunctor3B(FunctionType f) {
   auto &particlePropertiesLibrary = *_configuration.getParticlePropertiesLibrary();
   switch (_configuration.functorOption3B.value) {
     case MDFlexConfig::FunctorOption3B::at: {
-#if defined(MD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC)
+#if MD_FLEXIBLE_MODE != DEM && defined(MD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC)
       return f(ATMFunctor{cutoff, particlePropertiesLibrary});
 #else
       throw std::runtime_error(
           "MD-Flexible was not compiled with support for AxilrodTellerMuto Functor. Activate it via `cmake "
-          "-DMD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC=ON`.");
+          "-DMD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC=ON` (and MD_FLEXIBLE_MODE=SINGLESITE).");
 #endif
     }
     default: {

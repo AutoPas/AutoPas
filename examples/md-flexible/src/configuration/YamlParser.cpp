@@ -810,8 +810,11 @@ bool MDFlexParser::YamlParser::parseYamlFile(MDFlexConfig &config) {
           // Check DEM parameters
           const auto radius =
               parseComplexTypeValueSingle<double>(siteNode.second, config.radiusMap.name, siteErrors, false);
+          // Default specific heat to 1.0 when omitted so thermal capacity stays positive and avoids division by zero.
           const auto specificHeat =
-              parseComplexTypeValueSingle<double>(siteNode.second, config.specificHeatMap.name, siteErrors, false);
+              siteNode.second[config.specificHeatMap.name]
+                  ? parseComplexTypeValueSingle<double>(siteNode.second, config.specificHeatMap.name, siteErrors, false)
+                  : 1.0;
           config.addDEMParametersToSite(siteID, radius, specificHeat);
 
           ++siteID;

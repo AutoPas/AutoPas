@@ -78,10 +78,10 @@ auto calcTemperatureComponent(const AutoPasTemplate &autopas,
   using namespace autopas::utils::ArrayMath::literals;
 
   const auto numberComponents =
-#if MD_FLEXIBLE_MODE == SINGLESITE
-      particlePropertiesLibrary.getNumberRegisteredSiteTypes();
-#elif MD_FLEXIBLE_MODE == MULTISITE
+#if MD_FLEXIBLE_MODE == MULTISITE
       particlePropertiesLibrary.getNumberRegisteredMolTypes();
+#else
+      particlePropertiesLibrary.getNumberRegisteredSiteTypes();
 #endif
 
   // map of: particle typeID -> kinetic energy times 2 for this type
@@ -180,10 +180,10 @@ void addBrownianMotion(AutoPasTemplate &autopas, ParticlePropertiesLibraryTempla
   std::map<size_t, std::array<double, 3>> rotationalVelocityScale;
 
   const auto numberComponents =
-#if MD_FLEXIBLE_MODE == SINGLESITE
-      particlePropertiesLibrary.getNumberRegisteredSiteTypes();
-#elif MD_FLEXIBLE_MODE == MULTISITE
+#if MD_FLEXIBLE_MODE == MULTISITE
       particlePropertiesLibrary.getNumberRegisteredMolTypes();
+#else
+      particlePropertiesLibrary.getNumberRegisteredSiteTypes();
 #endif
 
   for (int typeID = 0; typeID < numberComponents; typeID++) {

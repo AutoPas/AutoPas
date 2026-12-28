@@ -39,8 +39,8 @@ constexpr std::array<typename ParticleType::AttributeNames, 25> Attributes = {
     mdLib::MultisiteMoleculeLJ::AttributeNames::torqueZ,
     mdLib::MultisiteMoleculeLJ::AttributeNames::typeId,
     mdLib::MultisiteMoleculeLJ::AttributeNames::ownershipState};
-#elif defined(MD_FLEXIBLE_FUNCTOR_DEM)
-constexpr std::array<typename ParticleType::AttributeNames, 21> Attributes = {
+#elif MD_FLEXIBLE_MODE == DEM
+constexpr std::array<typename ParticleType::AttributeNames, 23> Attributes = {
     demLib::GranularDEMParticle::AttributeNames::id,
     demLib::GranularDEMParticle::AttributeNames::posX,
     demLib::GranularDEMParticle::AttributeNames::posY,
@@ -60,6 +60,8 @@ constexpr std::array<typename ParticleType::AttributeNames, 21> Attributes = {
     demLib::GranularDEMParticle::AttributeNames::torqueX,
     demLib::GranularDEMParticle::AttributeNames::torqueY,
     demLib::GranularDEMParticle::AttributeNames::torqueZ,
+    demLib::GranularDEMParticle::AttributeNames::temperature,
+    demLib::GranularDEMParticle::AttributeNames::heatFlux,
     demLib::GranularDEMParticle::AttributeNames::typeId,
     demLib::GranularDEMParticle::AttributeNames::ownershipState};
 #else
@@ -82,13 +84,20 @@ constexpr std::array<typename ParticleType::AttributeNames, 15> Attributes = {
 #endif
 
 /**
+ * Helper to compute the combined byte size of all serialized attributes at compile time.
+ * @tparam I Index pack over Attributes.
+ * @return Combined size in bytes of all serialized attributes.
+ */
+template <size_t... I>
+constexpr size_t computeAttributesSize(std::index_sequence<I...>) {
+  return (sizeof(typename std::tuple_element<Attributes[I], typename ParticleType::SoAArraysType>::type::value_type) +
+          ...);
+}
+
+/**
  * The combined size in byte of the simple attributes which need to be communicated using MPI.
  */
-#if MD_FLEXIBLE_MODE == MULTISITE
-constexpr size_t AttributesSize = 200;
-#else
-constexpr size_t AttributesSize = 120;
-#endif
+constexpr size_t AttributesSize = computeAttributesSize(std::make_index_sequence<Attributes.size()>{});
 
 /**
  * Serializes the attribute of a molecule defined by I.

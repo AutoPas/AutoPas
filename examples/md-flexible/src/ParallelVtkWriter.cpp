@@ -119,7 +119,24 @@ void ParallelVtkWriter::recordParticleStates(size_t currentIteration,
     timestepFile << "        " << torque[0] << " " << torque[1] << " " << torque[2] << "\n";
   }
   timestepFile << "        </DataArray>\n";
-#elif defined(MD_FLEXIBLE_FUNCTOR_DEM)
+#elif MD_FLEXIBLE_MODE == DEM
+  // print angular velocities
+  timestepFile
+      << "        <DataArray Name=\"angularVelocities\" NumberOfComponents=\"3\" format=\"ascii\" type=\"Float32\">\n";
+  for (auto particle = autoPasContainer.begin(autopas::IteratorBehavior::owned); particle.isValid(); ++particle) {
+    const auto angVel = particle->getAngularVel();
+    timestepFile << "        " << angVel[0] << " " << angVel[1] << " " << angVel[2] << "\n";
+  }
+  timestepFile << "        </DataArray>\n";
+
+  // print torques
+  timestepFile << "        <DataArray Name=\"torques\" NumberOfComponents=\"3\" format=\"ascii\" type=\"Float32\">\n";
+  for (auto particle = autoPasContainer.begin(autopas::IteratorBehavior::owned); particle.isValid(); ++particle) {
+    const auto torque = particle->getTorque();
+    timestepFile << "        " << torque[0] << " " << torque[1] << " " << torque[2] << "\n";
+  }
+  timestepFile << "        </DataArray>\n";
+
   // print temperatures
   timestepFile
       << "        <DataArray Name=\"temperatures\" NumberOfComponents=\"1\" format=\"ascii\" type=\"Float64\">\n";
@@ -340,6 +357,12 @@ void ParallelVtkWriter::createParticlesPvtuFile(size_t currentIteration) const {
   timestepFile
       << "      <PDataArray Name=\"angularVelocities\" NumberOfComponents=\"3\" format=\"ascii\" type=\"Float32\"/>\n";
   timestepFile << "      <PDataArray Name=\"torques\" NumberOfComponents=\"3\" format=\"ascii\" type=\"Float32\"/>\n";
+#elif MD_FLEXIBLE_MODE == DEM
+  timestepFile
+      << "      <PDataArray Name=\"angularVelocities\" NumberOfComponents=\"3\" format=\"ascii\" type=\"Float32\"/>\n";
+  timestepFile << "      <PDataArray Name=\"torques\" NumberOfComponents=\"3\" format=\"ascii\" type=\"Float32\"/>\n";
+  timestepFile
+      << "      <PDataArray Name=\"temperatures\" NumberOfComponents=\"1\" format=\"ascii\" type=\"Float64\"/>\n";
 #endif
   timestepFile << "      <PDataArray Name=\"typeIds\" NumberOfComponents=\"1\" format=\"ascii\" type=\"Int32\"/>\n";
   timestepFile << "      <PDataArray Name=\"ids\" NumberOfComponents=\"1\" format=\"ascii\" type=\"Int32\"/>\n";

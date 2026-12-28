@@ -7,7 +7,7 @@
  * not instantiate this template.
  */
 
-#if defined(MD_FLEXIBLE_FUNCTOR_DEM)
+#if MD_FLEXIBLE_MODE == DEM
 #include "autopas/AutoPasImpl.h"
 #include "src/TypeDefinitions.h"
 
