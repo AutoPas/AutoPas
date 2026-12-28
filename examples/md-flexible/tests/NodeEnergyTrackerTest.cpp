@@ -7,6 +7,8 @@
 
 #include <chrono>
 #include <memory>
+#include <stdexcept>
+#include <vector>
 
 #include "autopas/options/EnergySensorOption.h"
 #include "src/NodeEnergyTracker.h"
@@ -59,7 +61,7 @@ class FakeEnergySensor final : public NodeEnergyTracker::SensorInterface {
 class PmtDummyEnergySensor final : public NodeEnergyTracker::SensorInterface {
  public:
   bool init(bool /*required*/) override {
-    _sensor = pmt::Create("dummy");
+    _sensor = pmt::Dummy::Create();
     return _sensor != nullptr;
   }
 
@@ -105,7 +107,7 @@ class PmtDummyEnergySensor final : public NodeEnergyTracker::SensorInterface {
 
 TEST(NodeEnergyTrackerTest, formatSummaryStates) {
   EXPECT_EQ((NodeEnergyTracker::EnergySummary{123.5, 2, 2}).format(), "123.5");
-  EXPECT_EQ((NodeEnergyTracker::EnergySummary{42.0, 1, 2}).format(), "42 (partial: 1/2 nodes)");
+  EXPECT_EQ((NodeEnergyTracker::EnergySummary{42.0, 1, 2}).format(), "42 (partial: 1/2 leaders)");
   EXPECT_EQ((NodeEnergyTracker::EnergySummary{0.0, 0, 2}).format(), "N/A (energy sensor unavailable)");
   EXPECT_EQ((NodeEnergyTracker::EnergySummary{0.0, 0, 0}).format(), "N/A (energy sensor unavailable)");
 }
@@ -120,11 +122,10 @@ TEST(NodeEnergyTrackerTest, dummySensorIsNeverUserSelectable) {
 
 TEST(NodeEnergyTrackerTest, nonLeaderNeverCreatesOrTouchesSensor) {
   int factoryCalls = 0;
-  NodeEnergyTracker tracker(
-      AUTOPAS_MPI_COMM_WORLD, /*rank=*/1, /*isNodeLeader=*/false, [&factoryCalls]() {
-        ++factoryCalls;
-        return std::make_unique<FakeEnergySensor>(true, 99.0);
-      });
+  NodeEnergyTracker tracker(AUTOPAS_MPI_COMM_WORLD, /*rank=*/1, /*isNodeLeader=*/false, [&factoryCalls]() {
+    ++factoryCalls;
+    return std::make_unique<FakeEnergySensor>(true, 99.0);
+  });
 
   EXPECT_FALSE(tracker.isNodeLeader());
   EXPECT_FALSE(tracker.isMeasurementActive());
@@ -139,12 +140,11 @@ TEST(NodeEnergyTrackerTest, nonLeaderNeverCreatesOrTouchesSensor) {
 
 TEST(NodeEnergyTrackerTest, leaderWithUnavailableSensorStaysInactive) {
   FakeEnergySensor *rawSensor = nullptr;
-  NodeEnergyTracker tracker(
-      AUTOPAS_MPI_COMM_WORLD, /*rank=*/0, /*isNodeLeader=*/true, [&rawSensor]() {
-        auto sensor = std::make_unique<FakeEnergySensor>(false, 42.0);
-        rawSensor = sensor.get();
-        return sensor;
-      });
+  NodeEnergyTracker tracker(AUTOPAS_MPI_COMM_WORLD, /*rank=*/0, /*isNodeLeader=*/true, [&rawSensor]() {
+    auto sensor = std::make_unique<FakeEnergySensor>(false, 42.0);
+    rawSensor = sensor.get();
+    return sensor;
+  });
 
   ASSERT_NE(rawSensor, nullptr);
   EXPECT_TRUE(tracker.isNodeLeader());
@@ -198,23 +198,166 @@ TEST(NodeEnergyTrackerTest, leaderLifecycleAndPollInterval) {
 
 TEST(NodeEnergyTrackerTest, worksWithPmtDummySensorWithoutHardwareCounters) {
 #ifdef AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
-  NodeEnergyTracker tracker(AUTOPAS_MPI_COMM_WORLD, /*rank=*/0, /*isNodeLeader=*/true,
-                            []() { return std::make_unique<PmtDummyEnergySensor>(); });
-
-  EXPECT_TRUE(tracker.isMeasurementActive());
-  const auto t0 = std::chrono::steady_clock::now();
-  tracker.startMeasurement(t0);
-  EXPECT_TRUE(tracker.pollIfDue(t0 + std::chrono::seconds(30)));
-  tracker.endMeasurement();
-
   int rank = 0;
   autopas::AutoPas_MPI_Comm_rank(AUTOPAS_MPI_COMM_WORLD, &rank);
+  const bool isLeader = NodeEnergyTracker::electNodeLeader(AUTOPAS_MPI_COMM_WORLD, rank);
+
+  NodeEnergyTracker tracker(AUTOPAS_MPI_COMM_WORLD, rank, isLeader,
+                            []() { return std::make_unique<PmtDummyEnergySensor>(); });
+
+  const auto t0 = std::chrono::steady_clock::now();
+  tracker.startMeasurement(t0);
+  if (isLeader) {
+    EXPECT_TRUE(tracker.isMeasurementActive());
+    EXPECT_TRUE(tracker.pollIfDue(t0 + std::chrono::seconds(30)));
+  } else {
+    EXPECT_FALSE(tracker.isMeasurementActive());
+    EXPECT_FALSE(tracker.pollIfDue(t0 + std::chrono::seconds(30)));
+  }
+  tracker.endMeasurement();
+
   const auto summary = tracker.reduceSummary(0);
   if (rank == 0) {
     EXPECT_GE(summary.numActiveNodes, 1);
+    EXPECT_EQ(summary.numActiveNodes, summary.numNodeLeaders);
     EXPECT_DOUBLE_EQ(summary.totalJoules, 0.0);
   }
 #else
   GTEST_SKIP_("AUTOPAS_ENABLE_ENERGY_MEASUREMENTS is OFF");
 #endif
+}
+
+TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksUnboundRanks) {
+  // All 4 ranks have access to both sockets (0b11): only rank 0 should be elected.
+  const std::vector<unsigned long> masks{0b11UL, 0b11UL, 0b11UL, 0b11UL};
+  EXPECT_TRUE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 0));
+  EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 1));
+  EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 2));
+  EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 3));
+}
+
+TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksSocketPinnedRanks) {
+  // 2 ranks pinned to separate sockets (0b01, 0b10): both must be elected.
+  const std::vector<unsigned long> masks{0b01UL, 0b10UL};
+  EXPECT_TRUE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 0));
+  EXPECT_TRUE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 1));
+}
+
+TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksCorePinnedRanks) {
+  // 4 ranks on 2 sockets (2 ranks per socket): exactly 1 leader per socket.
+  const std::vector<unsigned long> masks{0b01UL, 0b01UL, 0b10UL, 0b10UL};
+  EXPECT_TRUE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 0));
+  EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 1));
+  EXPECT_TRUE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 2));
+  EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 3));
+}
+
+TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksMixedSupersetPrefersBroadestRank) {
+  // Rank 1 covers both sockets, ranks 0 and 2 cover one socket each: only rank 1 should be elected.
+  const std::vector<unsigned long> masks{0b01UL, 0b11UL, 0b10UL};
+  EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 0));
+  EXPECT_TRUE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 1));
+  EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 2));
+}
+
+TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksPartialOverlapAvoidsDoubleCounting) {
+  // Rank 0 covers sockets {0,1} and rank 1 covers {1,2}: skip overlapping rank 1 to avoid double counting socket 1.
+  const std::vector<unsigned long> masks{0b011UL, 0b110UL};
+  EXPECT_TRUE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 0));
+  EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 1));
+}
+
+TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksFallbackWhenTopologyUnavailable) {
+  // All masks 0 (e.g., non-Linux or unreadable sysfs): fall back to rank 0.
+  const std::vector<unsigned long> masks{0UL, 0UL, 0UL};
+  EXPECT_TRUE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 0));
+  EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 1));
+  EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 2));
+}
+
+TEST(NodeEnergyTrackerTest, sensorReadExceptionsDegradeGracefully) {
+  class ThrowingSensor final : public NodeEnergyTracker::SensorInterface {
+   public:
+    enum class FailOn { Start, Poll, End };
+    explicit ThrowingSensor(FailOn failOn) : _failOn(failOn) {}
+
+    bool init(bool /*required*/) override { return true; }
+    bool startMeasurement() override {
+      if (_failOn == FailOn::Start) {
+        throw std::runtime_error("simulated start read failure");
+      }
+      return true;
+    }
+    bool poll() override {
+      if (_failOn == FailOn::Poll) {
+        throw std::runtime_error("simulated poll read failure");
+      }
+      return true;
+    }
+    bool endMeasurement() override {
+      if (_failOn == FailOn::End) {
+        throw std::runtime_error("simulated end read failure");
+      }
+      return true;
+    }
+    [[nodiscard]] double getJoules() const override { return 42.0; }
+
+   private:
+    FailOn _failOn;
+  };
+
+  const auto t0 = std::chrono::steady_clock::now();
+
+  // Failure during startMeasurement()
+  {
+    NodeEnergyTracker tracker(AUTOPAS_MPI_COMM_WORLD, /*rank=*/0, /*isNodeLeader=*/true,
+                              []() { return std::make_unique<ThrowingSensor>(ThrowingSensor::FailOn::Start); });
+    ASSERT_TRUE(tracker.isMeasurementActive());
+    EXPECT_NO_THROW(tracker.startMeasurement(t0));
+    EXPECT_FALSE(tracker.isMeasurementActive());
+    EXPECT_FALSE(tracker.pollIfDue(t0 + std::chrono::seconds(60)));
+    EXPECT_NO_THROW(tracker.endMeasurement());
+  }
+
+  // Failure during pollIfDue()
+  {
+    NodeEnergyTracker tracker(
+        AUTOPAS_MPI_COMM_WORLD, /*rank=*/0, /*isNodeLeader=*/true,
+        []() { return std::make_unique<ThrowingSensor>(ThrowingSensor::FailOn::Poll); }, std::chrono::seconds(30));
+    ASSERT_TRUE(tracker.isMeasurementActive());
+    EXPECT_NO_THROW(tracker.startMeasurement(t0));
+    EXPECT_TRUE(tracker.isMeasurementActive());
+    EXPECT_FALSE(tracker.pollIfDue(t0 + std::chrono::seconds(30)));
+    EXPECT_FALSE(tracker.isMeasurementActive());
+    EXPECT_NO_THROW(tracker.endMeasurement());
+  }
+
+  // Failure during endMeasurement()
+  {
+    NodeEnergyTracker tracker(AUTOPAS_MPI_COMM_WORLD, /*rank=*/0, /*isNodeLeader=*/true,
+                              []() { return std::make_unique<ThrowingSensor>(ThrowingSensor::FailOn::End); });
+    ASSERT_TRUE(tracker.isMeasurementActive());
+    EXPECT_NO_THROW(tracker.startMeasurement(t0));
+    EXPECT_NO_THROW(tracker.endMeasurement());
+    EXPECT_FALSE(tracker.isMeasurementActive());
+  }
+}
+
+TEST(NodeEnergyTrackerTest, electNodeLeaderLikwidCoversCommunicator) {
+  int rank = 0;
+  int size = 1;
+  autopas::AutoPas_MPI_Comm_rank(AUTOPAS_MPI_COMM_WORLD, &rank);
+  autopas::AutoPas_MPI_Comm_size(AUTOPAS_MPI_COMM_WORLD, &size);
+
+  const bool isLeader =
+      NodeEnergyTracker::electNodeLeader(AUTOPAS_MPI_COMM_WORLD, rank, autopas::EnergySensorOption::likwid);
+  int leaderCount = isLeader ? 1 : 0;
+  if (rank == 0) {
+    autopas::AutoPas_MPI_Reduce(AUTOPAS_MPI_IN_PLACE, &leaderCount, 1, AUTOPAS_MPI_INT, AUTOPAS_MPI_SUM, 0,
+                                AUTOPAS_MPI_COMM_WORLD);
+    EXPECT_GE(leaderCount, 1);
+    EXPECT_LE(leaderCount, size);
+  } else {
+    autopas::AutoPas_MPI_Reduce(&leaderCount, nullptr, 1, AUTOPAS_MPI_INT, AUTOPAS_MPI_SUM, 0, AUTOPAS_MPI_COMM_WORLD);
+  }
 }

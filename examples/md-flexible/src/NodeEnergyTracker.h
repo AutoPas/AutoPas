@@ -8,14 +8,20 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "autopas/options/EnergySensorOption.h"
 #include "autopas/utils/WrapMPI.h"
 
 /**
- * Coordinates node-level energy measurement across MPI ranks so that exactly one
- * rank per shared-memory node initializes, polls, and reports node-wide energy counters
+ * Coordinates node-level energy measurement across MPI ranks so that each hardware
+ * energy domain on a shared-memory node is measured by at most one rank
  * (preventing N-times counting and counter contention).
+ *
+ * - For RAPL, one leader per shared-memory node measures all node-wide packages.
+ * - For LIKWID (whose backend only reads sockets in the calling rank's CPU affinity mask),
+ *   ranks on the same node exchange their socket bitmasks and deterministically elect a
+ *   non-overlapping set of leaders covering the node's active sockets.
  */
 class NodeEnergyTracker {
  public:
@@ -75,12 +81,40 @@ class NodeEnergyTracker {
                     std::chrono::seconds pollInterval = std::chrono::seconds(30));
 
   /**
-   * Elects exactly one leader rank per shared-memory node using MPI_Comm_split_type.
+   * Elects energy measurement leader rank(s) on each shared-memory node using MPI_Comm_split_type.
+   *
+   * - For RAPL: elects exactly one rank per shared-memory node (nodeRank == 0), since RAPL always
+   *   reads all node-wide packages regardless of CPU affinity.
+   * - For LIKWID: exchanges local socket bitmasks across the node communicator and deterministically
+   *   elects a non-overlapping set of leaders covering the node's active sockets (1 leader when ranks
+   *   are unpinned across all sockets; 1 leader per socket when ranks are pinned to separate sockets).
+   *
    * @param comm Communicator to split.
    * @param rank Calling rank within comm (used as fallback if split yields COMM_NULL).
-   * @return true if this rank is the leader for its shared-memory node.
+   * @param sensorOption Hardware energy sensor option determining node vs. socket-mask election.
+   * @return true if this rank is elected as an energy measurement leader.
    */
-  static bool electNodeLeader(autopas::AutoPas_MPI_Comm comm, int rank);
+  static bool electNodeLeader(autopas::AutoPas_MPI_Comm comm, int rank,
+                              autopas::EnergySensorOption sensorOption = autopas::EnergySensorOption::rapl);
+
+  /**
+   * Returns a bitmask of physical CPU sockets (package IDs) present in the calling process's
+   * Linux CPU affinity mask (bit s is set iff socket s has at least one CPU in sched_getaffinity).
+   * Returns 0 on non-Linux platforms or if topology information cannot be read.
+   * @return Bitmask of socket IDs accessible to this process.
+   */
+  [[nodiscard]] static unsigned long getLocalSocketMask();
+
+  /**
+   * Pure deterministic leader election given the socket bitmasks of all ranks on a shared-memory node.
+   * Greedily selects ranks covering the largest number of sockets first (tie-breaking by lower nodeRank),
+   * electing a rank iff it adds new sockets and does not overlap any already-elected rank's sockets.
+   * Falls back to nodeRank == 0 if all masks are 0.
+   * @param socketMasks Socket bitmask per rank in nodeComm (indexed by nodeRank).
+   * @param nodeRank Calling rank's index within nodeComm.
+   * @return true if nodeRank is elected as a leader.
+   */
+  [[nodiscard]] static bool electLeaderFromSocketMasks(const std::vector<unsigned long> &socketMasks, int nodeRank);
 
   /**
    * Starts energy measurement on active node leaders and records the initial poll timestamp.
