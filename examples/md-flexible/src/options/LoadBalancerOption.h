@@ -7,8 +7,10 @@
 
 #include "autopas/options/Option.h"
 
+namespace options {
+
 /**
- * Class representing the choices for load balancing during the MD-Flexible simulationt.
+ * Class representing the choices for load balancing during the MD-Flexible simulation.
  * Users can choose between the Inverted Pressure method or ALL's Tensor method.
  */
 class LoadBalancerOption : public autopas::Option<LoadBalancerOption> {
@@ -27,7 +29,8 @@ class LoadBalancerOption : public autopas::Option<LoadBalancerOption> {
      */
     all,
 
-    /** * Don't use any load balancer.
+    /**
+     * Don't use any load balancer.
      */
     none
   };
@@ -53,10 +56,12 @@ class LoadBalancerOption : public autopas::Option<LoadBalancerOption> {
    * Provides a way to iterate over the possible choices of LoadBalancerOptions.
    * @return map option -> string representation
    */
-  static std::map<LoadBalancerOption, std::string> getOptionNames() {
-    return {{LoadBalancerOption::invertedPressure, "InvertedPressure"},
-            {LoadBalancerOption::all, "ALL"},
-            {LoadBalancerOption::none, "None"}};
+  static const std::map<LoadBalancerOption, std::string> &getOptionNames() {
+    static const std::map<LoadBalancerOption, std::string> optionNames{
+        {LoadBalancerOption::invertedPressure, "InvertedPressure"},
+        {LoadBalancerOption::all, "ALL"},
+        {LoadBalancerOption::none, "None"}};
+    return optionNames;
   }
 
  private:
@@ -65,3 +70,5 @@ class LoadBalancerOption : public autopas::Option<LoadBalancerOption> {
    */
   Value _value{Value(-1)};
 };
+
+}  // namespace options
