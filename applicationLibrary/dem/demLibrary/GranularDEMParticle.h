@@ -1,5 +1,5 @@
 /**
- * @file GranularDEM.h
+ * @file GranularDEMParticle.h
  * @author Joon Kim
  * @date 27/03/2025
  */
@@ -28,6 +28,7 @@ class GranularDEMParticle : public autopas::ParticleBaseFP64 {
    * @param angularVel Angular velocity of the particle.
    * @param particleId Unique Id of the particle.
    * @param typeId TypeId of the particle.
+   * @param temperature Initial temperature of the particle.
    */
   GranularDEMParticle(const std::array<double, 3> &pos, const std::array<double, 3> &v,
                       const std::array<double, 3> angularVel, unsigned long particleId, unsigned long typeId = 0,
@@ -167,7 +168,7 @@ class GranularDEMParticle : public autopas::ParticleBaseFP64 {
     } else if constexpr (attribute == AttributeNames::ownershipState) {
       return this->_ownershipState;
     } else {
-      autopas::utils::ExceptionHandler::exception("MultisiteMoleculeLJ::get() unknown attribute {}", attribute);
+      autopas::utils::ExceptionHandler::exception("GranularDEMParticle::get() unknown attribute {}", attribute);
     }
   }
 
@@ -227,7 +228,7 @@ class GranularDEMParticle : public autopas::ParticleBaseFP64 {
     } else if constexpr (attribute == AttributeNames::ownershipState) {
       this->_ownershipState = value;
     } else {
-      autopas::utils::ExceptionHandler::exception("MultisiteMoleculeLJ::set() unknown attribute {}", attribute);
+      autopas::utils::ExceptionHandler::exception("GranularDEMParticle::set() unknown attribute {}", attribute);
     }
   }
 

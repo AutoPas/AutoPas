@@ -1,5 +1,5 @@
 /**
- * @file GranularDEM.cpp
+ * @file GranularDEMParticle.cpp
  * @author Joon Kim
  * @date 27/03/2025
  */
@@ -11,9 +11,9 @@ GranularDEMParticle::GranularDEMParticle(const std::array<double, 3> &pos, const
                                          std::array<double, 3> angularVel, unsigned long particleId,
                                          unsigned long typeId, double temperature)
     : autopas::ParticleBaseFP64(pos, v, particleId),
+      _typeId(typeId),
       _angularVel(angularVel),
       _torque({0., 0., 0.}),
-      _typeId(typeId),
       _temperature(temperature),
       _heatFlux(0.) {}
 

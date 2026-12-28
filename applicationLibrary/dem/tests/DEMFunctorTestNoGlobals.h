@@ -9,13 +9,16 @@
 #include <gtest/gtest.h>
 
 #include "DEMFunctorTest.h"
-#include "autopasTools/generators/UniformGenerator.h"
-#include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
+#include "autopas/cells/FullParticleCell.h"
+#include "autopas/utils/generators/UniformGenerator.h"
+#include "dem/demLibrary/DEMParticlePropertiesLibrary.h"
 
 template <class FuncType>
 class DEMFunctorTestNoGlobals : public DEMFunctorTest {
  public:
   DEMFunctorTestNoGlobals() : DEMFunctorTest() {}
+
+  enum InteractionType { own, pair, verlet };
 
   constexpr static double epsilon{1e-6};
   constexpr static double cutoff{3.};

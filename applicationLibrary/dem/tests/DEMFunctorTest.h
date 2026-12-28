@@ -1,5 +1,5 @@
 /**
- * @file DEMFunctor.h
+ * @file DEMFunctorTest.h
  * @author Joon Kim
  * @date 25.06.25
  */
@@ -12,8 +12,8 @@
 #include "autopas/utils/ExceptionHandler.h"
 #include "dem/demLibrary/DEMFunctor.h"
 #include "dem/demLibrary/DEMParameters.h"
+#include "dem/demLibrary/DEMParticlePropertiesLibrary.h"
 #include "dem/demLibrary/GranularDEMParticle.h"
-#include "testingHelpers/commonTypedefs.h"
 
 class DEMFunctorTest : public AutoPasTestBase {
  public:

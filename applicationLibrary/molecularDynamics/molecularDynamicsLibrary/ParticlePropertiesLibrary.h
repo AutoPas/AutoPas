@@ -12,6 +12,7 @@
 #include <set>
 #include <vector>
 
+#include "ParticlePropertiesLibraryBase.h"
 #include "autopas/utils/AlignedAllocator.h"
 #include "autopas/utils/ExceptionHandler.h"
 
@@ -25,13 +26,13 @@
  * the sites such that they correctly match the new axes.
  */
 template <typename floatType = double, typename intType = unsigned long>
-class ParticlePropertiesLibrary {
+class ParticlePropertiesLibrary : public ParticlePropertiesLibraryBase<floatType, intType> {
  public:
   /**
    * Constructor
    * @param cutoff Cutoff for the Potential
    */
-  explicit ParticlePropertiesLibrary(const double cutoff) : _cutoff(cutoff) {}
+  explicit ParticlePropertiesLibrary(const double cutoff) : ParticlePropertiesLibraryBase<floatType, intType>(cutoff) {}
 
   /**
    * Copy Constructor.
@@ -55,7 +56,7 @@ class ParticlePropertiesLibrary {
    * @param siteId
    * @param mass
    */
-  void addSiteType(const intType siteId, const floatType mass);
+  void addSiteType(const intType siteId, const floatType mass) override;
 
   /**
    * Adds the LJ properties of a single site type to the library.
@@ -79,15 +80,6 @@ class ParticlePropertiesLibrary {
   void addATMParametersToSite(const intType siteId, const floatType nu);
 
   /**
-   * Adds the DEM properties of a single site type to the library.
-   *
-   * @param siteId
-   * @param radius
-   * @param specificHeat
-   */
-  void addDEMParametersToSite(const intType siteId, const floatType radius, const floatType specificHeat);
-
-  /**
    * Adds the properties of a molecule type to the library including: position and type of all sites, as well as the
    * diagonalized moment of inertia.
    *
@@ -105,15 +97,9 @@ class ParticlePropertiesLibrary {
   /**
    * Calculates the actual mixing coefficients.
    */
-  void calculateMixingCoefficients();
+  void calculateMixingCoefficients() override;
 
-  ~ParticlePropertiesLibrary() = default;
-
-  /**
-   * Returns the number of registered site / single-site molecule types.
-   * @return Number of registered site types.
-   */
-  [[nodiscard]] int getNumberRegisteredSiteTypes() const { return _numRegisteredSiteTypes; }
+  ~ParticlePropertiesLibrary() override = default;
 
   /**
    * Returns the number of registered multi-site molecule types.
@@ -123,7 +109,7 @@ class ParticlePropertiesLibrary {
    * @return Number of registered multi-site molecule types.
    */
   [[nodiscard]] int getNumberRegisteredMolTypes() const {
-#if MD_FLEXIBLE_MODE == SINGLESITE
+#if MD_FLEXIBLE_MODE != MULTISITE
     AutoPasLog(
         WARN,
         "ParticlePropertiesLibrary::getNumberRegisteredMolTypes(): trying to get the number of registered multi-site"
@@ -155,27 +141,6 @@ class ParticlePropertiesLibrary {
   floatType getNu(intType i) const;
 
   /**
-   * Getter for the site's mass.
-   * @param i Type Id of the site or single-site molecule.
-   * @return mass_i
-   */
-  floatType getSiteMass(intType i) const;
-
-  /**
-   * Getter for the site's radius.
-   * @param i
-   * @return
-   */
-  floatType getRadius(intType i) const;
-
-  /**
-   * Getter for the site's specific heat.
-   * @param i
-   * @return
-   */
-  floatType getSpecificHeat(intType i) const;
-
-  /**
    * Getter for a molecules' mass.
    *
    * For single site molecules, this automatically gets the mass of the site with the given ID.
@@ -184,7 +149,7 @@ class ParticlePropertiesLibrary {
    * @param i Type Id of a multi-site molecule.
    * @return mass_i
    */
-  floatType getMolMass(intType i) const;
+  floatType getMolMass(intType i) const override;
 
   /**
    * Getter for the multi-site molecule's diagonalized Moment of Inertia.
@@ -245,7 +210,7 @@ class ParticlePropertiesLibrary {
    * @return 24*epsilon_ij
    */
   floatType getMixing24Epsilon(intType i, intType j) const {
-    return _computedLJMixingData[i * _numRegisteredSiteTypes + j].epsilon24;
+    return _computedLJMixingData[i * this->_numRegisteredSiteTypes + j].epsilon24;
   }
 
   /**
@@ -254,7 +219,9 @@ class ParticlePropertiesLibrary {
    * @param j Id of site two.
    * @return
    */
-  auto getLJMixingData(intType i, intType j) const { return _computedLJMixingData[i * _numRegisteredSiteTypes + j]; }
+  auto getLJMixingData(intType i, intType j) const {
+    return _computedLJMixingData[i * this->_numRegisteredSiteTypes + j];
+  }
 
   /**
    * Get a pointer to Mixing Data for one pair of LJ site types.
@@ -263,7 +230,7 @@ class ParticlePropertiesLibrary {
    * @return
    */
   const double *getLJMixingDataPtr(intType i, intType j) {
-    return reinterpret_cast<const double *>(&_computedLJMixingData[i * _numRegisteredSiteTypes + j]);
+    return reinterpret_cast<const double *>(&_computedLJMixingData[i * this->_numRegisteredSiteTypes + j]);
   }
 
   /**
@@ -273,7 +240,7 @@ class ParticlePropertiesLibrary {
    * @return sigma_ij²
    */
   floatType getMixingSigmaSquared(intType i, intType j) const {
-    return _computedLJMixingData[i * _numRegisteredSiteTypes + j].sigmaSquared;
+    return _computedLJMixingData[i * this->_numRegisteredSiteTypes + j].sigmaSquared;
   }
 
   /**
@@ -283,7 +250,7 @@ class ParticlePropertiesLibrary {
    * @return shift * 6
    */
   floatType getMixingShift6(intType i, intType j) const {
-    return _computedLJMixingData[i * _numRegisteredSiteTypes + j].shift6;
+    return _computedLJMixingData[i * this->_numRegisteredSiteTypes + j].shift6;
   }
 
   /**
@@ -304,8 +271,8 @@ class ParticlePropertiesLibrary {
    * @return nu_ijk
    */
   floatType getMixingNu(intType i, intType j, intType k) const {
-    return _computedATMMixingData[i * _numRegisteredSiteTypes * _numRegisteredSiteTypes + j * _numRegisteredSiteTypes +
-                                  k]
+    return _computedATMMixingData[i * this->_numRegisteredSiteTypes * this->_numRegisteredSiteTypes +
+                                  j * this->_numRegisteredSiteTypes + k]
         .nu;
   }
 
@@ -317,32 +284,16 @@ class ParticlePropertiesLibrary {
    * @return
    */
   auto getATMMixingData(intType i, intType j, intType k) const {
-    return _computedATMMixingData[i * _numRegisteredSiteTypes * _numRegisteredSiteTypes + j * _numRegisteredSiteTypes +
-                                  k];
-  }
-
-  /**
-   * Returns the precomputed geometric mean radius for one pair of site types, i.e. sqrt(r_i * r_j).
-   * @param i
-   * @param j
-   * @return sqrt(r_i * r_j)
-   */
-  floatType getMixingGeometricMeanRadius(intType i, intType j) const {
-    return _computedDEMMixingData[i * _numRegisteredSiteTypes + j].geometricMeanRadius;
+    return _computedATMMixingData[i * this->_numRegisteredSiteTypes * this->_numRegisteredSiteTypes +
+                                  j * this->_numRegisteredSiteTypes + k];
   }
 
  private:
-  intType _numRegisteredSiteTypes{0};
   intType _numRegisteredMolTypes{0};
-  const double _cutoff;
 
   std::vector<floatType> _epsilons;
   std::vector<floatType> _sigmas;
-  std::vector<floatType> _siteMasses;
-  std::vector<floatType> _nus;  // Factor for AxilrodTeller potential
-  // Factors for DEM
-  std::vector<floatType> _siteRadii;
-  std::vector<floatType> _siteSpecificHeats;
+  std::vector<floatType> _nus;  // Factor for AxilrodTellerMuto potential
 
   // Note: this is a vector of site type Ids for the sites of a certain molecular Id
   std::vector<std::vector<intType>> _siteIds;
@@ -356,7 +307,6 @@ class ParticlePropertiesLibrary {
   // Allocate memory for the respective parameters
   bool _storeLJData{false};
   bool _storeATData{false};
-  bool _storeDEMData{false};
 
   struct PackedLJMixingData {
     floatType epsilon24;
@@ -368,26 +318,13 @@ class ParticlePropertiesLibrary {
     floatType nu;
   };
 
-  struct PackedDEMMixingData {
-    floatType geometricMeanRadius;
-  };
-
   std::vector<PackedLJMixingData, autopas::AlignedAllocator<PackedLJMixingData>> _computedLJMixingData;
   std::vector<PackedATMixingData, autopas::AlignedAllocator<PackedATMixingData>> _computedATMMixingData;
-  std::vector<PackedDEMMixingData, autopas::AlignedAllocator<PackedDEMMixingData>> _computedDEMMixingData;
 };
 
 template <typename floatType, typename intType>
 void ParticlePropertiesLibrary<floatType, intType>::addSiteType(intType siteID, floatType mass) {
-  if (_numRegisteredSiteTypes != siteID) {
-    autopas::utils::ExceptionHandler::exception(
-        "ParticlePropertiesLibrary::addSiteType(): trying to register a site type with id {}. Please "
-        "register types "
-        "consecutively, starting at id 0. Currently there are {} registered types.",
-        siteID, _numRegisteredSiteTypes);
-  }
-  ++_numRegisteredSiteTypes;
-  _siteMasses.emplace_back(mass);
+  ParticlePropertiesLibraryBase<floatType, intType>::addSiteType(siteID, mass);
 
   // Allocate memory for all parameters of used models
   if (_storeLJData) {
@@ -402,17 +339,17 @@ void ParticlePropertiesLibrary<floatType, intType>::addSiteType(intType siteID, 
 template <typename floatType, typename intType>
 void ParticlePropertiesLibrary<floatType, intType>::addLJParametersToSite(intType siteID, floatType epsilon,
                                                                           floatType sigma) {
-  if (siteID >= _numRegisteredSiteTypes) {
+  if (siteID >= this->_numRegisteredSiteTypes) {
     autopas::utils::ExceptionHandler::exception(
         "ParticlePropertiesLibrary::addLJParametersToSite(): Trying to set lennard-jones parameters for a site type "
         "with id {},"
         " which has not been registered yet. Currently there are {} registered types.",
-        siteID, _numRegisteredSiteTypes);
+        siteID, this->_numRegisteredSiteTypes);
   }
   _storeLJData = true;
-  if (_epsilons.size() != _numRegisteredSiteTypes) {
-    _epsilons.resize(_numRegisteredSiteTypes);
-    _sigmas.resize(_numRegisteredSiteTypes);
+  if (_epsilons.size() != this->_numRegisteredSiteTypes) {
+    _epsilons.resize(this->_numRegisteredSiteTypes);
+    _sigmas.resize(this->_numRegisteredSiteTypes);
   }
   _epsilons[siteID] = epsilon;
   _sigmas[siteID] = sigma;
@@ -420,40 +357,19 @@ void ParticlePropertiesLibrary<floatType, intType>::addLJParametersToSite(intTyp
 
 template <typename floatType, typename intType>
 void ParticlePropertiesLibrary<floatType, intType>::addATMParametersToSite(intType siteID, floatType nu) {
-  if (siteID >= _numRegisteredSiteTypes) {
+  if (siteID >= this->_numRegisteredSiteTypes) {
     autopas::utils::ExceptionHandler::exception(
         "ParticlePropertiesLibrary::addATMParametersToSite(): Trying to set the axilrod-teller-muto parameter for a "
         "site "
         "type with id {},"
         " which has not been registered yet. Currently there are {} registered types.",
-        siteID, _numRegisteredSiteTypes);
+        siteID, this->_numRegisteredSiteTypes);
   }
   _storeATData = true;
-  if (_nus.size() != _numRegisteredSiteTypes) {
-    _nus.resize(_numRegisteredSiteTypes);
+  if (_nus.size() != this->_numRegisteredSiteTypes) {
+    _nus.resize(this->_numRegisteredSiteTypes);
   }
   _nus[siteID] = nu;
-}
-
-template <typename floatType, typename intType>
-void ParticlePropertiesLibrary<floatType, intType>::addDEMParametersToSite(intType siteID, floatType radius,
-                                                                           floatType specificHeat) {
-  if (siteID >= _numRegisteredSiteTypes) {
-    autopas::utils::ExceptionHandler::exception(
-        "ParticlePropertiesLibrary::addDEMParametersToSite(): Trying to set the DEM parameter for a site "
-        "type with id {},"
-        " which has not been registered yet. Currently there are {} registered types.",
-        siteID, _numRegisteredSiteTypes);
-  }
-  _storeDEMData = true;
-  if (_siteRadii.size() != _numRegisteredSiteTypes) {
-    _siteRadii.resize(_numRegisteredSiteTypes);
-  }
-  if (_siteSpecificHeats.size() != _numRegisteredSiteTypes) {
-    _siteSpecificHeats.resize(_numRegisteredSiteTypes);
-  }
-  _siteRadii[siteID] = radius;
-  _siteSpecificHeats[siteID] = specificHeat;
 }
 
 template <typename floatType, typename intType>
@@ -461,7 +377,7 @@ void ParticlePropertiesLibrary<floatType, intType>::addMolType(const intType mol
                                                                const std::vector<std::array<floatType, 3>> relPos,
                                                                const std::array<floatType, 3> momentOfInertia) {
   // Error handling
-#if MD_FLEXIBLE_MODE == SINGLESITE
+#if MD_FLEXIBLE_MODE != MULTISITE
   AutoPasLog(WARN,
              "ParticlePropertiesLibrary::addMolType(): trying to register a multi-site molecule type when md-flexible "
              "has been compiled without support for multi-site molecules. Please compile with the CMake argument "
@@ -471,7 +387,7 @@ void ParticlePropertiesLibrary<floatType, intType>::addMolType(const intType mol
     autopas::utils::ExceptionHandler::exception(
         "ParticlePropertiesLibrary::addMolType(): trying to register a molecule type with id {}. Please register types "
         "consecutively, starting at id 0. Currently there are {} registered types.",
-        molId, _numRegisteredSiteTypes);
+        molId, this->_numRegisteredSiteTypes);
   }
   if (std::any_of(siteIds.cbegin(), siteIds.cend(), [this](intType i) { return i >= this->_numRegisteredSiteTypes; })) {
     autopas::utils::ExceptionHandler::exception(
@@ -491,7 +407,7 @@ void ParticlePropertiesLibrary<floatType, intType>::addMolType(const intType mol
   _numSites.emplace_back(siteIds.size());
   floatType molMass{0.};
   for (intType site = 0; site < siteIds.size(); ++site) {
-    molMass += _siteMasses[siteIds[site]];
+    molMass += this->_siteMasses[siteIds[site]];
   }
   _molMasses.emplace_back(molMass);
   _momentOfInertias.emplace_back(momentOfInertia);
@@ -505,19 +421,19 @@ void ParticlePropertiesLibrary<floatType, intType>::addMolType(const intType mol
 
 template <typename floatType, typename intType>
 void ParticlePropertiesLibrary<floatType, intType>::calculateMixingCoefficients() {
-  if (_numRegisteredSiteTypes == 0) {
+  if (this->_numRegisteredSiteTypes == 0) {
     autopas::utils::ExceptionHandler::AutoPasException(
         "ParticlePropertiesLibrary::calculateMixingCoefficients was called without any site types being registered!");
   }
 
   // There are Lennard-Jones Sites
   if (_storeLJData) {
-    const auto cutoffSquared = _cutoff * _cutoff;
-    _computedLJMixingData.resize(_numRegisteredSiteTypes * _numRegisteredSiteTypes);
+    const auto cutoffSquared = this->_cutoff * this->_cutoff;
+    _computedLJMixingData.resize(this->_numRegisteredSiteTypes * this->_numRegisteredSiteTypes);
 
-    for (size_t firstIndex = 0ul; firstIndex < _numRegisteredSiteTypes; ++firstIndex) {
-      for (size_t secondIndex = 0ul; secondIndex < _numRegisteredSiteTypes; ++secondIndex) {
-        auto globalIndex = _numRegisteredSiteTypes * firstIndex + secondIndex;
+    for (size_t firstIndex = 0ul; firstIndex < this->_numRegisteredSiteTypes; ++firstIndex) {
+      for (size_t secondIndex = 0ul; secondIndex < this->_numRegisteredSiteTypes; ++secondIndex) {
+        auto globalIndex = this->_numRegisteredSiteTypes * firstIndex + secondIndex;
 
         // epsilon
         const floatType epsilon24 = 24 * sqrt(_epsilons[firstIndex] * _epsilons[secondIndex]);
@@ -536,12 +452,13 @@ void ParticlePropertiesLibrary<floatType, intType>::calculateMixingCoefficients(
   }
 
   if (_storeATData) {
-    _computedATMMixingData.resize(_numRegisteredSiteTypes * _numRegisteredSiteTypes * _numRegisteredSiteTypes);
-    for (size_t firstIndex = 0ul; firstIndex < _numRegisteredSiteTypes; ++firstIndex) {
-      for (size_t secondIndex = 0ul; secondIndex < _numRegisteredSiteTypes; ++secondIndex) {
-        for (size_t thirdIndex = 0ul; thirdIndex < _numRegisteredSiteTypes; ++thirdIndex) {
-          const auto globalIndex3B = _numRegisteredSiteTypes * _numRegisteredSiteTypes * firstIndex +
-                                     _numRegisteredSiteTypes * secondIndex + thirdIndex;
+    _computedATMMixingData.resize(this->_numRegisteredSiteTypes * this->_numRegisteredSiteTypes *
+                                  this->_numRegisteredSiteTypes);
+    for (size_t firstIndex = 0ul; firstIndex < this->_numRegisteredSiteTypes; ++firstIndex) {
+      for (size_t secondIndex = 0ul; secondIndex < this->_numRegisteredSiteTypes; ++secondIndex) {
+        for (size_t thirdIndex = 0ul; thirdIndex < this->_numRegisteredSiteTypes; ++thirdIndex) {
+          const auto globalIndex3B = this->_numRegisteredSiteTypes * this->_numRegisteredSiteTypes * firstIndex +
+                                     this->_numRegisteredSiteTypes * secondIndex + thirdIndex;
           // geometric mixing as used in e.g. https://doi.org/10.1063/1.3567308
           const floatType mixedNu = cbrt(_nus[firstIndex] * _nus[secondIndex] * _nus[thirdIndex]);
           _computedATMMixingData[globalIndex3B].nu = mixedNu;
@@ -549,24 +466,6 @@ void ParticlePropertiesLibrary<floatType, intType>::calculateMixingCoefficients(
       }
     }
   }
-
-  if (_storeDEMData) {
-    _computedDEMMixingData.resize(_numRegisteredSiteTypes * _numRegisteredSiteTypes);
-    for (size_t firstIndex = 0ul; firstIndex < _numRegisteredSiteTypes; ++firstIndex) {
-      for (size_t secondIndex = 0ul; secondIndex < _numRegisteredSiteTypes; ++secondIndex) {
-        const auto globalIndex = _numRegisteredSiteTypes * firstIndex + secondIndex;
-
-        // geometric mean radius
-        const floatType geometricMeanRadius = std::sqrt(_siteRadii[firstIndex] * _siteRadii[secondIndex]);
-        _computedDEMMixingData[globalIndex].geometricMeanRadius = geometricMeanRadius;
-      }
-    }
-  }
-}
-
-template <typename floatType, typename intType>
-floatType ParticlePropertiesLibrary<floatType, intType>::getSiteMass(intType i) const {
-  return _siteMasses[i];
 }
 
 template <typename floatType, typename intType>
@@ -574,13 +473,13 @@ floatType ParticlePropertiesLibrary<floatType, intType>::getMolMass(intType i) c
 #if MD_FLEXIBLE_MODE == MULTISITE
   return _molMasses[i];
 #else
-  return _siteMasses[i];
+  return this->_siteMasses[i];
 #endif
 }
 
 template <typename floatType, typename intType>
 std::array<floatType, 3> ParticlePropertiesLibrary<floatType, intType>::getMomentOfInertia(intType i) const {
-#if MD_FLEXIBLE_MODE == SINGLESITE
+#if MD_FLEXIBLE_MODE != MULTISITE
   AutoPasLog(WARN,
              "ParticlePropertiesLibrary::getMomentOfInertia(): trying to get the Moment of Inertia of a multi-site "
              "molecule type when md-flexible has been compiled without support for multi-site molecules. Please "
@@ -591,7 +490,7 @@ std::array<floatType, 3> ParticlePropertiesLibrary<floatType, intType>::getMomen
 
 template <typename floatType, typename intType>
 std::vector<std::array<floatType, 3>> ParticlePropertiesLibrary<floatType, intType>::getSitePositions(intType i) const {
-#if MD_FLEXIBLE_MODE == SINGLESITE
+#if MD_FLEXIBLE_MODE != MULTISITE
   AutoPasLog(WARN,
              "ParticlePropertiesLibrary::getSitePositions(): trying to get the site positions of a multi-site molecule "
              "type when md-flexible has been compiled without support for multi-site molecules. Please compile with "
@@ -602,7 +501,7 @@ std::vector<std::array<floatType, 3>> ParticlePropertiesLibrary<floatType, intTy
 
 template <typename floatType, typename intType>
 std::vector<intType> ParticlePropertiesLibrary<floatType, intType>::getSiteTypes(intType i) const {
-#if MD_FLEXIBLE_MODE == SINGLESITE
+#if MD_FLEXIBLE_MODE != MULTISITE
   AutoPasLog(WARN,
              "ParticlePropertiesLibrary::getSiteTypes(): trying to get the site types of a multi-site molecule type "
              "when md-flexible has been compiled without support for multi-site molecules. Please compile with the "
@@ -627,18 +526,8 @@ floatType ParticlePropertiesLibrary<floatType, intType>::getNu(intType i) const 
 }
 
 template <typename floatType, typename intType>
-floatType ParticlePropertiesLibrary<floatType, intType>::getRadius(intType i) const {
-  return _siteRadii[i];
-}
-
-template <typename floatType, typename intType>
-floatType ParticlePropertiesLibrary<floatType, intType>::getSpecificHeat(intType i) const {
-  return _siteSpecificHeats[i];
-}
-
-template <typename floatType, typename intType>
 intType ParticlePropertiesLibrary<floatType, intType>::getNumSites(intType i) const {
-#if MD_FLEXIBLE_MODE == SINGLESITE
+#if MD_FLEXIBLE_MODE != MULTISITE
   AutoPasLog(WARN,
              "ParticlePropertiesLibrary::getNumSites(): trying to get the number of sites of a multi-site molecule "
              "type when md-flexible has been compiled without support for multi-site molecules. Please compile with "
@@ -649,11 +538,11 @@ intType ParticlePropertiesLibrary<floatType, intType>::getNumSites(intType i) co
 
 template <typename floatType, typename intType>
 floatType ParticlePropertiesLibrary<floatType, intType>::getMoleculesLargestSigma(intType i) const {
-#if MD_FLEXIBLE_MODE == SINGLESITE
+#if MD_FLEXIBLE_MODE != MULTISITE
   AutoPasLog(WARN,
-             "ParticlePropertiesLibrary::getNumSites(): trying to get the number of sites of a multi-site molecule "
-             "type when md-flexible has been compiled without support for multi-site molecules. Please compile with "
-             "the CMake argument '-DMD_FLEXIBLE_MODE=MULTISITE'.");
+             "ParticlePropertiesLibrary::getMoleculesLargestSigma(): trying to get the largest sigma of a multi-site "
+             "molecule type when md-flexible has been compiled without support for multi-site molecules. Please "
+             "compile with the CMake argument '-DMD_FLEXIBLE_MODE=MULTISITE'.");
 #endif
   return _moleculesLargestSigma[i];
 }

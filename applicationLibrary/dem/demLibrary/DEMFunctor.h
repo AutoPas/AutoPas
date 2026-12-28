@@ -6,7 +6,10 @@
 
 #pragma once
 
+#include <span>
+
 #include "DEMParameters.h"
+#include "DEMParticlePropertiesLibrary.h"
 #include "autopas/baseFunctors/PairwiseFunctor.h"
 #include "autopas/particles/OwnershipState.h"
 #include "autopas/utils/AlignedAllocator.h"
@@ -16,7 +19,6 @@
 #include "autopas/utils/StaticBoolSelector.h"
 #include "autopas/utils/WrapOpenMP.h"
 #include "autopas/utils/inBox.h"
-#include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
 
 namespace demLib {
 
@@ -64,9 +66,10 @@ class DEMFunctor
       : autopas::PairwiseFunctor<
             Particle_T, DEMFunctor<Particle_T, useMixing, useNewton3, calculateGlobals, countFLOPs, relevantForTuning>>(
             cutoff),
-        _radius{cutoff / 5.},  // default initialization, can be changed by ParticlePropertiesLibrary
         _cutoff{cutoff},
         _demParameters(demParameters),
+        _radius{cutoff / 5.},  // default initialization, can be changed by DEMParticlePropertiesLibrary
+        _geometricMeanRadius{cutoff / 5.},
         _postProcessed{false} {
     if constexpr (calculateGlobals) {
       _aosThreadDataGlobals.resize(autopas::autopas_get_max_threads());
@@ -92,7 +95,7 @@ class DEMFunctor
   }
 
   /**
-   * Constructor for Functor with mixing active. This functor takes a ParticlePropertiesLibrary to look up (mixed)
+   * Constructor for Functor with mixing active. This functor takes a DEMParticlePropertiesLibrary to look up (mixed)
    * properties like radius.
    *
    * @param cutoff
@@ -100,26 +103,41 @@ class DEMFunctor
    * @param particlePropertiesLibrary
    */
   explicit DEMFunctor(double cutoff, DEMParameters &demParameters,
-                      ParticlePropertiesLibrary<double, size_t> &particlePropertiesLibrary)
+                      DEMParticlePropertiesLibrary<SoAFloatPrecision, size_t> &particlePropertiesLibrary)
       : DEMFunctor(cutoff, demParameters, nullptr) {
     static_assert(useMixing,
-                  "Not using Mixing but using a ParticlePropertiesLibrary is not allowed! Use a different constructor "
-                  "or set mixing to true.");
+                  "Not using Mixing but using a DEMParticlePropertiesLibrary is not allowed! Use a different "
+                  "constructor or set mixing to true.");
     _PPLibrary = &particlePropertiesLibrary;
   }
 
+  /**
+   * @copydoc autopas::Functor::getName()
+   */
   std::string getName() final { return "DEMFunctor"; }
 
+  /**
+   * @copydoc autopas::Functor::isRelevantForTuning()
+   */
   bool isRelevantForTuning() final { return relevantForTuning; }
 
+  /**
+   * @copydoc autopas::Functor::allowsNewton3()
+   */
   bool allowsNewton3() final {
     return useNewton3 == autopas::FunctorN3Modes::Newton3Only or useNewton3 == autopas::FunctorN3Modes::Both;
   }
 
+  /**
+   * @copydoc autopas::Functor::allowsNonNewton3()
+   */
   bool allowsNonNewton3() final {
     return useNewton3 == autopas::FunctorN3Modes::Newton3Off or useNewton3 == autopas::FunctorN3Modes::Both;
   }
 
+  /**
+   * @copydoc autopas::PairwiseFunctor::AoSFunctor()
+   */
   void AoSFunctor(Particle_T &i, Particle_T &j, bool newton3) final {
     using namespace autopas::utils::ArrayMath::literals;
     using namespace autopas::utils::ArrayMath;
@@ -181,7 +199,7 @@ class DEMFunctor
     const double coulombLimitSquared = coulombLimit * coulombLimit;                                 // 1 FLOPS
     std::array<double, 3> tanF = tanVel * (-_demParameters.getFrictionViscosity());                 // 3 FLOPS
     const double tanFMagSquared = dot(tanF, tanF);                                                  // 5 FLOPS
-    if (tanFMagSquared > coulombLimit) {
+    if (tanFMagSquared > coulombLimitSquared) {
       if constexpr (countFLOPs) {
         ++_aosThreadDataFLOPs[threadnum].numInnerIfTanFCalls;  // -> additional 5 FLOPS
       }
@@ -260,7 +278,7 @@ class DEMFunctor
   }
 
   /**
-   * @copydoc autopas::Functor::SoAFunctorSingle()
+   * @copydoc autopas::PairwiseFunctor::SoAFunctorSingle()
    */
   void SoAFunctorSingle(autopas::SoAView<SoAArraysType> soa, bool newton3) final {
     if (soa.size() == 0) return;
@@ -329,9 +347,9 @@ class DEMFunctor
 
       SoAFloatPrecision heatFluxAcc = 0.;
 
-      const double radiusI = _PPLibrary->getRadius(typeptr[i]);
-
+      SoAFloatPrecision radiusI = _radius;
       if constexpr (useMixing) {
+        radiusI = _PPLibrary->getRadius(typeptr[i]);
         for (unsigned int j = 0; j < soa.size(); ++j) {
           geometricMeanRadii[j] = _PPLibrary->getMixingGeometricMeanRadius(typeptr[i], typeptr[j]);
         }
@@ -348,7 +366,10 @@ class DEMFunctor
         const SoAFloatPrecision dry = yptr[i] - yptr[j];
         const SoAFloatPrecision drz = zptr[i] - zptr[j];
 
-        const double radiusJ = _PPLibrary->getRadius(typeptr[j]);
+        SoAFloatPrecision radiusJ = _radius;
+        if constexpr (useMixing) {
+          radiusJ = _PPLibrary->getRadius(typeptr[j]);
+        }
 
         const SoAFloatPrecision distSquared = drx * drx + dry * dry + drz * drz;
         const SoAFloatPrecision dist = std::sqrt(distSquared);
@@ -421,7 +442,7 @@ class DEMFunctor
         const SoAFloatPrecision coulombLimit = _demParameters.getStaticFrictionCoeff() * normalContactFMag;
         const SoAFloatPrecision coulombLimitSquared = coulombLimit * coulombLimit;
         const SoAFloatPrecision tanFMagSquared = tanFX * tanFX + tanFY * tanFY + tanFZ * tanFZ;
-        if (tanFMagSquared > coulombLimit) {
+        if (tanFMagSquared > coulombLimitSquared) {
           if constexpr (countFLOPs) {
             ++numInnerIfTanFCallsSum;
           }
@@ -571,7 +592,7 @@ class DEMFunctor
   }
 
   /**
-   * @copydoc autopas::Functor::SoAFunctorPair()
+   * @copydoc autopas::PairwiseFunctor::SoAFunctorPair()
    */
   void SoAFunctorPair(autopas::SoAView<SoAArraysType> soa1, autopas::SoAView<SoAArraysType> soa2, bool newton3) final {
     if (newton3) {
@@ -583,14 +604,13 @@ class DEMFunctor
 
   // clang-format off
   /**
-   * @copydoc autopas::Functor::SoAFunctorVerlet()
+   * @copydoc autopas::PairwiseFunctor::SoAFunctorVerlet()
    * @note If you want to parallelize this by openmp, please ensure that there
    * are no dependencies, i.e. introduce colors!
    */
   // clang-format on
   void SoAFunctorVerlet(autopas::SoAView<SoAArraysType> soa, const size_t indexFirst,
-                        const std::vector<size_t, autopas::AlignedAllocator<size_t>> &neighborList,
-                        bool newton3) final {
+                        std::span<const size_t> neighborList, bool newton3) final {
     if (soa.size() == 0 or neighborList.empty()) return;
     if (newton3) {
       SoAFunctorVerletImpl<true>(soa, indexFirst, neighborList);
@@ -602,11 +622,14 @@ class DEMFunctor
   /**
    * Sets the particle properties constants for this functor.
    *
-   * This is only necessary if no particlePropertiesLibrary is used.
+   * This is only necessary if no DEMParticlePropertiesLibrary is used.
    *
-   * @param radius
+   * @param radius Radius of the particles.
    */
-  void setParticleProperties(SoAFloatPrecision radius) { _radius = radius; }
+  void setParticleProperties(SoAFloatPrecision radius) {
+    _radius = radius;
+    _geometricMeanRadius = radius;
+  }
 
   /**
    * @copydoc autopas::Functor::getNeededAttr()
@@ -691,6 +714,9 @@ class DEMFunctor
     }
   }
 
+  /**
+   * @copydoc autopas::Functor::getNumFLOPs()
+   */
   [[nodiscard]] size_t getNumFLOPs() const override {
     /**
      * FLOP count:
@@ -738,6 +764,9 @@ class DEMFunctor
     }
   }
 
+  /**
+   * @copydoc autopas::Functor::getHitRate()
+   */
   [[nodiscard]] double getHitRate() const override {
     if constexpr (countFLOPs) {
       const size_t numDistCallsAcc =
@@ -858,9 +887,9 @@ class DEMFunctor
 
       SoAFloatPrecision heatFluxAcc = 0.;
 
-      SoAFloatPrecision radiusI = _PPLibrary->getRadius(typeptr1[i]);
-
+      SoAFloatPrecision radiusI = _radius;
       if constexpr (useMixing) {
+        radiusI = _PPLibrary->getRadius(typeptr1[i]);
         for (unsigned int j = 0; j < soa2.size(); ++j) {
           geometricMeanRadii[j] = _PPLibrary->getMixingGeometricMeanRadius(typeptr1[i], typeptr2[j]);
         }
@@ -879,7 +908,10 @@ class DEMFunctor
 
         const SoAFloatPrecision distSquared = drx * drx + dry * dry + drz * drz;
         const SoAFloatPrecision dist = std::sqrt(distSquared);
-        SoAFloatPrecision radiusJ = _PPLibrary->getRadius(typeptr2[j]);
+        SoAFloatPrecision radiusJ = _radius;
+        if constexpr (useMixing) {
+          radiusJ = _PPLibrary->getRadius(typeptr2[j]);
+        }
         const SoAFloatPrecision overlap = (radiusI + radiusJ) - dist;
 
         // Mask away if distance is too large or overlap is non-positive or any particle is a dummy
@@ -1083,9 +1115,9 @@ class DEMFunctor
                       tanRelVelTotalZ * tanRelVelTotalZ);
 
         // Apply heat flux
-        heatFluxAcc += (heatFluxI);
+        heatFluxAcc += (heatFluxI + heatFluxGenerated);
         if (newton3) {
-          heatFluxPtr2[j] += ((-heatFluxI));
+          heatFluxPtr2[j] += (-heatFluxI + heatFluxGenerated);
         }
       }  // end of j loop
 
@@ -1113,7 +1145,7 @@ class DEMFunctor
 
   template <bool newton3>
   void SoAFunctorVerletImpl(autopas::SoAView<SoAArraysType> soa, const size_t indexFirst,
-                            const std::vector<size_t, autopas::AlignedAllocator<size_t>> &neighborList) {
+                            std::span<const size_t> neighborList) {
     const auto *const __restrict xptr = soa.template begin<Particle_T::AttributeNames::posX>();
     const auto *const __restrict yptr = soa.template begin<Particle_T::AttributeNames::posY>();
     const auto *const __restrict zptr = soa.template begin<Particle_T::AttributeNames::posZ>();
@@ -1176,7 +1208,10 @@ class DEMFunctor
     size_t joff = 0;
 
     // retrieve the radius of particle i
-    SoAFloatPrecision radiusI = _PPLibrary->getRadius(typeptr[indexFirst]);
+    SoAFloatPrecision radiusI = _radius;
+    if constexpr (useMixing) {
+      radiusI = _PPLibrary->getRadius(typeptr[indexFirst]);
+    }
 
     // if the size of the verlet list is larger than the given size vecsize,
     // we will use a vectorized version.
@@ -1235,7 +1270,11 @@ class DEMFunctor
           wyArr[tmpj] = wyptr[neighborListPtr[joff + tmpj]];
           wzArr[tmpj] = wzptr[neighborListPtr[joff + tmpj]];
 
-          rArr[tmpj] = _PPLibrary->getRadius(typeptr[neighborListPtr[joff + tmpj]]);
+          if constexpr (useMixing) {
+            rArr[tmpj] = _PPLibrary->getRadius(typeptr[neighborListPtr[joff + tmpj]]);
+          } else {
+            rArr[tmpj] = _radius;
+          }
 
           temperatureArr[tmpj] = temperaturePtr[neighborListPtr[joff + tmpj]];
 
@@ -1505,7 +1544,10 @@ class DEMFunctor
         continue;
       }
 
-      const SoAFloatPrecision radiusJ = _PPLibrary->getRadius(typeptr[j]);
+      SoAFloatPrecision radiusJ = _radius;
+      if constexpr (useMixing) {
+        radiusJ = _PPLibrary->getRadius(typeptr[j]);
+      }
       SoAFloatPrecision overlap = (radiusI + radiusJ) - dist;
       const bool overlapIsPositive = overlap > 0;
 
@@ -1731,15 +1773,14 @@ class DEMFunctor
    *
    * No global calculation has been done in this functor, probably to be extended!
    */
-  class AoSThreadDataGlobals {
+  class alignas(64) AoSThreadDataGlobals {
    public:
-    AoSThreadDataGlobals() : __remainingTo64{} {}
+    AoSThreadDataGlobals() = default;
 
+    /**
+     * Resets global thread-local accumulators to zero.
+     */
     void setZero() {}
-
-   private:
-    // dummy parameter to get the right size (64 bytes)
-    double __remainingTo64[(64 - 4 * sizeof(double)) / sizeof(double)];
   };
 
   /**
@@ -1749,9 +1790,9 @@ class DEMFunctor
    * numKernelCallsN3, numDistCalls, numGlobalCalcs, etc.) to reduce computational cost in the functors themselves and
    * to improve maintainability (e.g. if the cost of a kernel call changes).
    */
-  class AoSThreadDataFLOPs {
+  class alignas(64) AoSThreadDataFLOPs {
    public:
-    AoSThreadDataFLOPs() : __remainingTo64{} {}
+    AoSThreadDataFLOPs() = default;
 
     /**
      * Set all counters to zero.
@@ -1803,12 +1844,6 @@ class DEMFunctor
      * Number of inner-if tanF calls.
      */
     size_t numInnerIfTanFCalls = 0;
-
-   private:
-    /**
-     * dummy parameter to get the right size (64 bytes)
-     */
-    double __remainingTo64[(64 - 5 * sizeof(size_t)) / sizeof(size_t)];
   };
 
   const double _cutoff;
@@ -1817,7 +1852,7 @@ class DEMFunctor
   double _radius = 0.;
   double _geometricMeanRadius = 0.;
 
-  ParticlePropertiesLibrary<SoAFloatPrecision, size_t> *_PPLibrary = nullptr;
+  DEMParticlePropertiesLibrary<SoAFloatPrecision, size_t> *_PPLibrary = nullptr;
 
   // thread buffer for aos
   std::vector<AoSThreadDataGlobals> _aosThreadDataGlobals{};
