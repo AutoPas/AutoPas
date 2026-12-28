@@ -105,6 +105,9 @@ class PmtDummyEnergySensor final : public NodeEnergyTracker::SensorInterface {
 
 }  // namespace
 
+/**
+ * Verifies formatting of EnergySummary across full coverage, partial leader coverage, and unavailable sensor states.
+ */
 TEST(NodeEnergyTrackerTest, formatSummaryStates) {
   EXPECT_EQ((NodeEnergyTracker::EnergySummary{123.5, 2, 2}).format(), "123.5");
   EXPECT_EQ((NodeEnergyTracker::EnergySummary{42.0, 1, 2}).format(), "42 (partial: 1/2 leaders)");
@@ -112,6 +115,9 @@ TEST(NodeEnergyTrackerTest, formatSummaryStates) {
   EXPECT_EQ((NodeEnergyTracker::EnergySummary{0.0, 0, 0}).format(), "N/A (energy sensor unavailable)");
 }
 
+/**
+ * Verifies that PMT's dummy sensor is never exposed in EnergySensorOption or accepted by exact option parsing.
+ */
 TEST(NodeEnergyTrackerTest, dummySensorIsNeverUserSelectable) {
   for (const auto &[option, name] : autopas::EnergySensorOption::getOptionNames()) {
     EXPECT_NE(name, "dummy") << "PMT dummy sensor must never be selectable for actual simulations.";
@@ -120,6 +126,9 @@ TEST(NodeEnergyTrackerTest, dummySensorIsNeverUserSelectable) {
                autopas::utils::ExceptionHandler::AutoPasException);
 }
 
+/**
+ * Verifies that non-leader ranks never construct, initialize, poll, or read an energy sensor.
+ */
 TEST(NodeEnergyTrackerTest, nonLeaderNeverCreatesOrTouchesSensor) {
   int factoryCalls = 0;
   NodeEnergyTracker tracker(AUTOPAS_MPI_COMM_WORLD, /*rank=*/1, /*isNodeLeader=*/false, [&factoryCalls]() {
@@ -138,6 +147,9 @@ TEST(NodeEnergyTrackerTest, nonLeaderNeverCreatesOrTouchesSensor) {
   EXPECT_EQ(factoryCalls, 0);
 }
 
+/**
+ * Verifies that a leader whose sensor initialization fails stays inactive and skips all subsequent reads.
+ */
 TEST(NodeEnergyTrackerTest, leaderWithUnavailableSensorStaysInactive) {
   FakeEnergySensor *rawSensor = nullptr;
   NodeEnergyTracker tracker(AUTOPAS_MPI_COMM_WORLD, /*rank=*/0, /*isNodeLeader=*/true, [&rawSensor]() {
@@ -160,6 +172,9 @@ TEST(NodeEnergyTrackerTest, leaderWithUnavailableSensorStaysInactive) {
   EXPECT_EQ(rawSensor->endCalls, 0);
 }
 
+/**
+ * Verifies the start, periodic poll interval gating, and end measurement lifecycle on an active leader rank.
+ */
 TEST(NodeEnergyTrackerTest, leaderLifecycleAndPollInterval) {
   FakeEnergySensor *rawSensor = nullptr;
   NodeEnergyTracker tracker(
@@ -196,6 +211,9 @@ TEST(NodeEnergyTrackerTest, leaderLifecycleAndPollInterval) {
   EXPECT_EQ(rawSensor->endCalls, 1);
 }
 
+/**
+ * Verifies NodeEnergyTracker end-to-end with PMT's Dummy backend across MPI ranks without requiring hardware counters.
+ */
 TEST(NodeEnergyTrackerTest, worksWithPmtDummySensorWithoutHardwareCounters) {
 #ifdef AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
   int rank = 0;
@@ -227,6 +245,9 @@ TEST(NodeEnergyTrackerTest, worksWithPmtDummySensorWithoutHardwareCounters) {
 #endif
 }
 
+/**
+ * Verifies that when all ranks on a node share access to every socket (unpinned), only nodeRank 0 is elected.
+ */
 TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksUnboundRanks) {
   // All 4 ranks have access to both sockets (0b11): only rank 0 should be elected.
   const std::vector<unsigned long> masks{0b11UL, 0b11UL, 0b11UL, 0b11UL};
@@ -236,6 +257,9 @@ TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksUnboundRanks) {
   EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 3));
 }
 
+/**
+ * Verifies that when two ranks are pinned to disjoint sockets, both ranks are elected so all sockets are covered.
+ */
 TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksSocketPinnedRanks) {
   // 2 ranks pinned to separate sockets (0b01, 0b10): both must be elected.
   const std::vector<unsigned long> masks{0b01UL, 0b10UL};
@@ -243,6 +267,9 @@ TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksSocketPinnedRanks) {
   EXPECT_TRUE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 1));
 }
 
+/**
+ * Verifies that when multiple ranks are pinned to cores on each socket, exactly one leader per socket is elected.
+ */
 TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksCorePinnedRanks) {
   // 4 ranks on 2 sockets (2 ranks per socket): exactly 1 leader per socket.
   const std::vector<unsigned long> masks{0b01UL, 0b01UL, 0b10UL, 0b10UL};
@@ -252,6 +279,9 @@ TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksCorePinnedRanks) {
   EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 3));
 }
 
+/**
+ * Verifies that a rank covering a superset of sockets is preferred over single-socket ranks to avoid double counting.
+ */
 TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksMixedSupersetPrefersBroadestRank) {
   // Rank 1 covers both sockets, ranks 0 and 2 cover one socket each: only rank 1 should be elected.
   const std::vector<unsigned long> masks{0b01UL, 0b11UL, 0b10UL};
@@ -260,6 +290,10 @@ TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksMixedSupersetPrefersBroade
   EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 2));
 }
 
+/**
+ * Verifies that ranks whose socket affinity partially overlaps an already-elected leader are skipped to prevent double
+ * counting.
+ */
 TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksPartialOverlapAvoidsDoubleCounting) {
   // Rank 0 covers sockets {0,1} and rank 1 covers {1,2}: skip overlapping rank 1 to avoid double counting socket 1.
   const std::vector<unsigned long> masks{0b011UL, 0b110UL};
@@ -267,6 +301,9 @@ TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksPartialOverlapAvoidsDouble
   EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 1));
 }
 
+/**
+ * Verifies fallback to nodeRank 0 when socket topology masks are unavailable (all zero).
+ */
 TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksFallbackWhenTopologyUnavailable) {
   // All masks 0 (e.g., non-Linux or unreadable sysfs): fall back to rank 0.
   const std::vector<unsigned long> masks{0UL, 0UL, 0UL};
@@ -275,6 +312,10 @@ TEST(NodeEnergyTrackerTest, electLeaderFromSocketMasksFallbackWhenTopologyUnavai
   EXPECT_FALSE(NodeEnergyTracker::electLeaderFromSocketMasks(masks, 2));
 }
 
+/**
+ * Verifies that runtime exceptions thrown during start, poll, or end reads disable telemetry gracefully instead of
+ * aborting the simulation.
+ */
 TEST(NodeEnergyTrackerTest, sensorReadExceptionsDegradeGracefully) {
   class ThrowingSensor final : public NodeEnergyTracker::SensorInterface {
    public:
@@ -343,6 +384,10 @@ TEST(NodeEnergyTrackerTest, sensorReadExceptionsDegradeGracefully) {
   }
 }
 
+/**
+ * Verifies that LIKWID leader election over the active MPI communicator elects at least one leader and no more than the
+ * communicator size.
+ */
 TEST(NodeEnergyTrackerTest, electNodeLeaderLikwidCoversCommunicator) {
   int rank = 0;
   int size = 1;
