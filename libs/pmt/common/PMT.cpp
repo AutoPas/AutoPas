@@ -160,9 +160,6 @@ State PMT::Read() {
 std::unique_ptr<PMT> Create(const std::string &name,
                             const std::string &argument) {
   if (argument.empty()) {
-    if (name == "dummy") {
-      return Dummy::Create();
-    }
     // Create PMT instance without argument
 #if defined(PMT_BUILD_CRAY)
     if (name == cray::Cray::name) {
