@@ -228,6 +228,12 @@ class AutoTuner {
   bool canMeasureEnergy() const;
 
   /**
+   * Returns the rebuild frequency used by the AutoTuner to weigh the rebuild and non-rebuild samples.
+   * @return _rebuildFrequency
+   */
+  double getRebuildFrequency() const;
+
+  /**
    * Sets the _rebuildFrequency. This is the average number of iterations per rebuild.
    * This is used to dynamically change the _rebuildFrequency based on estimate in case of dynamic containers.
    * @param rebuildFrequency Current rebuild frequency in this instance of autopas, used by autopas for weighing rebuild

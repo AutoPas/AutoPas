@@ -34,6 +34,7 @@ inline std::array<double, 3> wrapIntoBox(std::array<double, 3> pos, const std::a
 /**
  * Generates periodic images of a particle within the interaction length of the boundaries.
  * Images keep the id of the particle they are copied from.
+ * For dynamic containers, periodic images are generated with _rAtRebuild reset to _r.
  * @tparam Particle_T
  * @param particle Particle inside the box.
  * @param boxMin
@@ -72,6 +73,9 @@ std::vector<Particle_T> generatePeriodicImagesOfSingleParticle(const Particle_T 
         if (nearBoundaries) {
           auto image = particle;
           image.addR(shift);
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+          image.resetRAtRebuild();
+#endif
           images.push_back(image);
         }
       }

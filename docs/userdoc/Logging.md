@@ -21,7 +21,8 @@ AutoPasLog(INFO, "Message with two arguments: {} {}", arg0, arg1);
 ```
 
 ## IterationLogger
-Creates a CSV file containing information about the configuration, timings (container traversal, remainder traversal, rebuild, total), and optional energy measurements of every single call to `computeInteractions()`.
+Creates a CSV file containing information about the configuration, timings (container traversal, remainder traversal, rebuild, total, tuning), and optional energy measurements of every single call to `computeInteractions()`.
+When compiled with `-DAUTOPAS_ENABLE_DYNAMIC_CONTAINERS=FPB`, eight additional FPB columns are included between `tuning[ns]` and any energy columns: `numParticlesBuffer`, `numParticlesOwned`, `numParticlesHalo`, `numParticlesFast`, `estimateNumParticlesBuffer`, `estimateRemainderTraversal[ns]`, `estimateRebuildNeighborLists[ns]`, and `doDynamicRebuild`.
 This logger is switched on/off via the `CMake` variable `AUTOPAS_LOG_ITERATIONS`.
 
 ## LiveInfoLogger

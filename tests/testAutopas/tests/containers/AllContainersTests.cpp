@@ -394,7 +394,11 @@ TEST_P(AllContainersTests, testUpdateHaloParticlePeriodicImagesInThinDomain) {
     for (const auto &image : generateHaloImages(newPosition, id)) {
       const bool sameImageWasStored =
           std::any_of(previousImages.begin(), previousImages.end(), [&](const auto &previousImage) {
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+            const auto distance = previousImage.getRAtRebuild() - image.getR();
+#else
             const auto distance = previousImage.getR() - image.getR();
+#endif
             return dot(distance, distance) < skin * skin / 4.;
           });
       const auto distanceToLeavingDummy = leavingDummyPosition - image.getR();

@@ -4,7 +4,7 @@
  * @date 06.02.2026
  */
 
-#include "autopas/tuning/TuningManager.h"
+#include "TuningManager.h"
 
 #include <algorithm>
 #include <iterator>
@@ -12,7 +12,8 @@
 
 namespace autopas {
 
-TuningManager::TuningManager(const AutoTunerInfo &autoTunerInfo) : _tuningInterval(autoTunerInfo.tuningInterval) {}
+TuningManager::TuningManager(const AutoTunerInfo &autoTunerInfo)
+    : _tuningInterval(autoTunerInfo.tuningInterval), _maxSamples(autoTunerInfo.maxSamples) {}
 
 void TuningManager::addAutoTuner(std::unique_ptr<AutoTuner> tuner, const InteractionTypeOption::Value interactionType) {
   _autoTuners[interactionType] = std::move(tuner);
@@ -50,6 +51,12 @@ void TuningManager::addMeasurement(long sampleRebuild, long sampleTraversePartic
 void TuningManager::setRebuildFrequency(const double rebuildFrequency) {
   for (const auto &tuner : _autoTuners | std::views::values) {
     tuner->setRebuildFrequency(rebuildFrequency);
+  }
+}
+
+double TuningManager::getRebuildFrequency() const {
+  for (const auto &autoTuner : _autoTuners | std::views::values) {
+    return autoTuner->getRebuildFrequency();
   }
 }
 

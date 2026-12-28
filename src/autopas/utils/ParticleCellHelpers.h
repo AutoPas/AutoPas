@@ -27,10 +27,24 @@ static bool checkParticleInCellAndUpdateByIDAndPosition(CellType &cell, const ty
   using namespace autopas::utils::ArrayMath::literals;
   for (auto &p : cell) {
     if (p.getID() == particle.getID()) {
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+      // Measure against the position at the last list rebuild, not last iteration's position. A halo that moved
+      // >= absError since the rebuild is not matched and ends up in the halo buffer (remainder traversal).
+      const auto distanceVec = p.getRAtRebuild() - particle.getR();
+#else
       auto distanceVec = p.getR() - particle.getR();
+#endif
       auto distanceSqr = autopas::utils::ArrayMath::dot(distanceVec, distanceVec);
       if (distanceSqr < absError * absError) {
+#ifdef AUTOPAS_ENABLE_DYNAMIC_CONTAINERS
+        // Preserve the _rAtRebuild for the halo particles as this is used to check for the dynamic rebuild/ add fast
+        // particle criteria. Also, this is what is relevant for this AutoPas's container correctness.
+        const auto rAtRebuild = p.getRAtRebuild();
         p = particle;
+        p.setRAtRebuild(rAtRebuild);
+#else
+        p = particle;
+#endif
         // found the particle, returning.
         return true;
       }
