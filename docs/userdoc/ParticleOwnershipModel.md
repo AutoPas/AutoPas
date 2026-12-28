@@ -1,6 +1,6 @@
 # Particle Ownership Model
 
-In the spirit of the [container interface model](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/ContainerInterfaceModel.md) AutoPas needs a way to distinguish owned and halo particles.
+In the spirit of the [Container Interface Model](ContainerInterfaceModel.md), AutoPas needs a way to distinguish owned and halo particles.
 It uses a flagging mechanism, because, depending on the currently used container, they might be mixed in the same data structure.
 
 ## Types
@@ -15,9 +15,9 @@ Particles in AutoPas have the property `ParticleBase::_ownershipState`, which in
 
 * **halo**: Particles not belonging to the current AutoPas instance.
 
-  These halo particles are needed for the correct calculation of the pairwise forces.
+  These halo particles are needed for the correct calculation of pairwise and triwise interactions across domain boundaries (halo region width must cover `cutoff + verletSkin`).
   They usually are ghost particles from periodic boundary conditions, or MPI neighbor ranks.
-  On update of the AutoPas container, all halo particles are turned to dummy or deleted (see [Simulation Loop](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/SimulationLoop.md)), depending on the underlying data structure.
+  On update of the AutoPas container, all halo particles are turned to dummy or deleted (see [Simulation Loop](SimulationLoop.md)), depending on the underlying data structure.
 
 * **dummy**: Particles that are deleted or that act as filler for specific algorithms.
 
@@ -32,8 +32,8 @@ Particles in AutoPas have the property `ParticleBase::_ownershipState`, which in
   Especially deletion should always be done through methods of the main interface to avoid confusing internal counters.
 
 ## Related Files and Folders
-- IteratorBehavior.h
-- LogicHandler.h
-- markParticleAsDeleted.h
-- OwnershipState.h
-- ParticleBase.h
+- `src/autopas/options/IteratorBehavior.h`
+- `src/autopas/LogicHandler.h`
+- `src/autopas/utils/markParticleAsDeleted.h`
+- `src/autopas/particles/OwnershipState.h`
+- `src/autopas/particles/ParticleBase.h`

@@ -13,10 +13,11 @@ Alternatively you can build the documentation on your own:
 
 ## MD-flexible modes
 MD-flexible supports two types of particle simulation for molecular dynamics: single-site and multi-site Molecular
-Dynamics simulations. Single-Site MD supports simple MD simulations using only single-site
-Lennard-Jones molecules. Multi-Site MD supports molecules formed from fixed rigid bodies of
-LJ sites. The different modes can be toggled at compile time (see below) and requires slightly
-different input files (see `AllOptions.yaml`).
+Dynamics simulations. Single-Site MD supports single-site Lennard-Jones (2-body) simulations — including
+portable Google Highway SIMD kernels (`lj-hwy`) as well as AVX/SVE/auto-vectorized kernels — and optional
+three-body Axilrod-Teller-Muto (`axilrod-teller-muto`) interactions. Multi-Site MD supports molecules formed
+from fixed rigid bodies of LJ sites. The different modes can be toggled at compile time (see below) and
+require slightly different input files (see `AllOptions.yaml` and `3BodyTest.yaml`).
 
 ## Compiling
 To build MD-Flexible execute the following from the AutoPas root folder:
@@ -54,10 +55,10 @@ Currently, only the `SINGLESITE` mode is supported for DEM.
 To use the MPI parallelization of md-flexible activate `MD_FLEXIBLE_USE_MPI` via `cmake`:
 ```bash
 cmake -DMD_FLEXIBLE_USE_MPI=ON ..
+```
 Using this option does not guarantee that MPI will be used. There are some additional requirements:
 * MPI is installed
-* mpirun is called with more than 1 process
-```
+* `mpirun` is called with more than 1 process
 
 ## Testing
 Simple tests can be run via:
@@ -87,6 +88,14 @@ The Falling Drop example simulation can be started with:
  ./md-flexible --yaml-filename fallingDrop.yaml
 ```
 
+A combined two-body Lennard-Jones + three-body Axilrod-Teller-Muto simulation (Single-Site mode, compiled with `-DMD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC=ON`) can be run via:
+```bash
+ ./md-flexible --yaml-filename 3BodyTest.yaml
+```
+Triwise options are configured with `functor-3b`, `traversal-3b`, `newton3-3b`, and `data-layout-3b`. 
+Energy tuning (`tuning-metric: energy`) requires enabling PMT at configure time (`-DAUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON`, `OFF` by default), which uses `energy-sensor: rapl` by default; selecting `energy-sensor: likwid` additionally requires an installed LIKWID library and `-DPMT_BUILD_LIKWID=ON`.
+See the [CMake Options Reference](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/CMakeOptions.md) for all `MD_FLEXIBLE_*` build flags.
+
 To execute md-flexible using MPI run the following command in the build directory:
 ```bash
 mpirun -np 4 ./examples/md-flexible/md-flexible --yaml-filename ./examples/md-flexible/fallingDrop.yaml
@@ -113,11 +122,16 @@ accept the keyword `all` to enable all, even discouraged choices.
 To quickly set up scenarios md-flexible provides a couple of object
 generators that create 3D shapes filled with particles. From the command line
 only one generator can be used at a time, however when using a YAML file one
-can use as an arbitrary amount of generators. In YAML files it is also
+can use as an arbitrary number of generators. In YAML files it is also
 possible to generate multiple objects from the same generator as one
 specifies the objects directly. For a list of all possible objects and their
 descriptions see [`src/Objects`](https://autopas.github.io/doxygen_documentation_md-flexible/git-master/dir_8e5023335c6d80afeb9fe41ac1daf95f.html).
 For examples how to define and configure each object see [`input/AllOptions.yaml`](https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/input/AllOptions.yaml).
+
+For a basic homogeneous distribution of particles in a box, it is recommended to use the `CubeClosestPacked` object.
+When `centered` is set to `true` the particles will be generated slightly offset from the box boundaries and as such 
+should work with any boundary conditions.
+See [`input/AllOptions.yaml`](https://github.com/AutoPas/AutoPas/blob/master/examples/md-flexible/input/AllOptions.yaml) for more details.
 
 ### Output
 
@@ -149,6 +163,12 @@ to be set through a YAML file.
 ### Load Balancing
 MD-Flexible allows users to select between two load balancers: The Inverted Pressure method and ALL's Tensor method.
 The load balancer can be selected using the 'load-balancer' configuration option.
+
+The Inverted Pressure method is built in. ALL is an external library that is not shipped with AutoPas, so
+it has to be enabled explicitly via `-DMD_FLEXIBLE_ENABLE_ALLLBL=ON`. Unless a version of it is already
+installed on your system, CMake then downloads it from
+[upstream](https://gitlab.jsc.fz-juelich.de/SLMS/loadbalancing) at configure time, which requires network
+access on the configuring machine.
 
 ### Command line Completions
 

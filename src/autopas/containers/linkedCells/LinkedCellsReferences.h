@@ -19,7 +19,6 @@
 #include "autopas/options/LoadEstimatorOption.h"
 #include "autopas/particles/OwnershipState.h"
 #include "autopas/utils/ArrayMath.h"
-#include "autopas/utils/ParticleCellHelpers.h"
 #include "autopas/utils/StringUtils.h"
 #include "autopas/utils/WrapOpenMP.h"
 #include "autopas/utils/inBox.h"
@@ -54,16 +53,26 @@ class LinkedCellsReferences : public CellBasedParticleContainer<ReferenceParticl
    * @param cutoff
    * @param skin
    * @param cellSizeFactor cell size factor relative to cutoff
-   * @param sortingThreshold number of particles in two cells from which sorting should be performed
+   * @param aosSortingThresholdFallback number of particles in two cells from which AoS sorting should be performed.
+   * For details on the chosen default threshold see: https://github.com/AutoPas/AutoPas/pull/619
+   * @param soaSortingThresholdFallback Sum of the SoA buffer sizes of two cells from which SoA sorting should be
+   * enabled. Default comes from the LJFunctorHWY Benchmarks.
    * @param loadEstimator the load estimation algorithm for balanced traversals.
    * By default all applicable traversals are allowed.
    */
   LinkedCellsReferences(const std::array<double, 3> &boxMin, const std::array<double, 3> &boxMax, const double cutoff,
-                        const double skin, const double cellSizeFactor = 1.0, const size_t sortingThreshold = 8,
+                        const double skin, const double cellSizeFactor = 1.0,
+                        const size_t aosSortingThresholdFallback = 8, const size_t soaSortingThresholdFallback = 100,
                         LoadEstimatorOption loadEstimator = LoadEstimatorOption::squaredParticlesPerCell)
-      : CellBasedParticleContainer<ParticleCellType>(boxMin, boxMax, cutoff, skin, sortingThreshold),
+      : CellBasedParticleContainer<ParticleCellType>(boxMin, boxMax, cutoff, skin, aosSortingThresholdFallback,
+                                                     soaSortingThresholdFallback),
         _cellBlock(this->_cells, boxMin, boxMax, cutoff + skin, cellSizeFactor),
-        _loadEstimator(loadEstimator) {}
+        _loadEstimator(loadEstimator) {
+    // The cells refer to the particles by their index in _particleList.
+    for (auto &cell : this->_cells) {
+      cell.setParticleStorage(&_particleList.getParticleStorage());
+    }
+  }
 
   /**
    * @copydoc ParticleContainerInterface::getContainerType()
@@ -98,12 +107,10 @@ class LinkedCellsReferences : public CellBasedParticleContainer<ReferenceParticl
    * @copydoc ParticleContainerInterface::updateHaloParticle()
    */
   bool updateHaloParticle(const Particle_T &haloParticle) override {
-    auto cells = _cellBlock.getNearbyHaloCells(haloParticle.getR(), this->getVerletSkin());
-    for (auto cellptr : cells) {
-      bool updated = internal::checkParticleInCellAndUpdateByID(*cellptr, haloParticle);
-      if (updated) {
-        return true;
-      }
+    const auto skinHalf = 0.5 * this->getVerletSkin();
+    const bool updateSuccessful = _cellBlock.updateHaloParticle(haloParticle, skinHalf);
+    if (updateSuccessful) {
+      return true;
     }
     AutoPasLog(TRACE, "UpdateHaloParticle was not able to update particle: {}", haloParticle.toString());
     return false;
@@ -152,7 +159,8 @@ class LinkedCellsReferences : public CellBasedParticleContainer<ReferenceParticl
 
   /**
    * Updates all the References in the cells that are out of date.
-   * @note Removes all dummy particles.
+   * @note Dummy particles are not referenced. If all references are rebuilt, this removes all dummy particles from the
+   * cells.
    */
   void updateDirtyParticleReferences() {
     if (_particleList.isDirty()) {
@@ -162,13 +170,13 @@ class LinkedCellsReferences : public CellBasedParticleContainer<ReferenceParticl
         }
       }
 
-      for (auto it = _particleList.beginDirty(); it < _particleList.endDirty(); it++) {
-        if (it->isDummy()) {
+      auto &particles = _particleList.getParticleStorage();
+      for (size_t index = _particleList.getDirtyIndex(); index < particles.size(); ++index) {
+        if (particles[index].isDummy()) {
           continue;
         }
-        ParticleCellType &cell = _cellBlock.getContainingCell(it->getR());
-        auto address = &(*it);
-        cell.addParticleReference(address);
+        ParticleCellType &cell = _cellBlock.getContainingCell(particles[index].getR());
+        cell.addParticleReference(index);
       }
       _particleList.markAsClean();
     }
@@ -182,7 +190,8 @@ class LinkedCellsReferences : public CellBasedParticleContainer<ReferenceParticl
       balancedTraversal->setLoadEstimator(getLoadEstimatorFunction());
     }
     if (traversalInterface && cellPairTraversal) {
-      cellPairTraversal->setSortingThreshold(this->_sortingThreshold);
+      cellPairTraversal->setAoSSortingThresholds(*this->_aosSortingThresholds);
+      cellPairTraversal->setSoASortingThresholds(*this->_soaSortingThresholds);
       cellPairTraversal->setCellsToTraverse(this->_cells);
     } else {
       utils::ExceptionHandler::exception(
@@ -228,77 +237,27 @@ class LinkedCellsReferences : public CellBasedParticleContainer<ReferenceParticl
                                                                  IteratorBehavior iteratorBehavior,
                                                                  const std::array<double, 3> &boxMin,
                                                                  const std::array<double, 3> &boxMax) const {
-    using namespace autopas::utils::ArrayMath::literals;
-
-    std::array<double, 3> boxMinWithSafetyMargin = boxMin;
-    std::array<double, 3> boxMaxWithSafetyMargin = boxMax;
-    if constexpr (regionIter) {
-      // We extend the search box for cells here since particles might have moved
-      boxMinWithSafetyMargin -= this->getVerletSkin();
-      boxMaxWithSafetyMargin += this->getVerletSkin();
-    }
-
-    // first and last relevant cell index
-    const auto [startCellIndex, endCellIndex] = [&]() -> std::tuple<size_t, size_t> {
-      if constexpr (regionIter) {
-        // We extend the search box for cells here since particles might have moved
-        return {_cellBlock.get1DIndexOfPosition(boxMinWithSafetyMargin),
-                _cellBlock.get1DIndexOfPosition(boxMaxWithSafetyMargin)};
-      } else {
-        if (not(iteratorBehavior & IteratorBehavior::halo)) {
-          // only potentially owned region
-          return {_cellBlock.getFirstOwnedCellIndex(), _cellBlock.getLastOwnedCellIndex()};
-        } else {
-          // whole range of cells
-          return {0, this->_cells.size() - 1};
-        }
-      }
-    }();
-
-    // if we are at the start of an iteration ...
-    if (cellIndex == 0 and particleIndex == 0) {
-      cellIndex =
-          startCellIndex + ((iteratorBehavior & IteratorBehavior::forceSequential) ? 0 : autopas_get_thread_num());
-    }
-    // abort if the start index is already out of bounds
-    if (cellIndex >= this->_cells.size()) {
-      return {nullptr, 0, 0};
-    }
-    // check the data behind the indices
-    if (particleIndex >= this->_cells[cellIndex].size() or
-        not containerIteratorUtils::particleFulfillsIteratorRequirements<regionIter>(
-            this->_cells[cellIndex][particleIndex], iteratorBehavior, boxMin, boxMax)) {
-      // either advance them to something interesting or invalidate them.
-      std::tie(cellIndex, particleIndex) =
-          advanceIteratorIndices<regionIter>(cellIndex, particleIndex, iteratorBehavior, boxMin, boxMax,
-                                             boxMinWithSafetyMargin, boxMaxWithSafetyMargin, endCellIndex);
-    }
-
-    // shortcut if the given index doesn't exist
-    if (cellIndex > endCellIndex) {
-      return {nullptr, 0, 0};
-    }
-    const Particle_T *retPtr = &this->_cells[cellIndex][particleIndex];
-
-    return {retPtr, cellIndex, particleIndex};
+    return _cellBlock.template getNextParticle<regionIter>(
+        cellIndex, particleIndex, iteratorBehavior, boxMin, boxMax, this->getVerletSkin(), [&](const Particle_T &p) {
+          return containerIteratorUtils::particleFulfillsIteratorRequirements<regionIter>(p, iteratorBehavior, boxMin,
+                                                                                          boxMax);
+        });
   }
 
   /**
    * @copydoc ParticleContainerInterface::deleteParticle(Particle_T &particle)
    */
-  bool deleteParticle(Particle_T &particle) override {
+  void deleteParticle(Particle_T &particle) override {
     // This function doesn't actually delete anything as it would mess up the reference structure.
     internal::markParticleAsDeleted(particle);
-    return false;
   }
 
   /**
    * @copydoc ParticleContainerInterface::deleteParticle(size_t cellIndex, size_t particleIndex)
    */
-  bool deleteParticle(size_t cellIndex, size_t particleIndex) override {
+  void deleteParticle(size_t cellIndex, size_t particleIndex) override {
     // This function doesn't actually delete anything as it would mess up the reference structure.
     internal::markParticleAsDeleted(this->_cells[cellIndex][particleIndex]);
-    return false;
   }
 
   std::vector<Particle_T> updateContainer(bool keepNeighborListsValid) override {
@@ -307,6 +266,7 @@ class LinkedCellsReferences : public CellBasedParticleContainer<ReferenceParticl
     }
 
     std::vector<Particle_T> invalidParticles;
+    auto &particles = _particleList.getParticleStorage();
 
     // for exception handling in parallel region
     bool exceptionCaught{false};
@@ -327,15 +287,16 @@ class LinkedCellsReferences : public CellBasedParticleContainer<ReferenceParticl
 
         auto &particleVec = this->getCells()[cellId]._particles;
         for (auto pIter = particleVec.begin(); pIter != particleVec.end();) {
-          if ((*pIter)->isOwned() and utils::notInBox((*pIter)->getR(), cellLowerCorner, cellUpperCorner)) {
-            myInvalidParticles.push_back(**pIter);
+          if (particles[*pIter].isOwned() and
+              utils::notInBox(particles[*pIter].getR(), cellLowerCorner, cellUpperCorner)) {
+            myInvalidParticles.push_back(particles[*pIter]);
 
             // multi layer swap-delete
-            // we copy the particle behind the last pointer in the cell over the particle we want to delete
-            **pIter = *particleVec.back();
+            // we copy the particle behind the last index in the cell over the particle we want to delete
+            particles[*pIter] = particles[particleVec.back()];
             // since we will not actually delete the particle we just copied mark it as dummy.
-            particleVec.back()->setOwnershipState(OwnershipState::dummy);
-            // then we pop the last pointer from the cell.
+            particles[particleVec.back()].setOwnershipState(OwnershipState::dummy);
+            // then we pop the last index from the cell.
             particleVec.pop_back();
 
           } else {
@@ -553,71 +514,6 @@ class LinkedCellsReferences : public CellBasedParticleContainer<ReferenceParticl
   std::vector<ParticleCellType> &getCells() { return this->_cells; }
 
  protected:
-  /**
-   * Given a pair of cell-/particleIndex and iterator restrictions either returns the next indices that match these
-   * restrictions or indices that are out of bounds (e.g. cellIndex >= cells.size())
-   * @tparam regionIter
-   * @param cellIndex
-   * @param particleIndex
-   * @param iteratorBehavior
-   * @param boxMin The actual search box min
-   * @param boxMax The actual search box max
-   * @param boxMinWithSafetyMargin Search box min that includes a surrounding of skin
-   * @param boxMaxWithSafetyMargin Search box max that includes a surrounding of skin
-   * @param endCellIndex Last relevant cell index
-   * @return tuple<cellIndex, particleIndex>
-   */
-  template <bool regionIter>
-  std::tuple<size_t, size_t> advanceIteratorIndices(
-      size_t cellIndex, size_t particleIndex, IteratorBehavior iteratorBehavior, const std::array<double, 3> &boxMin,
-      const std::array<double, 3> &boxMax, const std::array<double, 3> &boxMinWithSafetyMargin,
-      const std::array<double, 3> &boxMaxWithSafetyMargin, size_t endCellIndex) const {
-    // Finding the indices for the next particle
-    const size_t stride = (iteratorBehavior & IteratorBehavior::forceSequential) ? 1 : autopas_get_num_threads();
-
-    // helper function to determine if the cell can even contain particles of interest to the iterator
-    auto cellIsRelevant = [&]() -> bool {
-      bool isRelevant =
-          // behavior matches possible particle ownership
-          (iteratorBehavior & IteratorBehavior::owned and _cellBlock.cellCanContainOwnedParticles(cellIndex)) or
-          (iteratorBehavior & IteratorBehavior::halo and _cellBlock.cellCanContainHaloParticles(cellIndex));
-      if constexpr (regionIter) {
-        // short circuit if already false
-        if (isRelevant) {
-          // is the cell in the region?
-          const auto [cellLowCorner, cellHighCorner] = _cellBlock.getCellBoundingBox(cellIndex);
-          isRelevant =
-              utils::boxesOverlap(cellLowCorner, cellHighCorner, boxMinWithSafetyMargin, boxMaxWithSafetyMargin);
-        }
-      }
-      return isRelevant;
-    };
-
-    do {
-      // advance to the next particle
-      ++particleIndex;
-      // If this breaches the end of a cell, find the next non-empty cell and reset particleIndex.
-
-      // If cell has wrong type, or there are no more particles in this cell jump to the next
-      while (not cellIsRelevant() or particleIndex >= this->_cells[cellIndex].size()) {
-        // TODO: can this jump be done more efficient if behavior is only halo or owned?
-        // TODO: can this jump be done more efficient for region iters if the cell is outside the region?
-        cellIndex += stride;
-        particleIndex = 0;
-
-        // If we notice that there is nothing else to look at set invalid values, so we get a nullptr next time and
-        // break.
-        if (cellIndex > endCellIndex) {
-          return {std::numeric_limits<decltype(cellIndex)>::max(), std::numeric_limits<decltype(particleIndex)>::max()};
-        }
-      }
-    } while (not containerIteratorUtils::particleFulfillsIteratorRequirements<regionIter>(
-        this->_cells[cellIndex][particleIndex], iteratorBehavior, boxMin, boxMax));
-
-    // the indices returned at this point should always be valid
-    return {cellIndex, particleIndex};
-  }
-
   /**
    * object that stores the actual Particles and keeps track of the references.
    */

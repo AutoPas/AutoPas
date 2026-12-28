@@ -23,9 +23,38 @@ class EnergySensor {
    * Constructor for energy sensor. Takes @param sensor as possible energy sensors to use.
    * Causes a runtime error if the specified sensor is not available with pmt module used in AutoPas.
    * Currently, pmt in AutoPas can only be compiled with rapl and likwid.
-   * Rapl sensor is the default sensor option. And it is currently forced to be compiled always.
+   * RAPL is the default sensor option and is forced to compile whenever AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON.
    */
   EnergySensor(EnergySensorOption sensor);
+
+  /**
+   * Destructor.
+   */
+  ~EnergySensor();
+
+  /**
+   * Copy constructor, deleted. The sensor exclusively owns its pmt instance, so it cannot be copied.
+   */
+  EnergySensor(const EnergySensor &other) = delete;
+
+  /**
+   * Copy assignment operator, deleted. The sensor exclusively owns its pmt instance, so it cannot be copied.
+   * @return Reference to this.
+   */
+  EnergySensor &operator=(const EnergySensor &other) = delete;
+
+  /**
+   * Move constructor.
+   * @param other Sensor to move from.
+   */
+  EnergySensor(EnergySensor &&other);
+
+  /**
+   * Move assignment operator.
+   * @param other Sensor to move from.
+   * @return Reference to this.
+   */
+  EnergySensor &operator=(EnergySensor &&other);
 
   /**
    * Initializes the EnergySenor.

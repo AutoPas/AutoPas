@@ -6,12 +6,9 @@
 
 #pragma once
 
-#include <set>
-
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the choices of possible extrapolation methods for predictiveTuning.
  */
@@ -60,17 +57,17 @@ class ExtrapolationMethodOption : public Option<ExtrapolationMethodOption> {
    * Provides a way to iterate over the possible choices of ExtrapolationMethods.
    * @return map option -> string representation
    */
-  static std::map<ExtrapolationMethodOption, std::string> getOptionNames() {
-    return {
+  static const std::map<ExtrapolationMethodOption, std::string> &getOptionNames() {
+    static const std::map<ExtrapolationMethodOption, std::string> optionNames{
         {ExtrapolationMethodOption::linePrediction, "line-prediction"},
         {ExtrapolationMethodOption::linearRegression, "linear-regression"},
         {ExtrapolationMethodOption::newton, "newton"},
         {ExtrapolationMethodOption::lastResult, "last-result"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

@@ -7,7 +7,7 @@
 #include "SlicedTraversalTest.h"
 
 #include "autopas/containers/linkedCells/traversals/LCSlicedTraversal.h"
-#include "autopasTools/generators/GridGenerator.h"
+#include "autopas/utils/generators/GridGenerator.h"
 #include "molecularDynamicsLibrary/LJFunctor.h"
 #include "testingHelpers/NumThreadGuard.h"
 #include "testingHelpers/commonTypedefs.h"
@@ -15,22 +15,24 @@
 using ::testing::_;
 
 void testSlicedTraversal(const std::array<size_t, 3> &edgeLength) {
-  // Get LJ Functor with FLOP Counting enabled
-  LJFunctorType</*shift*/ false, /*mixing*/ false, autopas::FunctorN3Modes::Both, /*globals*/ false, /*flops*/ true>
+  NumThreadGuard numThreadGuard(4);
+
+  // Get LJ Functor with FLOP Counting enabled. The AutoVec functor is used directly, because the HWY functor used by
+  // LJFunctorType does not implement FLOP counting.
+  mdLib::LJFunctor<Molecule, /*shift*/ false, /*mixing*/ false, autopas::FunctorN3Modes::Both, /*globals*/ false,
+                   /*flops*/ true>
       ljFunctor(1.);
   std::vector<FMCell> cells;
   cells.resize(edgeLength[0] * edgeLength[1] * edgeLength[2]);
 
-  autopasTools::generators::GridGenerator::fillWithParticles(cells, edgeLength, edgeLength,
-                                                             autopas::utils::ParticleTypeTrait<FMCell>::value(),
-                                                             {0.99, 0.99, 0.99}, {0.5, 0.5, 0.5}, {1., 1., 1.});
+  autopas::generators::GridGenerator::fillWithParticles(cells, edgeLength, edgeLength,
+                                                        autopas::utils::ParticleTypeTrait<FMCell>::value(),
+                                                        {0.99, 0.99, 0.99}, {0.5, 0.5, 0.5}, {1., 1., 1.});
 
-  NumThreadGuard numThreadGuard(4);
-
-  autopas::LCSlicedTraversal<FMCell, decltype(ljFunctor)> slicedTraversal(edgeLength, &ljFunctor, 1., {1., 1., 1.},
+  autopas::LCSlicedTraversal<FMCell, decltype(ljFunctor)> slicedTraversal(edgeLength, ljFunctor, 1., {1., 1., 1.},
                                                                           autopas::DataLayoutOption::aos, true);
 
-  EXPECT_TRUE(slicedTraversal.isApplicable());
+  EXPECT_TRUE(slicedTraversal.isApplicableToDomain());
   slicedTraversal.setCellsToTraverse(cells);
   slicedTraversal.initTraversal();
   slicedTraversal.traverseParticles();
@@ -106,35 +108,39 @@ TEST_F(SlicedTraversalTest, testTraversalCubeShrink) {
 TEST_F(SlicedTraversalTest, testIsApplicableTooSmall) {
   NumThreadGuard numThreadGuard(4);
 
-  autopas::LCSlicedTraversal<FPCell, MPairwiseFunctor> slicedTraversal({1, 1, 1}, nullptr, 1., {1., 1., 1.},
+  MPairwiseFunctor mockFunctor;
+  autopas::LCSlicedTraversal<FPCell, MPairwiseFunctor> slicedTraversal({1, 1, 1}, mockFunctor, 1., {1., 1., 1.},
                                                                        autopas::DataLayoutOption::aos, true);
 
-  EXPECT_FALSE(slicedTraversal.isApplicable());
+  EXPECT_FALSE(slicedTraversal.isApplicableToDomain());
 }
 
 TEST_F(SlicedTraversalTest, testIsApplicableShrinkable) {
   NumThreadGuard numThreadGuard(4);
 
-  autopas::LCSlicedTraversal<FPCell, MPairwiseFunctor> slicedTraversal({5, 5, 5}, nullptr, 1., {1., 1., 1.},
+  MPairwiseFunctor mockFunctor;
+  autopas::LCSlicedTraversal<FPCell, MPairwiseFunctor> slicedTraversal({5, 5, 5}, mockFunctor, 1., {1., 1., 1.},
                                                                        autopas::DataLayoutOption::aos, true);
 
-  EXPECT_TRUE(slicedTraversal.isApplicable());
+  EXPECT_TRUE(slicedTraversal.isApplicableToDomain());
 }
 
 TEST_F(SlicedTraversalTest, testIsApplicableOk) {
   NumThreadGuard numThreadGuard(4);
 
-  autopas::LCSlicedTraversal<FPCell, MPairwiseFunctor> slicedTraversal({11, 11, 11}, nullptr, 1., {1., 1., 1.},
+  MPairwiseFunctor mockFunctor;
+  autopas::LCSlicedTraversal<FPCell, MPairwiseFunctor> slicedTraversal({11, 11, 11}, mockFunctor, 1., {1., 1., 1.},
                                                                        autopas::DataLayoutOption::aos, true);
 
-  EXPECT_TRUE(slicedTraversal.isApplicable());
+  EXPECT_TRUE(slicedTraversal.isApplicableToDomain());
 }
 
 TEST_F(SlicedTraversalTest, testIsApplicableOkOnlyOneDim) {
   NumThreadGuard numThreadGuard(4);
 
-  autopas::LCSlicedTraversal<FPCell, MPairwiseFunctor> slicedTraversal({1, 1, 11}, nullptr, 1., {1., 1., 1.},
+  MPairwiseFunctor mockFunctor;
+  autopas::LCSlicedTraversal<FPCell, MPairwiseFunctor> slicedTraversal({1, 1, 11}, mockFunctor, 1., {1., 1., 1.},
                                                                        autopas::DataLayoutOption::aos, true);
 
-  EXPECT_TRUE(slicedTraversal.isApplicable());
+  EXPECT_TRUE(slicedTraversal.isApplicableToDomain());
 }

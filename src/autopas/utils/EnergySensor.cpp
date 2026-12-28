@@ -16,13 +16,20 @@ EnergySensor::EnergySensor(EnergySensorOption sensor) : _option(sensor) {
 #endif
 }
 
+EnergySensor::~EnergySensor() = default;
+
+EnergySensor::EnergySensor(EnergySensor &&other) = default;
+
+EnergySensor &EnergySensor::operator=(EnergySensor &&other) = default;
+
 bool EnergySensor::init(bool tuningMetricIsEnergy) {
 #ifdef AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
   return true;
 #else
   if (tuningMetricIsEnergy) {
     autopas::utils::ExceptionHandler::exception(
-        "Energy tuning cannot be performed because AutoPas has been compiled with AUTOPAS_ENABLE_ENERGY_MEASUREM=OFF.");
+        "Energy tuning cannot be performed because AutoPas has been compiled with "
+        "AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=OFF.");
   }
   return false;
 #endif

@@ -10,7 +10,8 @@
 
 #include "AutoPasTestBase.h"
 #include "LJFunctorTest.h"
-#include "autopasTools/generators/UniformGenerator.h"
+#include "ParticleMatcher.h"
+#include "autopas/utils/generators/UniformGenerator.h"
 #include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
 
 template <class FuncType>

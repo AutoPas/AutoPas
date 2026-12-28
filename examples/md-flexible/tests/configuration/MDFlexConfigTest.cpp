@@ -8,6 +8,12 @@
 
 #include <gmock/gmock-matchers.h>
 
+#include "autopas/utils/WrapMPI.h"
+#include "src/ParallelVtkWriter.h"
+#include "src/domainDecomposition/RegularGridDecomposition.h"
+
+extern template class autopas::AutoPas<ParticleType>;
+
 using ::testing::ElementsAreArray;
 
 TEST_F(MDFlexConfigTest, GridBoxMinMax) {
@@ -15,10 +21,10 @@ TEST_F(MDFlexConfigTest, GridBoxMinMax) {
 
   char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
 
-  MDFlexConfig configuration(3, argv);
+  const MDFlexConfig configuration(3, argv);
 
-  std::array<double, 3> expectedBoxMin = {0, 0, 0};
-  std::array<double, 3> expectedBoxMax = {9.75, 9.75, 9.75};
+  constexpr std::array<double, 3> expectedBoxMin = {5, 5, 5};
+  constexpr std::array<double, 3> expectedBoxMax = {10, 10, 10};
 
   EXPECT_THAT(configuration.boxMin.value, expectedBoxMin);
   EXPECT_THAT(configuration.boxMax.value, expectedBoxMax);
@@ -29,10 +35,10 @@ TEST_F(MDFlexConfigTest, SphereBoxMinMax) {
 
   char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
 
-  MDFlexConfig configuration(3, argv);
+  const MDFlexConfig configuration(3, argv);
 
-  std::array<double, 3> expectedBoxMin = {-10.75, -25.75, -15.75};
-  std::array<double, 3> expectedBoxMax = {20.75, 5.75, 15.75};
+  constexpr std::array<double, 3> expectedBoxMin = {-10, -25, -15};
+  constexpr std::array<double, 3> expectedBoxMax = {20, 5, 15};
 
   EXPECT_THAT(configuration.boxMin.value, expectedBoxMin);
   EXPECT_THAT(configuration.boxMax.value, expectedBoxMax);
@@ -44,10 +50,10 @@ TEST_F(MDFlexConfigTest, GaussBoxMinMax) {
 
   char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
 
-  MDFlexConfig configuration(3, argv);
+  const MDFlexConfig configuration(3, argv);
 
-  std::array<double, 3> expectedBoxMin = {0.0, 0.0, 0.0};
-  std::array<double, 3> expectedBoxMax = {23.0, 8.0, 13.0};
+  constexpr std::array<double, 3> expectedBoxMin = {15.0, 0.0, 5.0};
+  constexpr std::array<double, 3> expectedBoxMax = {23.0, 8.0, 13.0};
 
   EXPECT_THAT(configuration.boxMin.value, expectedBoxMin);
   EXPECT_THAT(configuration.boxMax.value, expectedBoxMax);
@@ -59,10 +65,10 @@ TEST_F(MDFlexConfigTest, UniformBoxMinMax) {
 
   char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
 
-  MDFlexConfig configuration(3, argv);
+  const MDFlexConfig configuration(3, argv);
 
-  std::array<double, 3> expectedBoxMin = {0, 0, -15};
-  std::array<double, 3> expectedBoxMax = {10, 10, 1};
+  constexpr std::array<double, 3> expectedBoxMin = {0, 0, -15};
+  constexpr std::array<double, 3> expectedBoxMax = {10, 10, -5};
 
   EXPECT_THAT(configuration.boxMin.value, expectedBoxMin);
   EXPECT_THAT(configuration.boxMax.value, expectedBoxMax);
@@ -74,10 +80,10 @@ TEST_F(MDFlexConfigTest, ClosestPackedBoxMinMax) {
 
   char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
 
-  MDFlexConfig configuration(3, argv);
+  const MDFlexConfig configuration(3, argv);
 
-  std::array<double, 3> expectedBoxMin = {-0.5, -0.5, 0.};
-  std::array<double, 3> expectedBoxMax = {7., 7.5, 27.5};
+  constexpr std::array<double, 3> expectedBoxMin = {0., 0., 20.};
+  constexpr std::array<double, 3> expectedBoxMax = {6.5, 7., 27.};
 
   EXPECT_THAT(configuration.boxMin.value, expectedBoxMin);
   EXPECT_THAT(configuration.boxMax.value, expectedBoxMax);
@@ -89,11 +95,11 @@ TEST_F(MDFlexConfigTest, calcAutoPasBox) {
 
   char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
 
-  MDFlexConfig configuration(3, argv);
+  const MDFlexConfig configuration(3, argv);
 
-  std::array<double, 3> expectedBoxMin = {-10.75, -25.75, -15.75};
+  constexpr std::array<double, 3> expectedBoxMin = {-10, -25, -15};
   EXPECT_EQ(configuration.boxMin.value, expectedBoxMin);
-  std::array<double, 3> expectedBoxMax = {23, 10, 27.5};
+  constexpr std::array<double, 3> expectedBoxMax = {23, 10, 27};
   EXPECT_EQ(configuration.boxMax.value, expectedBoxMax);
 }
 
@@ -103,7 +109,7 @@ TEST_F(MDFlexConfigTest, wrongTypeParsingInput) {
 
   char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
 
-  // If an invalid YAML-file is used, exceptions are catched by YamlParser, MDFlexConfig will then exit with
+  // If an invalid YAML-file is used, exceptions are caught by YamlParser, MDFlexConfig will then exit with
   // EXIT_FAILURE and write "Error when parsing configuration file." to cerr. YAML-file for this test is in
   // examples/md-flexible/tests/yamlTestFiles/incorrectParsingFile.yaml
   ASSERT_EXIT(MDFlexConfig(3, argv), testing::ExitedWithCode(1), "Error when parsing configuration file.");
@@ -115,12 +121,12 @@ TEST_F(MDFlexConfigTest, multipleSameObjectParsing) {
 
   char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
 
-  MDFlexConfig configuration(3, argv);
+  const MDFlexConfig configuration(3, argv);
 
-  ASSERT_EQ(configuration.cubeGridObjects.size(), 2);
-  ASSERT_EQ(configuration.cubeGridObjects.at(0).getTypeId(), 0);
-  ASSERT_EQ(configuration.cubeGridObjects.at(0).getParticleSpacing(), 0.5);
-  ASSERT_EQ(configuration.cubeGridObjects.at(1).getTypeId(), 1);
+  ASSERT_EQ(configuration.getObjectsByType<CubeGrid>().size(), 2);
+  ASSERT_EQ(configuration.getObjectsByType<CubeGrid>().at(0)->getTypeId(), 0);
+  ASSERT_EQ(configuration.getObjectsByType<CubeGrid>().at(0)->getParticleSpacing(), 0.5);
+  ASSERT_EQ(configuration.getObjectsByType<CubeGrid>().at(1)->getTypeId(), 1);
 }
 
 TEST_F(MDFlexConfigTest, vtkRelatedProperties) {
@@ -129,7 +135,7 @@ TEST_F(MDFlexConfigTest, vtkRelatedProperties) {
 
   char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
 
-  MDFlexConfig configuration(3, argv);
+  const MDFlexConfig configuration(3, argv);
 
   EXPECT_THAT(configuration.vtkOutputFolder.value, "fancyFolderName");
   EXPECT_THAT(configuration.vtkFileName.value, "fancyFileName");
@@ -225,4 +231,117 @@ TEST_F(MDFlexConfigTest, correctMolParsing) {
   for (int i = 0; i < 3; i++) {
     EXPECT_EQ(expectedMoI1[i], momentOfInertia1[i]);
   }
+}
+
+/**
+ * Test that user-specified boxMin and boxMax values are preserved after calling calcSimulationBox().
+ */
+TEST_F(MDFlexConfigTest, UserSpecifiedBoxMinMaxPreserved) {
+  MDFlexConfig config;
+  config.boxMin.value = {0.0, 0.0, 0.0};
+  config.boxMax.value = {10.0, 10.0, 10.0};
+
+  const CubeGrid grid({0., 0., 0.}, 0, {10, 10, 10}, 1.0, {0., 0., 0.});
+  config.particleObjects.push_back(std::make_shared<CubeGrid>(grid));
+
+  config.calcSimulationBox();
+
+  constexpr std::array<double, 3> expectedBoxMin = {0.0, 0.0, 0.0};
+  constexpr std::array<double, 3> expectedBoxMax = {10.0, 10.0, 10.0};
+  EXPECT_EQ(config.boxMin.value, expectedBoxMin);
+  EXPECT_EQ(config.boxMax.value, expectedBoxMax);
+}
+
+/**
+ * Test parsing gravity from CLI arguments.
+ */
+TEST_F(MDFlexConfigTest, parseGravityCLI) {
+  std::vector<std::string> arguments = {"md-flexible", "--gravity", "-9.81"};
+
+  char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
+
+  const MDFlexConfig configuration(3, argv);
+
+  constexpr std::array<double, 3> expectedGravity = {0.0, 0.0, -9.81};
+  EXPECT_EQ(configuration.gravity.value, expectedGravity);
+  EXPECT_FALSE(configuration.gravityIsZero());
+}
+
+/**
+ * Test parsing gravity from YAML file.
+ */
+TEST_F(MDFlexConfigTest, parseGravityYaml) {
+  std::vector<std::string> argumentsTest = {"md-flexible", "--yaml-filename",
+                                            std::string(YAMLDIRECTORY) + "gravityTest.yaml"};
+
+  char *argv[3] = {&argumentsTest[0][0], &argumentsTest[1][0], &argumentsTest[2][0]};
+
+  MDFlexConfig configuration(3, argv);
+
+  constexpr std::array<double, 3> expectedGravity = {1.5, -2.5, 9.81};
+  EXPECT_EQ(configuration.gravity.value, expectedGravity);
+  EXPECT_FALSE(configuration.gravityIsZero());
+}
+
+/**
+ * Test that non-zero gravity is printed in configuration output.
+ */
+TEST_F(MDFlexConfigTest, printGravityOption) {
+  MDFlexConfig configuration;
+  configuration.gravity.value = {1.0, 2.0, 3.0};
+  const std::string configStr = configuration.to_string();
+  EXPECT_NE(configStr.find("gravity"), std::string::npos);
+}
+
+/**
+ * Test that a yaml file without objects results in a simulation without particles.
+ */
+TEST_F(MDFlexConfigTest, noObjectsMeansNoParticles) {
+  std::vector<std::string> arguments = {"md-flexible", "--yaml-filename",
+                                        std::string(YAMLDIRECTORY) + "noObjects.yaml"};
+
+  char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
+
+  const MDFlexConfig configuration(3, argv);
+
+  EXPECT_TRUE(configuration.particleObjects.empty());
+  EXPECT_TRUE(configuration.particles.empty());
+
+  constexpr std::array<double, 3> expectedBoxMin = {0.0, 0.0, 0.0};
+  constexpr std::array<double, 3> expectedBoxMax = {10.0, 10.0, 10.0};
+  EXPECT_EQ(configuration.boxMin.value, expectedBoxMin);
+  EXPECT_EQ(configuration.boxMax.value, expectedBoxMax);
+}
+
+/**
+ * Test that a checkpoint written by a simulation without particles can be loaded again.
+ */
+TEST_F(MDFlexConfigTest, loadCheckpointWithZeroParticles) {
+  std::vector<std::string> arguments = {"md-flexible", "--yaml-filename",
+                                        std::string(YAMLDIRECTORY) + "noObjects.yaml"};
+
+  char *argv[3] = {&arguments[0][0], &arguments[1][0], &arguments[2][0]};
+
+  MDFlexConfig configuration(3, argv);
+
+  const RegularGridDecomposition decomposition(configuration);
+
+  autopas::AutoPas<ParticleType> autoPasContainer;
+  autoPasContainer.setBoxMin(decomposition.getLocalBoxMin());
+  autoPasContainer.setBoxMax(decomposition.getLocalBoxMax());
+  autoPasContainer.setCutoff(configuration.cutoff.value);
+  autoPasContainer.setVerletSkin(configuration.verletSkinRadius.value);
+  autoPasContainer.init();
+
+  // write a checkpoint of the empty container
+  const std::string sessionName{"zeroParticlesCheckpoint"};
+  const ParallelVtkWriter vtkWriter(sessionName, ".", 1);
+  vtkWriter.recordTimestep(0, autoPasContainer, decomposition);
+  // all ranks must have written their files before any rank reads them
+  autopas::AutoPas_MPI_Barrier(AUTOPAS_MPI_COMM_WORLD);
+
+  configuration.checkpointfile.value = "./" + sessionName + "/" + sessionName + "_Particles_0.pvtu";
+  EXPECT_NO_THROW(
+      configuration.loadParticlesFromCheckpoint(decomposition.getDomainIndex(), decomposition.getNumberOfSubdomains()));
+  EXPECT_TRUE(configuration.particles.empty());
 }

@@ -6,13 +6,14 @@
 
 #pragma once
 
+#include <algorithm>
+#include <iterator>
 #include <set>
 
 #include "autopas/options/InteractionTypeOption.h"
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the traversal choices.
  */
@@ -41,7 +42,7 @@ class TraversalOption : public Option<TraversalOption> {
      */
     lc_c01_combined_SoA,
     /**
-     * LCC04Traversal : Four-way domain coloring using plus-shaped clusters of cells that are processed with the c08
+     * + LCC04Traversal : Four-way domain coloring using plus-shaped clusters of cells that are processed with the c08
      * base-step. Less scheduling overhead than LCC08Traversal because of fewer barriers but more coarse-grained.
      */
     lc_c04,
@@ -55,7 +56,7 @@ class TraversalOption : public Option<TraversalOption> {
      */
     lc_c04_combined_SoA,
     /**
-     * LCC08Traversal : More compact form of LCC18Traversal. Eight-way domain coloring in minimally small interaction
+     * + LCC08Traversal : More compact form of LCC18Traversal. Eight-way domain coloring in minimally small interaction
      * blocks. High degree of parallelism and good load balancing due to fine granularity.
      */
     lc_c08,
@@ -64,8 +65,8 @@ class TraversalOption : public Option<TraversalOption> {
      */
     lc_c18,
     /**
-     * LCSlicedTraversal : 1D equidistant slicing of the domain with one slice per thread. One lock per slice interface.
-     * Uses c08 base-step per cell. Minimal scheduling overhead at the cost of no load balancing at all.
+     * + LCSlicedTraversal : 1D equidistant slicing of the domain with one slice per thread. One lock per slice
+     * interface. Uses c08 base-step per cell. Minimal scheduling overhead at the cost of no load balancing at all.
      */
     lc_sliced,
     /**
@@ -74,7 +75,7 @@ class TraversalOption : public Option<TraversalOption> {
      */
     lc_sliced_balanced,
     /**
-     * LCSlicedC02Traversal : 1D slicing with as many slices of minimal thickness as possible. No locks but two way
+     * + LCSlicedC02Traversal : 1D slicing with as many slices of minimal thickness as possible. No locks but two way
      * coloring of slices.
      */
     lc_sliced_c02,
@@ -127,6 +128,11 @@ class TraversalOption : public Option<TraversalOption> {
      * Does not support Newton3.
      */
     vl_list_iteration,
+    /**
+     * VLListIterationC27Traversal : Distribute processing of neighbor lists dynamically to threads.
+     * Uses C27 coloring to avoid race conditions when using Newton3.
+     */
+    vl_list_iteration_c27,
 
     // VerletListCells Traversals:
     /**
@@ -220,7 +226,7 @@ class TraversalOption : public Option<TraversalOption> {
    * @return
    */
   static std::set<TraversalOption> getDiscouragedOptions() {
-    return {Value::ds_sequential, Value::vcl_cluster_iteration};
+    return {TraversalOption::ds_sequential, TraversalOption::vcl_cluster_iteration};
   }
 
   /**
@@ -233,7 +239,10 @@ class TraversalOption : public Option<TraversalOption> {
    * Set of options that apply for triwise interactions.
    * @return
    */
-  static std::set<TraversalOption> getAllTriwiseOptions() { return {Value::ds_sequential, Value::lc_c01}; }
+  static std::set<TraversalOption> getAllTriwiseOptions() {
+    return {TraversalOption::ds_sequential, TraversalOption::lc_c01,        TraversalOption::lc_c08,
+            TraversalOption::lc_sliced,     TraversalOption::lc_sliced_c02, TraversalOption::lc_c04};
+  }
 
   /**
    * Set of all pairwise traversals without discouraged options.
@@ -243,8 +252,8 @@ class TraversalOption : public Option<TraversalOption> {
     std::set<TraversalOption> mostPairwiseOptions;
     auto allOptions = getAllOptions();
     auto discouragedOptions = getDiscouragedOptions();
-    std::set_difference(allOptions.begin(), allOptions.end(), discouragedOptions.begin(), discouragedOptions.end(),
-                        std::inserter(mostPairwiseOptions, mostPairwiseOptions.begin()));
+    std::ranges::set_difference(allOptions, discouragedOptions,
+                                std::inserter(mostPairwiseOptions, mostPairwiseOptions.begin()));
     return mostPairwiseOptions;
   }
 
@@ -256,8 +265,8 @@ class TraversalOption : public Option<TraversalOption> {
     std::set<TraversalOption> mostTriwiseOptions;
     auto allOptions = getAllTriwiseOptions();
     auto discouragedOptions = getDiscouragedOptions();
-    std::set_difference(allOptions.begin(), allOptions.end(), discouragedOptions.begin(), discouragedOptions.end(),
-                        std::inserter(mostTriwiseOptions, mostTriwiseOptions.begin()));
+    std::ranges::set_difference(allOptions, discouragedOptions,
+                                std::inserter(mostTriwiseOptions, mostTriwiseOptions.begin()));
     return mostTriwiseOptions;
   }
 
@@ -266,11 +275,11 @@ class TraversalOption : public Option<TraversalOption> {
    * @param interactionType
    * @return
    */
-  static std::set<TraversalOption> getAllOptionsOf(const autopas::InteractionTypeOption &interactionType) {
+  static std::set<TraversalOption> getAllOptionsOf(const InteractionTypeOption &interactionType) {
     switch (interactionType) {
-      case autopas::InteractionTypeOption::pairwise:
+      case InteractionTypeOption::pairwise:
         return getAllPairwiseOptions();
-      case autopas::InteractionTypeOption::triwise:
+      case InteractionTypeOption::triwise:
         return getAllTriwiseOptions();
       default:
         return {};
@@ -281,8 +290,8 @@ class TraversalOption : public Option<TraversalOption> {
    * Provides a way to iterate over the possible choices of TraversalOption.
    * @return map option -> string representation
    */
-  static std::map<TraversalOption, std::string> getOptionNames() {
-    return {
+  static const std::map<TraversalOption, std::string> &getOptionNames() {
+    static const std::map<TraversalOption, std::string> optionNames{
         // DirectSum Traversals:
         {TraversalOption::ds_sequential, "ds_sequential"},
 
@@ -308,6 +317,7 @@ class TraversalOption : public Option<TraversalOption> {
 
         // VerletList Traversals:
         {TraversalOption::vl_list_iteration, "vl_list_iteration"},
+        {TraversalOption::vl_list_iteration_c27, "vl_list_iteration_c27"},
 
         // VerletListCells Traversals:
         {TraversalOption::vlc_sliced, "vlc_sliced"},
@@ -332,10 +342,10 @@ class TraversalOption : public Option<TraversalOption> {
         {TraversalOption::ot_c18, "ot_c18"},
         {TraversalOption::ot_c01, "ot_c01"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

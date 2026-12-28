@@ -10,7 +10,6 @@
 #include <type_traits>
 
 #include "Functor.h"
-#include "autopas/options/DataLayoutOption.h"
 #include "autopas/utils/AlignedAllocator.h"
 #include "autopas/utils/SoAView.h"
 
@@ -117,6 +116,17 @@ class TriwiseFunctor : public Functor<Particle_T, CRTP_T> {
   virtual void SoAFunctorVerlet(SoAView<SoAArraysType> soa, const size_t indexFirst,
                                 const std::vector<size_t, AlignedAllocator<size_t>> &neighborList, bool newton3) {
     utils::ExceptionHandler::exception("{}::SoAFunctorVerlet: not implemented", this->getName());
+  }
+
+  /**
+   * Specifies whether the functor is capable of using the specified Vectorization Pattern in the SoA functor.
+   *
+   * Note: Currently Vectorization Patterns are not implemented for threebody interactions. p1xVec is used as default.
+   * @param vecPattern
+   * @return whether the functor is capable of using the specified Vectorization Pattern
+   */
+  bool isVecPatternAllowed(const VectorizationPatternOption::Value vecPattern) override {
+    return vecPattern == VectorizationPatternOption::p1xVec;
   }
 };
 
