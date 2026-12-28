@@ -51,6 +51,11 @@ class Object {
     particle.setQuaternion({1.0, 0.0, 0.0, 0.0});  // todo: add option for this to be set randomly
     particle.setAngularVel({0.0, 0.0, 0.0});
     particle.setTorque({0.0, 0.0, 0.0});
+#elif MD_FLEXIBLE_MODE == DEM
+    particle.setAngularVel({0.0, 0.0, 0.0});
+    particle.setTorque({0.0, 0.0, 0.0});
+    particle.setTemperature(0.0);
+    particle.setHeatFlux(0.0);
 #endif
 
     return particle;

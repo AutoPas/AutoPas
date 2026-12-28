@@ -12,13 +12,14 @@ Alternatively you can build the documentation on your own:
 * `make doc_doxygen_md-flexible`
 
 ## MD-flexible modes
-MD-flexible supports two types of particle simulation: single-site and multi-site Molecular
-Dynamics simulations. Single-Site MD supports single-site Lennard-Jones (2-body) simulations — including
-portable Google Highway SIMD kernels (`lj-hwy`) as well as AVX/SVE/auto-vectorized kernels — and optional
-three-body Axilrod-Teller-Muto (`axilrod-teller-muto`) interactions. Multi-Site MD supports molecules formed
-from fixed rigid bodies of LJ sites. The different modes can be toggled at compile time (see below) and
-require slightly different input files (see `AllOptions.yaml` and `3BodyTest.yaml`).
-
+MD-flexible supports three types of particle simulation: single-site Molecular Dynamics, multi-site Molecular
+Dynamics, and Discrete Element Method (DEM). Single-Site MD supports single-site Lennard-Jones (2-body) simulations —
+including portable Google Highway SIMD kernels (`lj-hwy`) as well as AVX/SVE/auto-vectorized kernels — and optional
+three-body Axilrod-Teller-Muto (`axilrod-teller-muto`) interactions. Multi-Site MD supports molecules formed from fixed
+rigid bodies of LJ sites. DEM supports granular spherical particles with normal/tangential contact forces, rolling and
+torsional resistance, background friction, and thermal conduction/generation. The different modes can be toggled at
+compile time (see below) and require slightly different input files (see `AllOptions.yaml`, `3BodyTest.yaml`, and
+`AllOptionsDEM.yaml`).
 
 ## Compiling
 To build MD-Flexible execute the following from the AutoPas root folder:
@@ -33,13 +34,15 @@ To compile md-flexible in single-site MD mode, set `MD_FLEXIBLE_MODE` to `SINGLE
 ```bash
 cmake -DMD_FLEXIBLE_MODE=SINGLESITE ..
 ```
-Alternatively, md-flexible can be compiled in multi-site MD mode, by setting `MD_FLEXIBLE_MODE` to
-`MULTISITE` via `cmake`:
+Alternatively, md-flexible can be compiled in multi-site MD mode by setting `MD_FLEXIBLE_MODE` to `MULTISITE`, or in
+Discrete Element Method (DEM) mode by setting `MD_FLEXIBLE_MODE` to `DEM` via `cmake`:
 ```bash
 cmake -DMD_FLEXIBLE_MODE=MULTISITE ..
+cmake -DMD_FLEXIBLE_MODE=DEM ..
 ```
 
-By default, md-flexible is compiled in single-site MD mode.
+By default, md-flexible is compiled in single-site MD mode. In DEM mode, select `functor: dem` in the input file (see
+`AllOptionsDEM.yaml`, `FluidizedBed.yaml`, and `HeatingSquareTumblerWithWalls.yaml` for examples).
 
 ### Compiling with MPI
 To use the MPI parallelization of md-flexible activate `MD_FLEXIBLE_USE_MPI` via `cmake`:

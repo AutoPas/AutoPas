@@ -2,7 +2,7 @@
  * @file computeInteractionsLJFunctorHWY.cpp
  *
  */
-#if defined(MD_FLEXIBLE_FUNCTOR_HWY)
+#if MD_FLEXIBLE_MODE != DEM && defined(MD_FLEXIBLE_FUNCTOR_HWY)
 #include "autopas/AutoPasImpl.h"
 #include "src/TypeDefinitions.h"
 

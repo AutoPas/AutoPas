@@ -39,6 +39,8 @@ TEST_P(ReflectiveBoundaryConditionTest, simpleReflectionTest) {
   config.epsilonMap.value.clear();
   config.sigmaMap.value.clear();
   config.massMap.value.clear();
+  config.radiusMap.value.clear();
+  config.specificHeatMap.value.clear();
 
   const std::array<double, 3> boxMin = {0., 0., 0.};
   const std::array<double, 3> boxMax = {5., 5., 5.};
@@ -52,8 +54,16 @@ TEST_P(ReflectiveBoundaryConditionTest, simpleReflectionTest) {
   config.verletSkinRadius.value = 0.2;
   config.verletRebuildFrequency.value = 10;
   const double sigma = 1.;
+#if MD_FLEXIBLE_MODE == DEM
+  const double radius = 0.6;
+  config.demElasticStiffness.value = 100.;
+  config.demNormalViscosity.value = 0.;
+  config.addSiteType(0, 1.);
+  config.addDEMParametersToSite(0, radius, 1.);
+#else
   config.addSiteType(0, 1.);
   config.addLJParametersToSite(0, 1., sigma);
+#endif
   config.boundaryOption.value = {options::BoundaryTypeOption::reflective, options::BoundaryTypeOption::reflective,
                                  options::BoundaryTypeOption::reflective};
 
@@ -70,7 +80,11 @@ TEST_P(ReflectiveBoundaryConditionTest, simpleReflectionTest) {
   autoPasContainer->init();
 
   particlePropertiesLibrary->addSiteType(0, 1.);
+#if MD_FLEXIBLE_MODE == DEM
+  particlePropertiesLibrary->addDEMParametersToSite(0, radius, 1.);
+#else
   particlePropertiesLibrary->addLJParametersToSite(0, 1., sigma);
+#endif
 
 #if MD_FLEXIBLE_MODE == MULTISITE
   // Correct Moment of Inertia is irrelevant to test, so accept that they are wrong
@@ -159,6 +173,13 @@ TEST_P(ReflectiveBoundaryConditionTest, simpleReflectionTest) {
       expectedForce = {0., 0., 0.};
       expectedTorque = {0., 0., 0.};
     }
+#elif MD_FLEXIBLE_MODE == DEM
+    const auto distanceToBoundary = isUpper ? boxMax[dimensionOfBoundary] - particlePosition[dimensionOfBoundary]
+                                            : particlePosition[dimensionOfBoundary] - boxMin[dimensionOfBoundary];
+    const double overlap = radius - distanceToBoundary;
+    if (overlap > 0.) {
+      expectedForce[dimensionOfBoundary] += config.demElasticStiffness.value * overlap * (isUpper ? -1. : 1.);
+    }
 #else
     const auto distanceToBoundary = isUpper ? boxMax[dimensionOfBoundary] - particlePosition[dimensionOfBoundary]
                                             : particlePosition[dimensionOfBoundary] - boxMin[dimensionOfBoundary];
@@ -178,11 +199,19 @@ TEST_P(ReflectiveBoundaryConditionTest, simpleReflectionTest) {
   };
 
   for (int dimension = 0; dimension < 3; ++dimension) {
+#if MD_FLEXIBLE_MODE == DEM
+    if (particlePosition[dimension] < boxMin[dimension] + radius) {
+      addForceFromReflection(dimension, false);
+    } else if (particlePosition[dimension] > boxMax[dimension] - radius) {
+      addForceFromReflection(dimension, true);
+    }
+#else
     if (particlePosition[dimension] < boxMin[dimension] + sixthRootOfTwo * sigma) {
       addForceFromReflection(dimension, false);
     } else if (particlePosition[dimension] > boxMax[dimension] - sixthRootOfTwo * sigma) {
       addForceFromReflection(dimension, true);
     }
+#endif
   }
 
   // create particle and add to container
@@ -304,6 +333,8 @@ void testReflectiveBoundaryZoning(const std::array<double, 3> &particlePosition,
   config.epsilonMap.value.clear();
   config.sigmaMap.value.clear();
   config.massMap.value.clear();
+  config.radiusMap.value.clear();
+  config.specificHeatMap.value.clear();
 #if MD_FLEXIBLE_MODE == MULTISITE
   config.molToSiteIdMap.clear();
   config.molToSitePosMap.clear();
@@ -313,6 +344,9 @@ void testReflectiveBoundaryZoning(const std::array<double, 3> &particlePosition,
   const std::array<double, 3> boxMin = {0., 0., 0.};
   const std::array<double, 3> boxMax = {5., 5., 5.};
   const std::array<double, 2> sigmas = {0.1, 0.2};
+#if MD_FLEXIBLE_MODE == DEM
+  const std::array<double, 2> radii = {0.075, 0.125};
+#endif
   const double cutoff = 0.3;
 
   config.boxMin.value = boxMin;
@@ -323,9 +357,14 @@ void testReflectiveBoundaryZoning(const std::array<double, 3> &particlePosition,
   config.verletSkinRadius.value = 0.1;
   config.verletRebuildFrequency.value = 10;
   config.addSiteType(0, 1.);
-  config.addLJParametersToSite(0, 1., sigmas[0]);
   config.addSiteType(1, 1.);
+#if MD_FLEXIBLE_MODE == DEM
+  config.addDEMParametersToSite(0, radii[0], 1.);
+  config.addDEMParametersToSite(1, radii[1], 1.);
+#else
+  config.addLJParametersToSite(0, 1., sigmas[0]);
   config.addLJParametersToSite(1, 1., sigmas[1]);
+#endif
   config.boundaryOption.value = {options::BoundaryTypeOption::reflective, options::BoundaryTypeOption::reflective,
                                  options::BoundaryTypeOption::reflective};
 
@@ -342,9 +381,14 @@ void testReflectiveBoundaryZoning(const std::array<double, 3> &particlePosition,
   autoPasContainer->init();
 
   particlePropertiesLibrary->addSiteType(0, 1.);
-  particlePropertiesLibrary->addLJParametersToSite(0, 1., sigmas[0]);
   particlePropertiesLibrary->addSiteType(1, 1.);
+#if MD_FLEXIBLE_MODE == DEM
+  particlePropertiesLibrary->addDEMParametersToSite(0, radii[0], 1.);
+  particlePropertiesLibrary->addDEMParametersToSite(1, radii[1], 1.);
+#else
+  particlePropertiesLibrary->addLJParametersToSite(0, 1., sigmas[0]);
   particlePropertiesLibrary->addLJParametersToSite(1, 1., sigmas[1]);
+#endif
 
 #if MD_FLEXIBLE_MODE == MULTISITE
   particlePropertiesLibrary->addMolType(0, {0}, {{0., 0., 0.}}, {1., 1., 1.});
@@ -354,11 +398,19 @@ void testReflectiveBoundaryZoning(const std::array<double, 3> &particlePosition,
 
   std::array<bool, 3> expectReflection = {false, false, false};
   for (int dim = 0; dim < 3; dim++) {
+#if MD_FLEXIBLE_MODE == DEM
+    if (particlePosition[dim] < boxMin[dim] + radii[particleTypeID]) {
+      expectReflection[dim] = true;
+    } else if (particlePosition[dim] > boxMax[dim] - radii[particleTypeID]) {
+      expectReflection[dim] = true;
+    }
+#else
     if (particlePosition[dim] < boxMin[dim] + sixthRootOfTwo * sigmas[particleTypeID] / 2.) {
       expectReflection[dim] = true;
     } else if (particlePosition[dim] > boxMax[dim] - sixthRootOfTwo * sigmas[particleTypeID] / 2.) {
       expectReflection[dim] = true;
     }
+#endif
   }
 
   // create particle and add to container
@@ -456,7 +508,7 @@ TEST_F(ReflectiveBoundaryConditionTest, reflectiveSingleSiteZoningTest) {
  * * One with all sites far enough that they would all experience attraction. Expects no change in force on molecule.
  */
 TEST_F(ReflectiveBoundaryConditionTest, reflectiveMultiSiteZoningTest) {
-#if not MD_FLEXIBLE_MODE == MULTISITE
+#if MD_FLEXIBLE_MODE != MULTISITE
   GTEST_SKIP() << "reflectiveMultiSiteZoningTest: Skipping as multi-site not compiled";
 #else
   MDFlexConfig config(0, nullptr);

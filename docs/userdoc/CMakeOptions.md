@@ -24,6 +24,7 @@ See [Building AutoPas](Building.md) for detailed explanations of compiler select
 | `AUTOPAS_BUILD_TOOLS` | `OFF` | Build stand-alone tools in `tools/` (`ruleChecker`, `tuningLogToSQL`). |
 | `AUTOPAS_BUILD_TARGET_DOC` | `AUTOPAS_STANDALONE_BUILD` | Add Doxygen documentation targets (`doc_doxygen`, `doc_doxygen_md-flexible`). |
 | `AUTOPAS_BUILD_MD_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` or `AUTOPAS_BUILD_TESTS` or `AUTOPAS_BUILD_EXAMPLES` | Build `applicationLibrary/molecularDynamics` (LJ / ATM functors and particles). |
+| `AUTOPAS_BUILD_DEM_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` or `AUTOPAS_BUILD_TESTS` or `AUTOPAS_BUILD_EXAMPLES` | Build `applicationLibrary/dem` (DEM functor, parameters, and granular particles). |
 | `AUTOPAS_BUILD_SPH_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` or `AUTOPAS_BUILD_EXAMPLES` | Build `applicationLibrary/sph`. |
 | `AUTOPAS_BUILD_NEIGHBOR_IDENTIFICATION_LIBRARY` | `AUTOPAS_STANDALONE_BUILD` | Build `applicationLibrary/neighborIdentification`. |
 | `AUTOPAS_FORMATTING_TARGETS` | `AUTOPAS_STANDALONE_BUILD` | Add `clang-format` / `cmake-format` helper targets. |
@@ -82,7 +83,7 @@ These options apply when `AUTOPAS_BUILD_EXAMPLES=ON` (see also [`examples/md-fle
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `MD_FLEXIBLE_MODE` | `SINGLESITE` | Molecule model (`SINGLESITE` or `MULTISITE`). |
+| `MD_FLEXIBLE_MODE` | `SINGLESITE` | Simulation model (`SINGLESITE`, `MULTISITE`, or `DEM`). |
 | `MD_FLEXIBLE_USE_MPI` | `OFF` | Enable MPI domain decomposition in `md-flexible`. |
 | `MD_FLEXIBLE_FUNCTOR_HWY` | `ON` | Compile portable Google Highway SIMD Lennard-Jones functor (`lj-hwy`, single-site). |
 | `MD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC` | `OFF` | Compile 3-body Axilrod-Teller-Muto functor (`axilrod-teller-muto`, single-site). **Must be `ON` to run 3-body YAML configs like `3BodyTest.yaml`.** |

@@ -9,14 +9,23 @@
 #if MD_FLEXIBLE_MODE == MULTISITE
 
 #include "molecularDynamicsLibrary/MultisiteMoleculeLJ.h"
+#include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
 
 #if defined(MD_FLEXIBLE_FUNCTOR_AUTOVEC)
 #include "molecularDynamicsLibrary/LJMultisiteFunctor.h"
 #endif
 
+#elif MD_FLEXIBLE_MODE == DEM
+
+#include "demLibrary/DEMFunctor.h"
+#include "demLibrary/DEMParameters.h"
+#include "demLibrary/DEMParticlePropertiesLibrary.h"
+#include "demLibrary/GranularDEMParticle.h"
+
 #else
 
 #include "molecularDynamicsLibrary/MoleculeLJ.h"
+#include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
 
 #if defined(MD_FLEXIBLE_FUNCTOR_AUTOVEC)
 #include "molecularDynamicsLibrary/LJFunctor.h"
@@ -40,8 +49,6 @@
 
 #endif
 
-#include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
-
 /**
  * Precision used for particle representations. If you want to test other precisions change it here.
  */
@@ -49,11 +56,13 @@ using FloatPrecision = double;
 
 /**
  * Type of the Particles used in md-flexible.
- * Switches between autopas::MoleculeLJ and autopas::MultisiteMoleculeLJ as determined by CMake flag
- * MD_FLEXIBLE_MODE.
+ * Switches between mdLib::MoleculeLJ, mdLib::MultisiteMoleculeLJ, and demLib::GranularDEMParticle as determined by
+ * CMake flag MD_FLEXIBLE_MODE.
  */
 #if MD_FLEXIBLE_MODE == MULTISITE
 using ParticleType = mdLib::MultisiteMoleculeLJ;
+#elif MD_FLEXIBLE_MODE == DEM
+using ParticleType = demLib::GranularDEMParticle;
 #else
 using ParticleType = mdLib::MoleculeLJ;
 #endif
@@ -80,6 +89,16 @@ constexpr bool calcGlobals =
 #endif
 }  // namespace mdFlexibleTypeDefs
 
+#if MD_FLEXIBLE_MODE == DEM
+
+/**
+ * Type of DEMFunctor used in md-flexible.
+ */
+using DEMFunctorType =
+    demLib::DEMFunctor<ParticleType, true, autopas::FunctorN3Modes::Both, false, mdFlexibleTypeDefs::countFLOPs>;
+
+#else
+
 #if defined(MD_FLEXIBLE_FUNCTOR_AUTOVEC)
 /**
  * Type of LJFunctorTypeAutovec used in md-flexible.
@@ -93,7 +112,6 @@ using LJFunctorTypeAutovec = mdLib::LJMultisiteFunctor<ParticleType, true, true,
 using LJFunctorTypeAutovec = mdLib::LJFunctor<ParticleType, true, true, autopas::FunctorN3Modes::Both,
                                               mdFlexibleTypeDefs::calcGlobals, mdFlexibleTypeDefs::countFLOPs>;
 #endif
-
 #endif
 
 #if defined(MD_FLEXIBLE_FUNCTOR_AVX)
@@ -109,7 +127,6 @@ using LJFunctorTypeAutovec = mdLib::LJFunctor<ParticleType, true, true, autopas:
 using LJFunctorTypeAVX = mdLib::LJFunctorAVX<ParticleType, true, true, autopas::FunctorN3Modes::Both,
                                              mdFlexibleTypeDefs::calcGlobals, mdFlexibleTypeDefs::countFLOPs>;
 #endif
-
 #endif
 
 #if defined(MD_FLEXIBLE_FUNCTOR_HWY)
@@ -122,11 +139,9 @@ using LJFunctorTypeAVX = mdLib::LJFunctorAVX<ParticleType, true, true, autopas::
 #if MD_FLEXIBLE_MODE == MULTISITE
 #error "Multi-Site Lennard-Jones Functor does not have HWY support!"
 #else
-
 using LJFunctorTypeHWY = mdLib::LJFunctorHWY<ParticleType, true, true, autopas::FunctorN3Modes::Both,
                                              mdFlexibleTypeDefs::calcGlobals, mdFlexibleTypeDefs::countFLOPs>;
 #endif
-
 #endif
 
 #if defined(MD_FLEXIBLE_FUNCTOR_SVE)
@@ -142,7 +157,6 @@ using LJFunctorTypeHWY = mdLib::LJFunctorHWY<ParticleType, true, true, autopas::
 using LJFunctorTypeSVE = mdLib::LJFunctorSVE<ParticleType, true, true, autopas::FunctorN3Modes::Both,
                                              mdFlexibleTypeDefs::calcGlobals, mdFlexibleTypeDefs::countFLOPs>;
 #endif
-
 #endif
 
 #if defined(MD_FLEXIBLE_FUNCTOR_ATM_AUTOVEC)
@@ -155,6 +169,7 @@ using LJFunctorTypeSVE = mdLib::LJFunctorSVE<ParticleType, true, true, autopas::
 using ATMFunctor = mdLib::AxilrodTellerMutoFunctor<ParticleType, true, autopas::FunctorN3Modes::Both,
                                                    mdFlexibleTypeDefs::calcGlobals, mdFlexibleTypeDefs::countFLOPs>;
 #endif
+#endif
 
 #endif
 
@@ -162,4 +177,8 @@ using ATMFunctor = mdLib::AxilrodTellerMutoFunctor<ParticleType, true, autopas::
  * Type of the Particle Properties Library.
  * Set to the same precision as ParticleType.
  */
+#if MD_FLEXIBLE_MODE == DEM
+using ParticlePropertiesLibraryType = demLib::DEMParticlePropertiesLibrary<FloatPrecision, size_t>;
+#else
 using ParticlePropertiesLibraryType = ParticlePropertiesLibrary<FloatPrecision, size_t>;
+#endif

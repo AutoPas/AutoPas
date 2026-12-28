@@ -26,6 +26,10 @@ RegularGridDecomposition::RegularGridDecomposition(const MDFlexConfig &configura
       _cutoffWidth(configuration.cutoff.value),
       _skinWidth(configuration.verletSkinRadius.value),
       _rebuildFrequency(configuration.verletRebuildFrequency.value),
+#if MD_FLEXIBLE_MODE == DEM
+      _demElasticStiffness(configuration.demElasticStiffness.value),
+      _demNormalViscosity(configuration.demNormalViscosity.value),
+#endif
       _globalBoxMin(configuration.boxMin.value),
       _globalBoxMax(configuration.boxMax.value),
       _boundaryType(configuration.boundaryOption.value),
@@ -44,6 +48,15 @@ RegularGridDecomposition::RegularGridDecomposition(const MDFlexConfig &configura
 
   _decomposition = DomainTools::generateDecomposition(_subdomainCount, configuration.subdivideDimension.value);
 
+#if MD_FLEXIBLE_MODE == DEM
+  // For DEM reflection, a spherical particle interacts with a reflective boundary when its distance to the wall is
+  // smaller than its radius.
+  double maxRadius{0};
+  for (const auto &[_, radius] : configuration.radiusMap.value) {
+    maxRadius = std::max(maxRadius, radius);
+  }
+  _maxReflectiveSkin = maxRadius;
+#else
   // For reflection, we interact particles with their 'mirror' only if it would cause a repulsive force. This occurs
   // only for particles within sixthRootOfTwo * sigma / 2.0 of the boundary. For minimal redundant iterating over
   // particles, we iterate once over particles within the largest possible range where a particle might experience a
@@ -53,6 +66,7 @@ RegularGridDecomposition::RegularGridDecomposition(const MDFlexConfig &configura
     maxSigma = std::max(maxSigma, sigma);
   }
   _maxReflectiveSkin = sixthRootOfTwo * maxSigma / 2.;
+#endif
 
   // initialize _communicator and _domainIndex
   initializeMPICommunicator();
@@ -407,6 +421,19 @@ void RegularGridDecomposition::reflectParticlesAtBoundaries(AutoPasType &autoPas
         const auto position = p->getR();
         const auto distanceToBoundary = std::abs(position[dimensionIndex] - boundaryPosition);
 
+#if MD_FLEXIBLE_MODE == DEM
+        const double radius = particlePropertiesLib.getRadius(p->getTypeId());
+        const double overlap = radius - distanceToBoundary;
+        if (overlap > 0.) {
+          const double wallNormal = isUpper ? -1. : 1.;
+          const double relVelNormal = p->getV()[dimensionIndex] * wallNormal;
+          const double normalForceMag =
+              std::max(0., _demElasticStiffness * overlap - _demNormalViscosity * relVelNormal);
+          std::array<double, 3> force{0., 0., 0.};
+          force[dimensionIndex] = wallNormal * normalForceMag;
+          p->addF(force);
+        }
+#else
         // For single-site molecules, we discard molecules further than sixthRootOfTwo * sigma, and are left only with
         // molecules who will experience repulsion from the boundary.
 
@@ -522,6 +549,7 @@ void RegularGridDecomposition::reflectParticlesAtBoundaries(AutoPasType &autoPas
           }
 #endif
         }
+#endif
       }
     };
 

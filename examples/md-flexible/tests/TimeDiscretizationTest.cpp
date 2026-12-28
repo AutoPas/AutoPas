@@ -25,17 +25,25 @@ void fillWithParticlesAndInit(autopas::AutoPas<ParticleType> &autopasContainer) 
   dummy.setTorque({1., 0., 0.});
   dummy.setAngularVel({1., 0., 0.});
   dummy.setQuaternion({0., 0., 0., 1.});
+#elif MD_FLEXIBLE_MODE == DEM
+  dummy.setTorque({1., -2., 3.});
+  dummy.setAngularVel({1., 0., 0.});
+  dummy.setTemperature(10.);
+  dummy.setHeatFlux(5.);
 #endif
 
   // Use dummy to fill container
   autopas::generators::GridGenerator::fillWithParticles(autopasContainer, {2, 2, 2}, dummy, {1, 1, 1}, {0., 0., 0.});
 }
 
-void initPPL(ParticlePropertiesLibrary<> &PPL) {
+void initPPL(ParticlePropertiesLibraryType &PPL) {
 #if MD_FLEXIBLE_MODE == MULTISITE
   PPL.addSiteType(0, 0.5);
   PPL.addLJParametersToSite(0, 1., 1.);
   PPL.addMolType(0, {0, 0}, {{-0.05, 0, 0}, {0.05, 0, 0}}, {1., 1., 1.});
+#elif MD_FLEXIBLE_MODE == DEM
+  PPL.addSiteType(0, 1.);
+  PPL.addDEMParametersToSite(0, 0.5, 2.0);
 #else
   PPL.addSiteType(0, 1.);
   PPL.addLJParametersToSite(0, 1., 1.);
@@ -49,7 +57,7 @@ void initPPL(ParticlePropertiesLibrary<> &PPL) {
  */
 TEST_F(TimeDiscretizationTest, testCalculateVelocities) {
   const auto autoPas = std::make_shared<autopas::AutoPas<ParticleType>>();
-  const auto PPL = std::make_shared<ParticlePropertiesLibrary<>>(1.0);
+  const auto PPL = std::make_shared<ParticlePropertiesLibraryType>(1.0);
 
   fillWithParticlesAndInit(*autoPas);
   initPPL(*PPL);
@@ -84,7 +92,7 @@ TEST_F(TimeDiscretizationTest, testCalculateVelocities) {
  */
 TEST_F(TimeDiscretizationTest, testCalculatePositions) {
   auto autoPas = std::make_shared<autopas::AutoPas<ParticleType>>();
-  auto PPL = std::make_shared<ParticlePropertiesLibrary<>>(1.0);
+  auto PPL = std::make_shared<ParticlePropertiesLibraryType>(1.0);
 
   fillWithParticlesAndInit(*autoPas);
   initPPL(*PPL);
@@ -118,6 +126,13 @@ TEST_F(TimeDiscretizationTest, testCalculatePositions) {
     EXPECT_EQ(iter->getF()[0], expectedF[0]);
     EXPECT_EQ(iter->getF()[1], expectedF[1]);
     EXPECT_EQ(iter->getF()[2], expectedF[2]);
+#if MD_FLEXIBLE_MODE == DEM
+    // expect torque and heat flux to be reset to zero in DEM mode
+    EXPECT_DOUBLE_EQ(iter->getTorque()[0], 0.);
+    EXPECT_DOUBLE_EQ(iter->getTorque()[1], 0.);
+    EXPECT_DOUBLE_EQ(iter->getTorque()[2], 0.);
+    EXPECT_DOUBLE_EQ(iter->getHeatFlux(), 0.);
+#endif
 
     // expect old force to be the force the particles were initialized with
     EXPECT_DOUBLE_EQ(iter->getOldF()[0], referenceForces[index][0]);
@@ -173,7 +188,7 @@ TEST_F(TimeDiscretizationTest, testCalculateAngularVelocities) {
   using autopas::utils::quaternion::rotatePositionBackwards;
 
   const auto autopasContainer = std::make_shared<autopas::AutoPas<ParticleType>>();
-  const auto PPL = std::make_shared<ParticlePropertiesLibrary<>>(1.0);
+  const auto PPL = std::make_shared<ParticlePropertiesLibraryType>(1.0);
 
   constexpr double deltaT = 0.1;
 
@@ -184,8 +199,8 @@ TEST_F(TimeDiscretizationTest, testCalculateAngularVelocities) {
 
   // Init PPL
   PPL->addSiteType(0, 0.5);
-  PPL->addLJParametersToSite(0, 1, 1);
 #if MD_FLEXIBLE_MODE == MULTISITE
+  PPL->addLJParametersToSite(0, 1, 1);
   const std::array<double, 3> momentOfInertiaM = {5.23606798, 0.76393202, 6.};
   PPL->addMolType(0, {0, 0, 0},
                   {{0.74349607, 1.20300191, 0.}, {0.3249197, -1.37638192, 0.}, {-1.37638192, -0.3249197, 0.}},
@@ -278,7 +293,52 @@ TEST_F(TimeDiscretizationTest, testCalculateAngularVelocities) {
   ++mol;
   EXPECT_FALSE(mol.isValid());
 
+#elif MD_FLEXIBLE_MODE == DEM
+  const double radius0 = 0.5;
+  const double mass0 = 0.5;
+  const double radius1 = 1.2;
+  const double mass1 = 2.0;
+  PPL->addDEMParametersToSite(0, radius0, 1.0);
+  PPL->addSiteType(1, mass1);
+  PPL->addDEMParametersToSite(1, radius1, 2.0);
+  PPL->calculateMixingCoefficients();
+
+  ParticleType p0;
+  p0.setID(0);
+  p0.setTypeId(0);
+  p0.setR({1., 1., 1.});
+  p0.setAngularVel({1., -2., 3.});
+  p0.setTorque({0.2, -0.4, 0.6});
+  autopasContainer->addParticle(p0);
+
+  ParticleType p1;
+  p1.setID(1);
+  p1.setTypeId(1);
+  p1.setR({2., 2., 2.});
+  p1.setAngularVel({0., 0.5, -1.});
+  p1.setTorque({1.5, 0., -3.});
+  autopasContainer->addParticle(p1);
+
+  TimeDiscretization::calculateAngularVelocities(*autopasContainer, *PPL, deltaT);
+
+  const double invI0 = 1. / (0.4 * mass0 * radius0 * radius0);
+  const double invI1 = 1. / (0.4 * mass1 * radius1 * radius1);
+  const std::array<double, 3> expectedAngVel0 = {1. + 0.2 * invI0 * deltaT, -2. - 0.4 * invI0 * deltaT,
+                                                 3. + 0.6 * invI0 * deltaT};
+  const std::array<double, 3> expectedAngVel1 = {0. + 1.5 * invI1 * deltaT, 0.5, -1. - 3. * invI1 * deltaT};
+
+  size_t checkedCount = 0;
+  for (auto iter = autopasContainer->begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
+    const auto &expected = (iter->getID() == 0) ? expectedAngVel0 : expectedAngVel1;
+    EXPECT_NEAR(iter->getAngularVel()[0], expected[0], 1e-14);
+    EXPECT_NEAR(iter->getAngularVel()[1], expected[1], 1e-14);
+    EXPECT_NEAR(iter->getAngularVel()[2], expected[2], 1e-14);
+    ++checkedCount;
+  }
+  EXPECT_EQ(checkedCount, 2ul);
+
 #else
+  PPL->addLJParametersToSite(0, 1, 1);
   PPL->calculateMixingCoefficients();
 
   // add particles
@@ -292,6 +352,70 @@ TEST_F(TimeDiscretizationTest, testCalculateAngularVelocities) {
 
   // try to calculate angular velocity
   EXPECT_ANY_THROW(TimeDiscretization::calculateAngularVelocities(*autopasContainer, *PPL, deltaT););
+#endif
+}
+
+/**
+ * Tests temperature integration for DEM particles via first-order Euler, and verifies that non-DEM modes throw.
+ */
+TEST_F(TimeDiscretizationTest, testCalculateTemperatures) {
+  const auto autopasContainer = std::make_shared<autopas::AutoPas<ParticleType>>();
+  const auto PPL = std::make_shared<ParticlePropertiesLibraryType>(1.0);
+
+  constexpr double deltaT = 0.05;
+
+  autopasContainer->setBoxMin({0., 0., 0.});
+  autopasContainer->setBoxMax({4., 4., 4.});
+  autopasContainer->init();
+
+#if MD_FLEXIBLE_MODE == DEM
+  const double mass0 = 2.0;
+  const double specificHeat0 = 1.5;
+  const double mass1 = 0.5;
+  const double specificHeat1 = 4.0;
+  PPL->addSiteType(0, mass0);
+  PPL->addDEMParametersToSite(0, 0.5, specificHeat0);
+  PPL->addSiteType(1, mass1);
+  PPL->addDEMParametersToSite(1, 0.75, specificHeat1);
+  PPL->calculateMixingCoefficients();
+
+  ParticleType p0;
+  p0.setID(0);
+  p0.setTypeId(0);
+  p0.setR({1., 1., 1.});
+  p0.setTemperature(300.0);
+  p0.setHeatFlux(12.0);
+  autopasContainer->addParticle(p0);
+
+  ParticleType p1;
+  p1.setID(1);
+  p1.setTypeId(1);
+  p1.setR({2., 2., 2.});
+  p1.setTemperature(250.0);
+  p1.setHeatFlux(-6.0);
+  autopasContainer->addParticle(p1);
+
+  TimeDiscretization::calculateTemperatures(*autopasContainer, *PPL, deltaT);
+
+  const double expectedTemp0 = 300.0 + (12.0 / (mass0 * specificHeat0)) * deltaT;
+  const double expectedTemp1 = 250.0 + (-6.0 / (mass1 * specificHeat1)) * deltaT;
+
+  size_t checkedCount = 0;
+  for (auto iter = autopasContainer->begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
+    const double expected = (iter->getID() == 0) ? expectedTemp0 : expectedTemp1;
+    EXPECT_DOUBLE_EQ(iter->getTemperature(), expected);
+    ++checkedCount;
+  }
+  EXPECT_EQ(checkedCount, 2ul);
+#else
+  initPPL(*PPL);
+  ParticleType p;
+  p.setID(0);
+  p.setTypeId(0);
+  p.setR({2., 2., 2.});
+  autopasContainer->addParticle(p);
+
+  EXPECT_ANY_THROW(TimeDiscretization::calculateTemperatures(*autopasContainer, *PPL, deltaT));
 #endif
 }
 
@@ -313,7 +437,7 @@ TEST_F(TimeDiscretizationTest, testCalculateQuaternion) {
   using autopas::utils::quaternion::rotateVectorOfPositions;
 
   const auto autopasContainer = std::make_shared<autopas::AutoPas<ParticleType>>();
-  const auto PPL = std::make_shared<ParticlePropertiesLibrary<>>(1.0);
+  const auto PPL = std::make_shared<ParticlePropertiesLibraryType>(1.0);
 
   constexpr double deltaT = 0.1;
 
@@ -462,7 +586,11 @@ TEST_F(TimeDiscretizationTest, testCalculateQuaternion) {
 
   // Init PPL
   PPL->addSiteType(0, 0.5);
+#if MD_FLEXIBLE_MODE == DEM
+  PPL->addDEMParametersToSite(0, 0.5, 1.0);
+#else
   PPL->addLJParametersToSite(0, 1, 1);
+#endif
   PPL->calculateMixingCoefficients();
 
   // add particle
@@ -485,7 +613,7 @@ TEST_F(TimeDiscretizationTest, testCalculateQuaternion) {
  */
 TEST_F(TimeDiscretizationTest, testFastParticlesCheck) {
   auto autoPas = std::make_shared<autopas::AutoPas<ParticleType>>();
-  auto PPL = std::make_shared<ParticlePropertiesLibrary<>>(1.0);
+  auto PPL = std::make_shared<ParticlePropertiesLibraryType>(1.0);
 
   autoPas->setBoxMin({0., 0., 0.});
   autoPas->setBoxMax({10., 10., 10.});
@@ -500,6 +628,8 @@ TEST_F(TimeDiscretizationTest, testFastParticlesCheck) {
 #if MD_FLEXIBLE_MODE == MULTISITE
   autoPas->addParticle(
       ParticleType({0., 0., 0.}, {0.05, 0., 0.}, {0.7071067811865475, 0.7071067811865475, 0., 0.}, {0., 0., 0.}, 0));
+#elif MD_FLEXIBLE_MODE == DEM
+  autoPas->addParticle(ParticleType({0., 0., 0.}, {0.05, 0., 0.}, {0., 0., 0.}, 0));
 #else
   autoPas->addParticle(ParticleType({0., 0., 0.}, {0.05, 0., 0.}, 0));
 #endif
@@ -527,7 +657,7 @@ TEST_F(TimeDiscretizationTest, testCalculatePositionsWithGravity) {
   autoPas->setVerletSkin(1.0);
   autoPas->init();
 
-  ParticlePropertiesLibrary<> PPL(1.0);
+  ParticlePropertiesLibraryType PPL(1.0);
 #if MD_FLEXIBLE_MODE == MULTISITE
   PPL.addSiteType(0, 1.0);
   PPL.addLJParametersToSite(0, 1., 1.);
@@ -535,6 +665,11 @@ TEST_F(TimeDiscretizationTest, testCalculatePositionsWithGravity) {
   PPL.addLJParametersToSite(1, 1., 1.);
   PPL.addMolType(0, {0}, {{0., 0., 0.}}, {1., 1., 1.});
   PPL.addMolType(1, {1}, {{0., 0., 0.}}, {1., 1., 1.});
+#elif MD_FLEXIBLE_MODE == DEM
+  PPL.addSiteType(0, 1.0);
+  PPL.addDEMParametersToSite(0, 0.5, 1.0);
+  PPL.addSiteType(1, 2.5);
+  PPL.addDEMParametersToSite(1, 0.5, 1.0);
 #else
   PPL.addSiteType(0, 1.0);
   PPL.addLJParametersToSite(0, 1., 1.);

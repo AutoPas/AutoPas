@@ -20,7 +20,8 @@ namespace TimeDiscretization {
  *                      {   velTerm }   {        forceTerm          }
  *
  * In addition, pushes the force stored in the force vector to the old force vector and sets the force vector to the
- * global force plus mass-scaled gravity in preparation for the calculate forces stage.
+ * global force plus mass-scaled gravity in preparation for the calculate forces stage. In DEM mode, also resets
+ * particle torques and heat fluxes to zero.
  *
  * @param autoPasContainer The container for which to update the positions.
  * @param particlePropertiesLibrary The particle properties library for the particles in the container.
@@ -72,7 +73,11 @@ void calculateVelocities(autopas::AutoPas<ParticleType> &autoPasContainer,
 /**
  * Calculate and update the angular velocity for every particle.
  *
- * @note Throws error if md-flexible is compiled without multi-site support.
+ * @note Throws error if md-flexible is compiled without multi-site or DEM support.
+ *
+ * @note If MD_FLEXIBLE_MODE == DEM, computes changes of angular velocities using the first-order Euler
+ * method: w_{n+1} = w_n + delta_t * (q_n / (0.4 * mass * radius^2)). For details, refer to thesis
+ * (https://mediatum.ub.tum.de/doc/1773224/1773224.pdf).
  *
  * @param autoPasContainer
  * @param particlePropertiesLibrary
@@ -81,4 +86,17 @@ void calculateVelocities(autopas::AutoPas<ParticleType> &autoPasContainer,
 void calculateAngularVelocities(autopas::AutoPas<ParticleType> &autoPasContainer,
                                 const ParticlePropertiesLibraryType &particlePropertiesLibrary, const double &deltaT);
 
+/**
+ * Calculate and update the temperature for every particle using the first-order Euler method.
+ *
+ * Specifically: T_{n+1} = T_n + delta_t * (Q_n / (mass * specificHeat))
+ *
+ * @note Throws error if md-flexible is not compiled in DEM mode.
+ *
+ * @param autoPasContainer
+ * @param particlePropertiesLibrary
+ * @param deltaT
+ */
+void calculateTemperatures(autopas::AutoPas<ParticleType> &autoPasContainer,
+                           const ParticlePropertiesLibraryType &particlePropertiesLibrary, const double &deltaT);
 }  // namespace TimeDiscretization

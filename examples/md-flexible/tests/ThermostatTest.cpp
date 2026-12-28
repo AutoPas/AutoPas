@@ -6,6 +6,8 @@
 
 #include "ThermostatTest.h"
 
+#include <gmock/gmock-matchers.h>
+
 #include "autopas/utils/generators/GridGenerator.h"
 #include "src/Thermostat.h"
 

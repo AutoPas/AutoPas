@@ -7,7 +7,7 @@
  * not instantiate this template.
  */
 
-#if defined(MD_FLEXIBLE_FUNCTOR_AUTOVEC)
+#if MD_FLEXIBLE_MODE != DEM && defined(MD_FLEXIBLE_FUNCTOR_AUTOVEC)
 #include "autopas/AutoPasImpl.h"
 #include "src/TypeDefinitions.h"
 

@@ -177,6 +177,17 @@ class RegularGridDecomposition final : public DomainDecomposition {
    * The greatest distance from a reflective boundary at which a particle might experience reflection.
    */
   double _maxReflectiveSkin;
+#if MD_FLEXIBLE_MODE == DEM
+  /**
+   * Elastic stiffness used for DEM reflective wall repulsion.
+   */
+  double _demElasticStiffness;
+
+  /**
+   * Normal viscosity used for DEM reflective wall repulsion.
+   */
+  double _demNormalViscosity;
+#endif
   /**
    * The minimum coordinates of the global domain.
    */

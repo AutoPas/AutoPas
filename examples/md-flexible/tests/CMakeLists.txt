@@ -33,11 +33,14 @@ target_include_directories(
     PUBLIC ${PROJECT_SOURCE_DIR}/tests/testingHelpers ${PROJECT_SOURCE_DIR}/tests/testAutopas ${PROJECT_SOURCE_DIR}/examples/md-flexible
 )
 
+string(TOLOWER "${MD_FLEXIBLE_MODE}" MD_FLEXIBLE_MODE_lower)
+
 target_link_libraries(
   mdFlexTests
   PUBLIC
     autopas
-    molecularDynamicsLibrary
+    $<$<STREQUAL:${MD_FLEXIBLE_MODE_lower},dem>:demLibrary>
+    $<$<NOT:$<STREQUAL:${MD_FLEXIBLE_MODE_lower},dem>>:molecularDynamicsLibrary>
     gmock
     yaml-cpp
     ${ALL_LIB} 

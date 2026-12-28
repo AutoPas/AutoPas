@@ -181,7 +181,7 @@ TEST_F(MDFlexConfigTest, correctSiteParsing) {
  */
 TEST_F(MDFlexConfigTest, correctMolParsing) {
   // Skip test if not compiled for multi-site molecules.
-#if not MD_FLEXIBLE_MODE == MULTISITE
+#if MD_FLEXIBLE_MODE != MULTISITE
   GTEST_SKIP() << "correctMolParsing: Skipping as multi-site not compiled";
 #endif
 

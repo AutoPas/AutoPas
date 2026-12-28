@@ -27,6 +27,12 @@ auto MixedBoundaryConditionTest::setUpExpectations(
                                  const bool isUpper) {
     const auto distanceToBoundary = isUpper ? boxMax[dimensionOfBoundary] - position[dimensionOfBoundary]
                                             : position[dimensionOfBoundary] - boxMin[dimensionOfBoundary];
+#if MD_FLEXIBLE_MODE == DEM
+    const double radius = sigma * 0.5;
+    const double overlap = radius - distanceToBoundary;
+    const double elasticStiffness = 100.;
+    return (overlap > 0.) ? elasticStiffness * overlap * (isUpper ? -1. : 1.) : 0.;
+#else
     const auto distanceToMirrorParticle = distanceToBoundary * 2.;
     const auto distanceSquared = distanceToMirrorParticle * distanceToMirrorParticle;
 
@@ -39,6 +45,7 @@ auto MixedBoundaryConditionTest::setUpExpectations(
     const auto force = ljForceFactor * distanceToMirrorParticle * (isUpper ? -1. : 1.);
 
     return force;
+#endif
   };
 
   for (size_t id = 0; id < particlePositions.size(); ++id) {
@@ -66,11 +73,19 @@ auto MixedBoundaryConditionTest::setUpExpectations(
           break;
         case ::options::BoundaryTypeOption::reflective:
           // if near a reflective boundary, we expect a repulsive force from reflection
+#if MD_FLEXIBLE_MODE == DEM
+          if (particlePositions[id][dim] < boxMin[dim] + sigma * 0.5) {
+            expectedForces[id][dim] = forceFromReflection(particlePositions[id], (int)dim, false);
+          } else if (particlePositions[id][dim] > boxMax[dim] - sigma * 0.5) {
+            expectedForces[id][dim] = forceFromReflection(particlePositions[id], (int)dim, true);
+          }
+#else
           if (particlePositions[id][dim] < boxMin[dim] + sixthRootOfTwo * sigma / 2.) {
             expectedForces[id][dim] = forceFromReflection(particlePositions[id], (int)dim, false);
           } else if (particlePositions[id][dim] > boxMax[dim] - sixthRootOfTwo * sigma / 2.) {
             expectedForces[id][dim] = forceFromReflection(particlePositions[id], (int)dim, true);
           }
+#endif
           break;
         case ::options::BoundaryTypeOption::none:
           break;
@@ -95,13 +110,21 @@ void MixedBoundaryConditionTest::testFunction(const std::vector<std::array<doubl
   config.epsilonMap.value.clear();
   config.sigmaMap.value.clear();
   config.massMap.value.clear();
+  config.radiusMap.value.clear();
+  config.specificHeatMap.value.clear();
   config.boxMin.value = {0., 0., 0.};
   config.boxMax.value = {5., 5., 5.};
   config.cutoff.value = cutoff;
   config.subdivideDimension.value = {true, true, true};
   config.boundaryOption.value = boundaryConditions;
   config.addSiteType(0, 1.);
+#if MD_FLEXIBLE_MODE == DEM
+  config.demElasticStiffness.value = 100.;
+  config.demNormalViscosity.value = 0.;
+  config.addDEMParametersToSite(0, sigma * 0.5, 1.);
+#else
   config.addLJParametersToSite(0, 1., sigma);
+#endif
 
   const std::array<double, 3> boxLength = config.boxMax.value - config.boxMin.value;
   RegularGridDecomposition domainDecomposition(config);
@@ -115,9 +138,13 @@ void MixedBoundaryConditionTest::testFunction(const std::vector<std::array<doubl
   autoPasContainer->init();
 
   particlePropertiesLibrary->addSiteType(0, 1.);
+#if MD_FLEXIBLE_MODE == DEM
+  particlePropertiesLibrary->addDEMParametersToSite(0, sigma * 0.5, 1.);
+#else
   particlePropertiesLibrary->addLJParametersToSite(0, 1., sigma);
 #if MD_FLEXIBLE_MODE == MULTISITE
   particlePropertiesLibrary->addMolType(0, {0}, {{0., 0., 0.}}, {1., 1., 1.});
+#endif
 #endif
   particlePropertiesLibrary->calculateMixingCoefficients();
 
