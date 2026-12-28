@@ -26,17 +26,46 @@
 
 namespace {
 
+/**
+ * Production SensorInterface adapter forwarding calls to autopas::utils::EnergySensor.
+ */
 class RealEnergySensor final : public NodeEnergyTracker::SensorInterface {
  public:
+  /**
+   * Construct a RealEnergySensor wrapping an autopas::utils::EnergySensor.
+   * @param option Hardware energy sensor backend to use (e.g., RAPL or LIKWID).
+   */
   explicit RealEnergySensor(autopas::EnergySensorOption option) : _sensor(option) {}
 
+  /**
+   * @copydoc NodeEnergyTracker::SensorInterface::init()
+   */
   bool init(bool required) override { return _sensor.init(required); }
+
+  /**
+   * @copydoc NodeEnergyTracker::SensorInterface::startMeasurement()
+   */
   bool startMeasurement() override { return _sensor.startMeasurement(); }
+
+  /**
+   * @copydoc NodeEnergyTracker::SensorInterface::poll()
+   */
   bool poll() override { return _sensor.poll(); }
+
+  /**
+   * @copydoc NodeEnergyTracker::SensorInterface::endMeasurement()
+   */
   bool endMeasurement() override { return _sensor.endMeasurement(); }
+
+  /**
+   * @copydoc NodeEnergyTracker::SensorInterface::getJoules()
+   */
   [[nodiscard]] double getJoules() const override { return _sensor.getJoules(); }
 
  private:
+  /**
+   * Underlying AutoPas EnergySensor instance.
+   */
   autopas::utils::EnergySensor _sensor;
 };
 

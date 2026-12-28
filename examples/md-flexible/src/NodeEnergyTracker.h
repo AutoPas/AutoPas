@@ -29,8 +29,17 @@ class NodeEnergyTracker {
    * Aggregated energy measurement summary across the MPI communicator.
    */
   struct EnergySummary {
+    /**
+     * Sum of energy consumed across all active leaders, in Joules.
+     */
     double totalJoules{0.0};
+    /**
+     * Number of elected leaders with an active, valid energy measurement.
+     */
     int numActiveNodes{0};
+    /**
+     * Total number of elected energy leaders across the communicator.
+     */
     int numNodeLeaders{0};
 
     /**
@@ -47,14 +56,46 @@ class NodeEnergyTracker {
    */
   class SensorInterface {
    public:
+    /**
+     * Virtual destructor.
+     */
     virtual ~SensorInterface() = default;
+
+    /**
+     * Initialize the underlying energy sensor.
+     * @param required Whether initialization failure should be treated as fatal.
+     * @return true if the sensor was initialized successfully, false otherwise.
+     */
     virtual bool init(bool required) = 0;
+
+    /**
+     * Start an energy measurement interval.
+     * @return true if the measurement was started successfully, false otherwise.
+     */
     virtual bool startMeasurement() = 0;
+
+    /**
+     * Poll the underlying hardware counters to handle counter wrap-around.
+     * @return true if the poll succeeded, false otherwise.
+     */
     virtual bool poll() = 0;
+
+    /**
+     * End the current energy measurement interval.
+     * @return true if the measurement ended successfully, false otherwise.
+     */
     virtual bool endMeasurement() = 0;
+
+    /**
+     * Return the energy consumed between startMeasurement() and endMeasurement().
+     * @return Energy consumed in Joules, or -1.0 if unavailable.
+     */
     [[nodiscard]] virtual double getJoules() const = 0;
   };
 
+  /**
+   * Factory callable used to create a SensorInterface instance on elected leaders.
+   */
   using SensorFactory = std::function<std::unique_ptr<SensorInterface>()>;
 
   /**
@@ -152,11 +193,32 @@ class NodeEnergyTracker {
   [[nodiscard]] bool isMeasurementActive() const { return _energyMeasurementActive; }
 
  private:
+  /**
+   * MPI communicator spanning all participating ranks.
+   */
   autopas::AutoPas_MPI_Comm _comm;
+  /**
+   * Calling rank within _comm.
+   */
   int _rank{0};
+  /**
+   * Whether this rank was elected as an energy measurement leader.
+   */
   bool _isNodeLeader{false};
+  /**
+   * Whether energy measurement is currently active on this rank.
+   */
   bool _energyMeasurementActive{false};
+  /**
+   * Minimum interval between periodic counter wrap-around polls.
+   */
   std::chrono::seconds _pollInterval{30};
+  /**
+   * Timestamp of the last startMeasurement() or poll() call.
+   */
   std::chrono::steady_clock::time_point _lastPollTime{};
+  /**
+   * Owned energy sensor instance (non-null only on active leaders).
+   */
   std::unique_ptr<SensorInterface> _sensor;
 };
