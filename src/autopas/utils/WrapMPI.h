@@ -647,8 +647,8 @@ inline int AutoPas_MPI_Comm_split(AutoPas_MPI_Comm old_communicator, int color, 
  * @param new_communicator: pointer to new communicator
  * @return MPI error value
  */
-inline int AutoPas_MPI_Comm_split_type(AutoPas_MPI_Comm old_communicator, int split_type, int key, AutoPas_MPI_Info info,
-                                       AutoPas_MPI_Comm *new_communicator);
+inline int AutoPas_MPI_Comm_split_type(AutoPas_MPI_Comm old_communicator, int split_type, int key,
+                                       AutoPas_MPI_Info info, AutoPas_MPI_Comm *new_communicator);
 
 #if defined(AUTOPAS_INCLUDE_MPI)
 
@@ -973,8 +973,8 @@ inline int AutoPas_MPI_Comm_split(AutoPas_MPI_Comm old_communicator, int color, 
   return AUTOPAS_MPI_SUCCESS;
 }
 
-inline int AutoPas_MPI_Comm_split_type(AutoPas_MPI_Comm old_communicator, int split_type, int key, AutoPas_MPI_Info info,
-                                       AutoPas_MPI_Comm *new_communicator) {
+inline int AutoPas_MPI_Comm_split_type(AutoPas_MPI_Comm old_communicator, int split_type, int key,
+                                       AutoPas_MPI_Info info, AutoPas_MPI_Comm *new_communicator) {
   *new_communicator = old_communicator;
   return AUTOPAS_MPI_SUCCESS;
 }

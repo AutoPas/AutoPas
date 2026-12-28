@@ -23,7 +23,7 @@ class EnergySensor {
    * Constructor for energy sensor. Takes @param sensor as possible energy sensors to use.
    * Causes a runtime error if the specified sensor is not available with pmt module used in AutoPas.
    * Currently, pmt in AutoPas can only be compiled with rapl and likwid.
-   * Rapl sensor is the default sensor option. And it is currently forced to be compiled always.
+   * RAPL is the default sensor option and is forced to compile whenever AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON.
    */
   EnergySensor(EnergySensorOption sensor);
 

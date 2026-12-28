@@ -6,16 +6,15 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <tuple>
 #include <type_traits>
 #include <utility>
 
-#include "autopas/containers/CompatibleLoadEstimators.h"
-#include "autopas/containers/CompatibleTraversals.h"
-#include "autopas/containers/CompatibleVectorizationPattern.h"
 #include "autopas/options/ContainerOption.h"
 #include "autopas/options/DataLayoutOption.h"
+#include "autopas/options/InteractionTypeOption.h"
 #include "autopas/options/LoadEstimatorOption.h"
 #include "autopas/options/Newton3Option.h"
 #include "autopas/options/TraversalOption.h"
@@ -32,19 +31,20 @@ class Configuration {
   /**
    * Constructor
    * @param _container
+   * @param _cellSizeFactor
    * @param _traversal
    * @param _loadEstimator
    * @param _dataLayout
    * @param _newton3
-   * @param _cellSizeFactor
    * @param _interactionType
    * @param _vecPattern
    *
    * @note needs constexpr (hence inline) constructor to be a literal.
    */
-  constexpr Configuration(ContainerOption _container, double _cellSizeFactor, TraversalOption _traversal,
-                          LoadEstimatorOption _loadEstimator, DataLayoutOption _dataLayout, Newton3Option _newton3,
-                          InteractionTypeOption _interactionType, VectorizationPatternOption _vecPattern)
+  constexpr Configuration(const ContainerOption _container, const double _cellSizeFactor,
+                          const TraversalOption _traversal, const LoadEstimatorOption _loadEstimator,
+                          const DataLayoutOption _dataLayout, const Newton3Option _newton3,
+                          const InteractionTypeOption _interactionType, const VectorizationPatternOption _vecPattern)
       : container(_container),
         traversal(_traversal),
         vecPattern(_vecPattern),
@@ -59,7 +59,14 @@ class Configuration {
    * @note needs constexpr (hence inline) constructor to be a literal.
    */
   constexpr Configuration()
-      : container(), traversal(), loadEstimator(), dataLayout(), newton3(), cellSizeFactor(-1.), interactionType() {}
+      : container(),
+        traversal(),
+        vecPattern(),
+        loadEstimator(),
+        dataLayout(),
+        newton3(),
+        cellSizeFactor(-1.),
+        interactionType() {}
 
   /**
    * Returns string representation in JSON style of the configuration object.
@@ -73,23 +80,7 @@ class Configuration {
    * @param forParameterizedTestName if true, creates a string representation that is safe for use as a test name.
    * @return Short string representation.
    */
-  [[nodiscard]] std::string toShortString(bool fixedLength = true, bool forParameterizedTestName = false) const {
-    const std::string delimiter = forParameterizedTestName ? "_" : " , ";
-    auto result = (forParameterizedTestName ? "" : "{") + interactionType.to_string() + delimiter +
-                  container.to_string(fixedLength) + delimiter + std::to_string(cellSizeFactor) + delimiter +
-                  traversal.to_string(fixedLength) + delimiter + loadEstimator.to_string(fixedLength) + delimiter +
-                  dataLayout.to_string(fixedLength) + delimiter + newton3.to_string(fixedLength) + delimiter +
-                  vecPattern.to_string(fixedLength) + (forParameterizedTestName ? "" : "}");
-
-    // For parameterized test names, no punctuation is allowed except "_"
-    if (forParameterizedTestName) {
-      std::ranges::replace(result, '.', '_');
-      std::ranges::replace(result, '-', '_');
-      std::ranges::replace(result, '/', '_');
-    }
-
-    return result;
-  }
+  [[nodiscard]] std::string toShortString(bool fixedLength = true, bool forParameterizedTestName = false) const;
 
   /**
    * Generate a csv header containing all keys from the toString() method.

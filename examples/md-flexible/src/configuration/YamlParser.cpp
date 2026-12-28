@@ -942,14 +942,14 @@ bool MDFlexParser::YamlParser::parseYamlFile(MDFlexConfig &config) {
           loadBalancerString = "ALL";
         }
 
-        const auto parsedOptions = LoadBalancerOption::parseOptions(loadBalancerString);
+        const auto parsedOptions = options::LoadBalancerOption::parseOptions(loadBalancerString);
         if (parsedOptions.empty()) {
           throw std::runtime_error("No valid load balancer option found!");
         }
         config.loadBalancer.value = *parsedOptions.begin();
 
 #ifndef MD_FLEXIBLE_ENABLE_ALLLBL
-        if (config.loadBalancer.value == LoadBalancerOption::all) {
+        if (config.loadBalancer.value == options::LoadBalancerOption::all) {
           errors.push_back(makeErrorMsg(mark, key,
                                         "The input file requests ALL but md-flexible was not compiled with ALL.",
                                         expected, description));

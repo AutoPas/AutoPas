@@ -5,8 +5,6 @@
  */
 #include "RegularGridDecompositionTest.h"
 
-#include "src/NodeEnergyTracker.h"
-
 #include <gmock/gmock-matchers.h>
 
 #include <algorithm>
@@ -14,6 +12,7 @@
 #include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/WrapMPI.h"
 #include "autopas/utils/WrapOpenMP.h"
+#include "src/NodeEnergyTracker.h"
 #include "src/TypeDefinitions.h"
 #include "src/configuration/MDFlexConfig.h"
 #include "src/domainDecomposition/DomainTools.h"

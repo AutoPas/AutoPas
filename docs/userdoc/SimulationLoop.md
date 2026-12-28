@@ -26,7 +26,7 @@ while (needsMoreIterations()) {
                                                 // on particles inside (periodic boundaries, MPI rank interfaces, ...)
 
    // 2. Particle Interactions
-   YourFunctor functor();                       // User code
+   YourFunctor functor{cutoff};                 // User code
    autopas->computeInteractions(&functor);      // Tuning and parallelization happen here
 
    // 3. Your science goes here.
@@ -39,11 +39,11 @@ while (needsMoreIterations()) {
 This step is highly user-dependent.
 Based on the simulation at hand, particles move due to the result of interaction forces or forces coming from the simulation model.
 Nevertheless, positions are usually updated through regular AutoPas iterators
-(see [`Iterators.md`](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/Iterators.md) for details):
+(see [Iterating Through Particles](Iterators.md) for details):
 ```c++
 void updatePositions() {
-   for (auto &p : autopas) {
-      p.setR(calculateNewPosition(p);
+   for (auto &p : *autopas) {
+      p.setR(calculateNewPosition(p));
    }
 }
 ```
@@ -53,7 +53,7 @@ void updatePositions() {
 auto emigrants = autopas->updateContainer();
 ```
 This method has to be called in every iteration after particles are moved.
-It achieves three things (see [`ContainerInterfaceModel.md`](https://github.com/AutoPas/AutoPas/blob/master/docs/userdoc/ContainerInterfaceModel.md) for more details):
+It achieves three things (see [Container Interface Model](ContainerInterfaceModel.md) for more details):
   - Internal data structures are updated if necessary.
   - Halo particles are (marked as) deleted.
   - Particles leaving the bounding box of the container are (marked as) deleted and returned as emigrants.
@@ -72,18 +72,33 @@ Examples of this could be:
 
 ### 2. Particle Interaction
 ```c++
-YourFunctor functor();
+YourFunctor functor{cutoff};
 autopas->computeInteractions(&functor);
 ```
 Apply your custom force interaction via one or several functors.
 This step triggers the tuning.
 It internally applies OpenMP parallelization, so do not use it in other thread-parallel environments.
 
+#### Combined Pairwise and Triwise Interactions
+If your simulation combines two-body (pairwise) and three-body (triwise) potentials, enable both interaction types before `init()` and invoke `computeInteractions()` consecutively within the same timestep:
+```c++
+// During setup (before autopas->init()):
+autopas->setAllowedInteractionTypeOptions(
+    {autopas::InteractionTypeOption::pairwise, autopas::InteractionTypeOption::triwise});
+
+// In step 2 of the simulation loop:
+PairwiseForceFunctor pairwiseFunctor{cutoff};
+TriwiseForceFunctor triwiseFunctor{cutoff};
+autopas->computeInteractions(&pairwiseFunctor);
+autopas->computeInteractions(&triwiseFunctor);
+```
+The internal `TuningManager` tunes both interaction types and selects a combined configuration pair that accounts for container-switching rebuild costs (comparing each tuner's optimum with shared container/cell-size-factor candidates; see [AutoTuning](AutoTuning.md#multiple-interaction-types)).
+
 ### 3. Measurements
 This part encompasses everything else, like sampling particle data, computing macroscopic properties, statistical analysis, ...
-For performance reasons, it might be advisable to not do any pairwise particle measurements here, like, for example, pairwise distances for a radial distribution function.
-Such `O(N^2)` operations are better handled within or as a separate functor in step 2.
+For performance reasons, it might be advisable to not do any pairwise or triwise particle measurements here, like, for example, pairwise distances for a radial distribution function.
+Such `O(N^2)` or `O(N^3)` operations are better handled within or as a separate functor in step 2.
 
 ## Related Files and Folders
-- AutoPasDecl.h
-- Simulation.cpp
+- `src/autopas/AutoPasDecl.h`
+- `examples/md-flexible/src/Simulation.cpp`
