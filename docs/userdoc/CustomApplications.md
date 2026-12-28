@@ -78,7 +78,7 @@ There exist some caveats that have to be considered when using multiple functors
   ```
   Otherwise, the algorithm selection might choose a configuration with Newton3 and fail to apply the functor that does not support it.
 * If you have `n` functors within one iteration and update the particle position only at the end or start of the iteration,
-  the Verlet rebuild interval, and the number of collected samples have to be a multiple of `n`.
+  the Verlet rebuild interval (when using static or standard dynamic rebuilding; ignored in `FPB` mode, where remainder traversal times are accumulated across all `computeInteractions()` calls in the iteration), and the number of collected samples have to be a multiple of `n`.
 * Functors must be marked as (not) relevant for tuning by specifying `Functor::isRelevantForTuning()`.
   Functors marked as relevant should have a near-identical performance profile, otherwise, the sampling of configurations will be distorted.
   It is recommended, to only mark the most expensive functor as relevant.

@@ -76,7 +76,7 @@ class RepulsiveFunctor : public autopas::PairwiseFunctor<Particle, RepulsiveFunc
 
   void AoSFunctor(Particle &i, Particle &j, bool newton3) override {
     using namespace autopas::utils::ArrayMath::literals;
-    if (i.getOwnershipState() == autopas::OwnershipState::dummy ||)
+    if (i.getOwnershipState() == autopas::OwnershipState::dummy ||
         j.getOwnershipState() == autopas::OwnershipState::dummy) {
       return;
     }

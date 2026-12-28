@@ -21,7 +21,7 @@ Welcome to the AutoPas user documentation. AutoPas is a C++20 node-level library
 
 *These pages document internal design details and testing workflows useful when contributing to AutoPas or debugging advanced setups:*
 
-- **[Container Interface Model](ContainerInterfaceModel.md):** Internal Verlet-like update model, static vs. dynamic rebuilding, `LogicHandler` buffers, and halo reinsertion.
+- **[Container Interface Model](ContainerInterfaceModel.md):** Internal Verlet-like update model, static vs. standard dynamic vs. FPB rebuilding, `LogicHandler` buffers, and halo reinsertion.
 - **[Particle Ownership Model](ParticleOwnershipModel.md):** `owned`, `halo`, and `dummy` particle states and enforcement rules.
 - **[Testing](Testing.md):** Running and debugging GTest / MPI / example test suites and generating coverage reports.
 

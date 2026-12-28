@@ -39,7 +39,7 @@ See [Building AutoPas](Building.md) for detailed explanations of compiler select
 | `AUTOPAS_USE_AUTOVEC` | `ON` | Enable SIMD vectorization (`PUBLIC`). Setting `OFF` passes `-fno-tree-vectorize` / `-fno-vectorize` / `-no-vec` to AutoPas and linking targets. |
 | `AUTOPAS_TARGET_ARCH` | `native` *(standalone)* / `""` *(embedded/cross)* | Value for `-march=<arch>` added `PUBLIC` when `AUTOPAS_USE_AUTOVEC=ON` (e.g., `native`, `x86-64-v3`, `sapphirerapids`). Empty leaves `-march` to the toolchain or `CMAKE_CXX_FLAGS`. |
 | `AUTOPAS_ENABLE_FAST_MATH` | `OFF` | Pass `-ffast-math` (GCC/Clang) or relax Intel FP model for extra auto-vectorization. **Warning:** may cause numerical issues or particle loss; use with care. |
-| `AUTOPAS_ENABLE_DYNAMIC_CONTAINERS` | `ON` | Enable dynamic neighbor-list rebuilding based on particle displacement (`verletSkin / 2`). See [Container Interface Model](ContainerInterfaceModel.md#dynamic-rebuilding). |
+| `AUTOPAS_ENABLE_DYNAMIC_CONTAINERS` | `ON` | Dynamic neighbor-list rebuilding mode: `OFF` (static fixed-interval rebuilding), `ON` (standard dynamic rebuilding on displacement `>= verletSkin / 2` or fixed interval), or `FPB` (dynamic rebuilding with Fast Particles Buffer, ignoring `verletRebuildFrequency` for rebuilds). See [Container Interface Model](ContainerInterfaceModel.md#dynamic-rebuilding). |
 | `AUTOPAS_ENABLE_RULES_BASED_AND_FUZZY_TUNING` | `OFF` | Enable `rule-based-tuning` and `fuzzy-tuning` strategies (compiles/links `antlr4cpp`). See [Building AutoPas](Building.md#rules-based-tuning-fuzzy-tuning). |
 | `AUTOPAS_ENABLE_ENERGY_MEASUREMENTS` | `OFF` | Enable energy measurement and tuning via PMT (Linux). See [Building AutoPas](Building.md#energy-measurements-and-tuning). |
 | `PMT_BUILD_RAPL` | `ON` *(when energy enabled)* | Build Intel RAPL energy sensor backend (forced `ON` when `AUTOPAS_ENABLE_ENERGY_MEASUREMENTS=ON`). |
@@ -56,7 +56,7 @@ See [Logging](Logging.md) for details on each logger's output format.
 | `AUTOPAS_MIN_LOG_LVL` | `INFO` | Finest `AutoPasLog` level compiled in (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `CRITICAL`, `OFF`). Recompile with `DEBUG` or `TRACE` to see finer runtime logs. |
 | `AUTOPAS_COLORED_LOGGING` | `OFF` | Print ANSI-colored log output (`cout`/`cerr`). |
 | `AUTOPAS_LOG_ALL` | `OFF` | Convenience flag enabling all six CSV loggers below simultaneously. |
-| `AUTOPAS_LOG_ITERATIONS` | `OFF` | Enable `IterationLogger` (per-iteration config, rebuild/traversal timings, optional energy). |
+| `AUTOPAS_LOG_ITERATIONS` | `OFF` | Enable `IterationLogger` (per-iteration config, rebuild/traversal timings, optional FPB buffer/prediction metrics, and optional energy). |
 | `AUTOPAS_LOG_TUNINGDATA` | `OFF` | Enable `TuningDataLogger` (raw tuning samples and smoothed evidence). |
 | `AUTOPAS_LOG_TUNINGRESULTS` | `OFF` | Enable `TuningResultLogger` (selected optimum per tuning phase). |
 | `AUTOPAS_LOG_PREDICTIONS` | `OFF` | Enable `PredictionLogger` (predictions from `predictive-tuning`). |
