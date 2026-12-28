@@ -74,6 +74,7 @@ jobs:
           # 5:   MPI
           # 6:   Multisite (as AVX + HWY functors not yet supported, compile md-flexible with AutoVec)
           # 7:   Multisite + MPI (as AVX + HWY functors not yet supported, compile md-flexible with AutoVec)
+          # 8:   DEM (Discrete Element Method mode)
           read -r -d '' full_matrix << EOM || true
           [
             { "name": "Clang-Debug-CompileOnly", "container": "autopas-build-clang", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Debug", "omp": "ON", "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "ompThreads": 2, "oversubscription": 1 },
@@ -82,7 +83,8 @@ jobs:
             { "name": "GCC-Release-OMP", "container": "autopas-build-gcc",    "cc": "gcc",   "cxx": "g++",     "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON",  "site": "singlesite", "ompThreads": 2, "oversubscription": 1 },
             { "name": "MPI-Release-OMP-ASan", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "OFF", "avx": "ON", "hwy": "ON", "site": "singlesite", "ompThreads": 2, "oversubscription": 1 },
             { "name": "Clang-OMP-TSan-MultiSite", "container": "autopas-build-archer", "cc": "clang", "cxx": "clang++", "builder": "Ninja", "mode": "Release", "omp": "ON",  "asan": "OFF", "tsan": "ON", "autovec": "ON",  "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 2 },
-            { "name": "MPI-MultiSite", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "ON", "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 1 }
+            { "name": "MPI-MultiSite", "container": "autopas-build-gcc", "cc": "mpicc", "cxx": "mpic++",  "builder": "Unix Makefiles", "mode": "Release", "omp": "ON",  "asan": "ON",  "tsan": "OFF", "autovec": "ON", "avx": "OFF", "hwy": "OFF", "site": "multisite", "ompThreads": 2, "oversubscription": 1 },
+            { "name": "GCC-Release-OMP-DEM", "container": "autopas-build-gcc", "cc": "gcc", "cxx": "g++", "builder": "Unix Makefiles", "mode": "Release", "omp": "ON", "asan": "OFF", "tsan": "OFF", "autovec": "OFF", "avx": "OFF", "hwy": "OFF", "site": "dem", "ompThreads": 2, "oversubscription": 1 }
           ]
           EOM
 
@@ -213,12 +215,18 @@ jobs:
         exclude:
           # Exclude debug builds
           - config: { mode: "Debug" }
-          # Exclude multisite tests (to later be re-added for some configurations)
+          # Exclude multisite and DEM tests from split parts 2-4
           - config: { site: "multisite" }
             part: 2
           - config: { site: "multisite" }
             part: 3
           - config: { site: "multisite" }
+            part: 4
+          - config: { site: "dem" }
+            part: 2
+          - config: { site: "dem" }
+            part: 3
+          - config: { site: "dem" }
             part: 4
           # Exclude MPI configuration from part 2, as there are not many tests and so don't need to be split
           - config: { cc: "mpicc" }
@@ -295,6 +303,15 @@ jobs:
              fi
              cd ../examples/md-flexible
              ctest --output-on-failure --build-config mdFlexTests
+          fi
+
+          # --- CASE 3: DEM ---
+          if [[ "${{ matrix.config.site }}" == 'dem' ]]; then
+            cd applicationLibrary
+            ctest --output-on-failure --tests-regex 'demLibTests' -j ${numParallelTests}
+            cd ../examples/md-flexible
+            ctest --output-on-failure --build-config mdFlexTests -j ${numParallelTests}
+            ctest --output-on-failure --build-config checkExamples --label-regex checkExamples -j ${numParallelTests}
           fi
 
   macOSJob:

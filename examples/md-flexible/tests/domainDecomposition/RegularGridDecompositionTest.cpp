@@ -180,6 +180,8 @@ TEST_P(RegularGridDecompositionTest, testExchangeHaloParticles) {
     for (const auto &pos : particlePositions) {
 #if MD_FLEXIBLE_MODE == MULTISITE
       ParticleType particle(pos, {0., 0., 0.}, {0.7071067811865475, 0.7071067811865475, 0., 0.}, {0., 0., 0.}, id++);
+#elif MD_FLEXIBLE_MODE == DEM
+      ParticleType particle(pos, {0., 0., 0.}, {0., 0., 0.}, id++);
 #else
       ParticleType particle(pos, {0., 0., 0.}, id++);
 #endif
@@ -252,6 +254,8 @@ TEST_F(RegularGridDecompositionTest, testExchangeMigratingParticles) {
 #if MD_FLEXIBLE_MODE == MULTISITE
       ParticleType p(domainDecomposition->getLocalBoxMin(), {0., 0., 0.},
                      {0.7071067811865475, 0.7071067811865475, 0., 0.}, {0., 0., 0.}, id++);
+#elif MD_FLEXIBLE_MODE == DEM
+      ParticleType p(domainDecomposition->getLocalBoxMin(), {0., 0., 0.}, {0., 0., 0.}, id++);
 #else
       ParticleType p(domainDecomposition->getLocalBoxMin(), {0., 0., 0.}, id++);
 #endif
@@ -322,6 +326,8 @@ TEST_F(RegularGridDecompositionTest, testExchangeHaloParticlesParallelAndBufferR
           const std::array<double, 3> pos{1.25 + 2.5 * x, 1.25 + 2.5 * y, 1.25 + 2.5 * z};
 #if MD_FLEXIBLE_MODE == MULTISITE
           ParticleType p(pos, {0., 0., 0.}, {0.7071067811865475, 0.7071067811865475, 0., 0.}, {0., 0., 0.}, id++);
+#elif MD_FLEXIBLE_MODE == DEM
+          ParticleType p(pos, {0., 0., 0.}, {0., 0., 0.}, id++);
 #else
           ParticleType p(pos, {0., 0., 0.}, id++);
 #endif
@@ -373,6 +379,8 @@ TEST_F(RegularGridDecompositionTest, testExchangeHaloParticlesParallelAndBufferR
                                             cz + (cz < 5.0 ? offset : -offset)};
 #if MD_FLEXIBLE_MODE == MULTISITE
             ParticleType p(pos, {0., 0., 0.}, {0.7071067811865475, 0.7071067811865475, 0., 0.}, {0., 0., 0.}, nextId++);
+#elif MD_FLEXIBLE_MODE == DEM
+            ParticleType p(pos, {0., 0., 0.}, {0., 0., 0.}, nextId++);
 #else
             ParticleType p(pos, {0., 0., 0.}, nextId++);
 #endif
@@ -432,6 +440,8 @@ TEST_F(RegularGridDecompositionTest, testReflectParticlesAtBoundariesParallel) {
     config.epsilonMap.value.clear();
     config.sigmaMap.value.clear();
     config.massMap.value.clear();
+    config.radiusMap.value.clear();
+    config.specificHeatMap.value.clear();
     config.boxMin.value = {0., 0., 0.};
     config.boxMax.value = {5., 5., 5.};
     config.cutoff.value = 1.0;
@@ -441,7 +451,11 @@ TEST_F(RegularGridDecompositionTest, testReflectParticlesAtBoundariesParallel) {
     config.boundaryOption.value = {options::BoundaryTypeOption::reflective, options::BoundaryTypeOption::reflective,
                                    options::BoundaryTypeOption::reflective};
     config.addSiteType(0, 1.0);
+#if MD_FLEXIBLE_MODE == DEM
+    config.addDEMParametersToSite(0, 0.5, 1.0);
+#else
     config.addLJParametersToSite(0, 1.0, 1.0);
+#endif
 
     auto decomp = std::make_shared<RegularGridDecomposition>(config);
     auto container = std::make_shared<autopas::AutoPas<ParticleType>>();
@@ -456,13 +470,18 @@ TEST_F(RegularGridDecompositionTest, testReflectParticlesAtBoundariesParallel) {
 
     auto ppl = std::make_shared<ParticlePropertiesLibraryType>(config.cutoff.value);
     ppl->addSiteType(0, 1.0);
+#if MD_FLEXIBLE_MODE == DEM
+    ppl->addDEMParametersToSite(0, 0.5, 1.0);
+#else
     ppl->addLJParametersToSite(0, 1.0, 1.0);
 #if MD_FLEXIBLE_MODE == MULTISITE
     ppl->addMolType(0, {0}, {{0., 0., 0.}}, {1., 1., 1.});
 #endif
+#endif
     ppl->calculateMixingCoefficients();
 
-    // Place particles within the reflective skin (distance 0.35 < 2^(1/6)*0.5) near all 6 faces across a 4x4 grid.
+    // Place particles within the reflective skin (distance 0.35 < 2^(1/6)*0.5 and < radius 0.5) near all 6 faces across
+    // a 4x4 grid.
     size_t id = 0;
     const std::array<double, 4> gridCoords{0.6, 1.85, 3.15, 4.4};
     for (int dim = 0; dim < 3; ++dim) {
@@ -475,6 +494,8 @@ TEST_F(RegularGridDecompositionTest, testReflectParticlesAtBoundariesParallel) {
             pos[(dim + 2) % 3] = v;
 #if MD_FLEXIBLE_MODE == MULTISITE
             ParticleType p(pos, {0., 0., 0.}, {1., 0., 0., 0.}, {0., 0., 0.}, id++);
+#elif MD_FLEXIBLE_MODE == DEM
+            ParticleType p(pos, {0., 0., 0.}, {0., 0., 0.}, id++);
 #else
             ParticleType p(pos, {0., 0., 0.}, id++);
 #endif

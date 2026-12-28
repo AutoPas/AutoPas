@@ -6,9 +6,10 @@
 
 #include "GeneratorsTest.h"
 
+#include <gmock/gmock-matchers.h>
+
 #include "autopas/utils/WrapOpenMP.h"
 #include "autopas/utils/generators/GridGenerator.h"
-#include "commonTypedefs.h"
 #include "src/configuration/YamlParser.h"
 #include "src/configuration/objects/CubeClosestPacked.h"
 #include "src/configuration/objects/CubeGauss.h"

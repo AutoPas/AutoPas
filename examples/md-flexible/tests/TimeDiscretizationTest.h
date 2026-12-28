@@ -14,8 +14,6 @@
 #include "autopas/AutoPas.h"
 #include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/generators/GridGenerator.h"
-#include "molecularDynamicsLibrary/MultisiteMoleculeLJ.h"
-#include "molecularDynamicsLibrary/ParticlePropertiesLibrary.h"
 #include "src/TimeDiscretization.h"
 #include "src/configuration/MDFlexConfig.h"
 
@@ -30,7 +28,7 @@ void fillWithParticlesAndInit(autopas::AutoPas<ParticleType> &autopasContainer);
  * Initialise particle properties library with a single site type (and multi-site molecule type, if needed)
  * @param PPL
  */
-void initPPL(ParticlePropertiesLibrary<> &PPL);
+void initPPL(ParticlePropertiesLibraryType &PPL);
 
 }  // namespace
 

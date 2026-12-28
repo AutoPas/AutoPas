@@ -6,9 +6,9 @@
 
 #include "YamlParserTest.h"
 
+#include <gmock/gmock-matchers.h>
 #include <yaml-cpp/yaml.h>
 
-#include "commonTypedefs.h"
 #include "src/configuration/YamlParser.h"
 #include "src/options/LoadBalancerOption.h"
 
