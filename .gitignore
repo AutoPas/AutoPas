@@ -16,7 +16,6 @@ venv/
 
 # benchmark output folder
 *testTuning_*/
-*measurePerf_*/
 
 # sourcetrail stuff
 *.srctrlbm

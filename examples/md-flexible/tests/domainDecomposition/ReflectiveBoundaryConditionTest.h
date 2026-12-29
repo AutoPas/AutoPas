@@ -33,11 +33,10 @@ class ReflectiveBoundaryConditionTest
     template <class ParamType>
     std::string operator()(const testing::TestParamInfo<ParamType> &info) const {
       const auto &inputTuple = static_cast<ParamType>(info.param);
-      const auto &[pos, vel, isReflected] = inputTuple;
+      const auto &[pos, quat] = inputTuple;
       std::stringstream ss;
       using autopas::utils::ArrayUtils::to_string;
-      ss << "pos" << to_string(pos, "_", {"", ""}) << "_vel" << to_string(vel, "_", {"", ""}) << "_dimReflects"
-         << to_string(isReflected, "_", {"", ""});
+      ss << "pos" << to_string(pos, "_", {"", ""}) << "_quat" << to_string(quat, "_", {"", ""});
       auto res = ss.str();
       std::replace(res.begin(), res.end(), '-', '_');
       std::replace(res.begin(), res.end(), '.', '_');

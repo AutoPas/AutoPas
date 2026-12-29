@@ -14,8 +14,11 @@
 using Particle = sphLib::SPHParticle;
 using AutoPasContainer = autopas::AutoPas<Particle>;
 
-template <class Container, class Functor>
-void measureContainer(Container *cont, Functor *func, int numParticles, int numIterations);
+template <class Functor>
+double measureDataLayout(autopas::DataLayoutOption dataLayout, Functor *func, const std::array<double, 3> &boxMin,
+                         const std::array<double, 3> &boxMax, double cutoff, double skin, unsigned int rebuildFrequency,
+                         const std::set<autopas::ContainerOption> &containerOptions,
+                         autopas::TraversalOption traversalType, bool useNewton3, int numParticles, int numIterations);
 
 void addParticles(AutoPasContainer &sph_system, int numParticles) {
   // Place SPH particles
@@ -102,18 +105,6 @@ int main(int argc, char *argv[]) {
     exit(2);
   }
 
-  AutoPasContainer autoPas;
-
-  autoPas.setBoxMin(boxMin);
-  autoPas.setBoxMax(boxMax);
-  autoPas.setCutoff(cutoff);
-  autoPas.setVerletSkin(skin * cutoff);
-  autoPas.setVerletRebuildFrequency(rebuildFrequency);
-  autoPas.setAllowedContainers(containerOptions);
-  autoPas.setAllowedNewton3Options({useNewton3 ? autopas::Newton3Option::enabled : autopas::Newton3Option::disabled});
-  autoPas.setAllowedDataLayouts({autopas::DataLayoutOption::aos});  // currently aos only!
-  autoPas.setAllowedVecPatterns({autopas::VectorizationPatternOption::p1xVec});
-
   autopas::TraversalOption traversalType;
   switch (*containerOptions.begin()) {
     case autopas::ContainerOption::linkedCells: {
@@ -141,40 +132,53 @@ int main(int argc, char *argv[]) {
                 << std::endl;
       exit(2);
   }
-  autoPas.setAllowedTraversals({traversalType});
 
-  autoPas.init();
-
-  addParticles(autoPas, numParticles);
+  auto runMeasurement = [&](auto *func) {
+    const double mfupsAoS =
+        measureDataLayout(autopas::DataLayoutOption::aos, func, boxMin, boxMax, cutoff, skin, rebuildFrequency,
+                          containerOptions, traversalType, useNewton3, numParticles, numIterations);
+    const double mfupsSoA =
+        measureDataLayout(autopas::DataLayoutOption::soa, func, boxMin, boxMax, cutoff, skin, rebuildFrequency,
+                          containerOptions, traversalType, useNewton3, numParticles, numIterations);
+    std::cout << numParticles << "\t" << numIterations << "\t" << mfupsAoS << "\t" << mfupsSoA << std::endl;
+  };
 
   if (functorType == densityFunctor) {
-    measureContainer(&autoPas, &densfunc, numParticles, numIterations);
+    runMeasurement(&densfunc);
   } else if (functorType == hydroForceFunctor) {
-    measureContainer(&autoPas, &hydrofunc, numParticles, numIterations);
+    runMeasurement(&hydrofunc);
   } else {
     std::cout << "wrong functor given" << std::endl;
     exit(2);
   }
 }
 
-template <class Container, class Functor>
-void measureContainer(Container *cont, Functor *func, int numParticles, int numIterations) {
+template <class Functor>
+double measureDataLayout(autopas::DataLayoutOption dataLayout, Functor *func, const std::array<double, 3> &boxMin,
+                         const std::array<double, 3> &boxMax, double cutoff, double skin, unsigned int rebuildFrequency,
+                         const std::set<autopas::ContainerOption> &containerOptions,
+                         autopas::TraversalOption traversalType, bool useNewton3, int numParticles, int numIterations) {
+  AutoPasContainer autoPas;
+  autoPas.setBoxMin(boxMin);
+  autoPas.setBoxMax(boxMax);
+  autoPas.setCutoff(cutoff);
+  autoPas.setVerletSkin(skin * cutoff);
+  autoPas.setVerletRebuildFrequency(rebuildFrequency);
+  autoPas.setAllowedContainers(containerOptions);
+  autoPas.setAllowedNewton3Options({useNewton3 ? autopas::Newton3Option::enabled : autopas::Newton3Option::disabled});
+  autoPas.setAllowedDataLayouts({dataLayout});
+  autoPas.setAllowedVecPatterns({autopas::VectorizationPatternOption::p1xVec});
+  autoPas.setAllowedTraversals({traversalType});
+  autoPas.init();
+
+  addParticles(autoPas, numParticles);
+
   autopas::utils::Timer t;
-
   t.start();
-  for (int i = 0; i < numIterations; ++i) cont->computeInteractions(func);
+  for (int i = 0; i < numIterations; ++i) {
+    autoPas.computeInteractions(func);
+  }
+  const double elapsedTime = t.stop();
 
-  double elapsedTime = t.stop();
-
-  double MFUPS_aos = numParticles * numIterations / elapsedTime * 1e-9;
-
-  t.start();
-  for (int i = 0; i < numIterations; ++i) cont->computeInteractions(func);
-
-  elapsedTime = t.stop();
-
-  double MFUPS_soa = numParticles * numIterations / elapsedTime * 1e-9;
-
-  std::cout << numParticles << "\t" << numIterations << "\t" << MFUPS_aos << "\t" << MFUPS_soa;
-  std::cout << std::endl;
+  return numParticles * numIterations / elapsedTime * 1e-9;
 }

@@ -12,14 +12,7 @@
 #include "autopas/utils/generators/UniformGenerator.h"
 #include "molecularDynamicsLibrary/LJFunctor.h"
 
-void LJFunctorTestHWY::SetUp() {
-  bool mixing = std::get<0>(GetParam());
-  if (mixing) {
-    setupPPL();
-  }
-}
-
-void LJFunctorTestHWY::setupPPL() {
+void LJFunctorTestHWYBase::setupPPL() {
   _PPL.addSiteType(0, 1.0);
   _PPL.addLJParametersToSite(0, 1.0, 1.4);
   _PPL.addSiteType(1, 1.5);
@@ -34,7 +27,8 @@ void LJFunctorTestHWY::setupPPL() {
 }
 
 template <class SoAType>
-bool LJFunctorTestHWY::checkSoAParticlesAreEqual(const autopas::SoA<SoAType> &soa1, const autopas::SoA<SoAType> &soa2) {
+bool LJFunctorTestHWYBase::checkSoAParticlesAreEqual(const autopas::SoA<SoAType> &soa1,
+                                                     const autopas::SoA<SoAType> &soa2) {
   EXPECT_GT(soa1.size(), 0);
   EXPECT_EQ(soa1.size(), soa2.size());
 
@@ -69,7 +63,7 @@ bool LJFunctorTestHWY::checkSoAParticlesAreEqual(const autopas::SoA<SoAType> &so
   return not HasFailure();
 }
 
-bool LJFunctorTestHWY::checkParticlesAreEqual(const Molecule &p1, const Molecule &p2) {
+bool LJFunctorTestHWYBase::checkParticlesAreEqual(const Molecule &p1, const Molecule &p2) {
   EXPECT_EQ(p1.getID(), p2.getID());
 
   EXPECT_NEAR(p1.getR()[0], p2.getR()[0], _maxError) << "for particle pair " << p1.getID();
@@ -82,7 +76,7 @@ bool LJFunctorTestHWY::checkParticlesAreEqual(const Molecule &p1, const Molecule
   return not HasFailure();
 }
 
-bool LJFunctorTestHWY::checkAoSParticlesAreEqual(const FMCell &cell1, const FMCell &cell2) {
+bool LJFunctorTestHWYBase::checkAoSParticlesAreEqual(const FMCell &cell1, const FMCell &cell2) {
   EXPECT_GT(cell1.size(), 0);
   EXPECT_EQ(cell1.size(), cell2.size());
 
@@ -98,9 +92,10 @@ bool LJFunctorTestHWY::checkAoSParticlesAreEqual(const FMCell &cell1, const FMCe
 }
 
 template <bool mixing, bool sorted>
-void LJFunctorTestHWY::testLJFunctorvsLJFunctorHWYTwoCells(bool newton3, bool doDeleteSomeParticles,
-                                                           VectorizationPattern pattern,
-                                                           autopas::SortingDirectionOption direction, bool reversed) {
+void LJFunctorTestHWYBase::testLJFunctorvsLJFunctorHWYTwoCells(bool newton3, bool doDeleteSomeParticles,
+                                                               VectorizationPattern pattern,
+                                                               autopas::SortingDirectionOption direction,
+                                                               bool reversed) {
   std::array<double, 3> cell1Low{}, cell1High{}, cell2Low{}, cell2High{}, sortingDirection{};
 
   switch (direction) {
@@ -216,8 +211,9 @@ void LJFunctorTestHWY::testLJFunctorvsLJFunctorHWYTwoCells(bool newton3, bool do
 }
 
 template <bool mixing>
-void LJFunctorTestHWY::testLJFunctorvsLJFunctorHWYTwoCellsUseUnalignedViews(bool newton3, bool doDeleteSomeParticles,
-                                                                            VectorizationPattern pattern) {
+void LJFunctorTestHWYBase::testLJFunctorvsLJFunctorHWYTwoCellsUseUnalignedViews(bool newton3,
+                                                                                bool doDeleteSomeParticles,
+                                                                                VectorizationPattern pattern) {
   const std::array<double, 3> cell1Low = _lowCorner;
   const std::array<double, 3> cell1High = _highCorner;
   const std::array<double, 3> cell2Low = {_highCorner[0], _lowCorner[1], _lowCorner[2]};
@@ -305,8 +301,8 @@ void LJFunctorTestHWY::testLJFunctorvsLJFunctorHWYTwoCellsUseUnalignedViews(bool
 }
 
 template <bool mixing>
-void LJFunctorTestHWY::testLJFunctorvsLJFunctorHWYOneCell(bool newton3, bool doDeleteSomeParticles,
-                                                          bool useUnalignedViews, VectorizationPattern pattern) {
+void LJFunctorTestHWYBase::testLJFunctorvsLJFunctorHWYOneCell(bool newton3, bool doDeleteSomeParticles,
+                                                              bool useUnalignedViews, VectorizationPattern pattern) {
   FMCell cellHWY;
 
   const size_t numParticles = 23;
@@ -388,7 +384,7 @@ void LJFunctorTestHWY::testLJFunctorvsLJFunctorHWYOneCell(bool newton3, bool doD
 }
 
 template <bool mixing>
-void LJFunctorTestHWY::testLJFunctorvsLJFunctorHWYVerlet(bool newton3, bool doDeleteSomeParticles) {
+void LJFunctorTestHWYBase::testLJFunctorvsLJFunctorHWYVerlet(bool newton3, bool doDeleteSomeParticles) {
   using namespace autopas::utils::ArrayMath::literals;
 
   FMCell cellAVX;
@@ -483,7 +479,7 @@ void LJFunctorTestHWY::testLJFunctorvsLJFunctorHWYVerlet(bool newton3, bool doDe
 }
 
 template <bool mixing>
-void LJFunctorTestHWY::testLJFunctorvsLJFunctorHWYAoS(bool newton3, bool doDeleteSomeParticles) {
+void LJFunctorTestHWYBase::testLJFunctorvsLJFunctorHWYAoS(bool newton3, bool doDeleteSomeParticles) {
   FMCell cellHWY;
 
   constexpr size_t numParticles = 23;
@@ -557,8 +553,8 @@ void LJFunctorTestHWY::testLJFunctorvsLJFunctorHWYAoS(bool newton3, bool doDelet
 /**
  * Checks that the HWY Functor computes forces that match the AutoVec functor in the AoS case.
  */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYAoS) {
-  auto [mixing, newton3, doDeleteSomeParticle, _] = GetParam();
+TEST_P(LJFunctorTestHWYNoVecPattern, testLJFunctorVSLJFunctorHWYAoS) {
+  auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
   if (mixing) {
     testLJFunctorvsLJFunctorHWYAoS<true>(newton3, doDeleteSomeParticle);
   } else {
@@ -569,9 +565,9 @@ TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYAoS) {
 /**
  * Checks that the HWY Functor computes forces that match the AutoVec functor in the SoA Verlet case.
  */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYVerlet) {
+TEST_P(LJFunctorTestHWYNoVecPattern, testLJFunctorVSLJFunctorHWYVerlet) {
   // different vectorization patterns are currently not supported for Verlet Functor
-  auto [mixing, newton3, doDeleteSomeParticle, _] = GetParam();
+  auto [mixing, newton3, doDeleteSomeParticle] = GetParam();
   if (mixing) {
     testLJFunctorvsLJFunctorHWYVerlet<true>(newton3, doDeleteSomeParticle);
   } else {
@@ -606,8 +602,7 @@ TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYOneCellUseUnalignedViews) {
 }
 
 /**
- * Checks that the HWY SoAFunctorPair matches the autovec reference for face-adjacent cells
- * (sorting axis {1,0,0}).
+ * Checks that the HWY SoAFunctorPair matches the autovec reference for two adjacent cells.
  */
 TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsFace) {
   auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
@@ -621,167 +616,38 @@ TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsFace) {
 }
 
 /**
- * Checks that the HWY SoAFunctorPairSorted matches the autovec reference for face-adjacent cells
- * (sorting axis {1,0,0}).
+ * Checks that the HWY SoAFunctorPairSorted matches the autovec reference across face-, edge-, and corner-adjacent
+ * cell pairs.
  */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsSortedFace) {
+TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsSorted) {
   auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
-  if (mixing) {
-    testLJFunctorvsLJFunctorHWYTwoCells<true, true>(newton3, doDeleteSomeParticle, vecPattern,
-                                                    autopas::SortingDirectionOption::face, false);
-  } else {
-    testLJFunctorvsLJFunctorHWYTwoCells<false, true>(newton3, doDeleteSomeParticle, vecPattern,
-                                                     autopas::SortingDirectionOption::face, false);
+  for (const autopas::SortingDirectionOption direction :
+       {autopas::SortingDirectionOption::face, autopas::SortingDirectionOption::edge,
+        autopas::SortingDirectionOption::corner}) {
+    SCOPED_TRACE(direction.to_string());
+    if (mixing) {
+      testLJFunctorvsLJFunctorHWYTwoCells<true, true>(newton3, doDeleteSomeParticle, vecPattern, direction, false);
+    } else {
+      testLJFunctorvsLJFunctorHWYTwoCells<false, true>(newton3, doDeleteSomeParticle, vecPattern, direction, false);
+    }
   }
 }
 
 /**
- * Checks that the HWY SoAFunctorPair matches the autovec reference for edge-adjacent cells
- * (sorting axis {1/√2, 1/√2, 0}).
+ * Checks that the HWY SoAFunctorPairSorted matches the autovec reference across face-, edge-, and corner-adjacent
+ * cell pairs when cell2 is to the LEFT of cell1. Exercises minIndex > 0 (left-side j pruning).
  */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsEdge) {
+TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsSortedReversed) {
   auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
-  if (mixing) {
-    testLJFunctorvsLJFunctorHWYTwoCells<true, false>(newton3, doDeleteSomeParticle, vecPattern,
-                                                     autopas::SortingDirectionOption::edge, false);
-  } else {
-    testLJFunctorvsLJFunctorHWYTwoCells<false, false>(newton3, doDeleteSomeParticle, vecPattern,
-                                                      autopas::SortingDirectionOption::edge, false);
-  }
-}
-
-/**
- * Checks that the HWY SoAFunctorPairSorted matches the autovec reference for edge-adjacent cells
- * (sorting axis {1/√2, 1/√2, 0}).
- */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsSortedEdge) {
-  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
-  if (mixing) {
-    testLJFunctorvsLJFunctorHWYTwoCells<true, true>(newton3, doDeleteSomeParticle, vecPattern,
-                                                    autopas::SortingDirectionOption::edge, false);
-  } else {
-    testLJFunctorvsLJFunctorHWYTwoCells<false, true>(newton3, doDeleteSomeParticle, vecPattern,
-                                                     autopas::SortingDirectionOption::edge, false);
-  }
-}
-
-/**
- * Checks that the HWY SoAFunctorPair matches the autovec reference for corner-adjacent cells
- * (sorting axis {1/√3, 1/√3, 1/√3}).
- */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsCorner) {
-  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
-  if (mixing) {
-    testLJFunctorvsLJFunctorHWYTwoCells<true, false>(newton3, doDeleteSomeParticle, vecPattern,
-                                                     autopas::SortingDirectionOption::corner, false);
-  } else {
-    testLJFunctorvsLJFunctorHWYTwoCells<false, false>(newton3, doDeleteSomeParticle, vecPattern,
-                                                      autopas::SortingDirectionOption::corner, false);
-  }
-}
-
-/**
- * Checks that the HWY SoAFunctorPairSorted matches the autovec reference for corner-adjacent cells
- * (sorting axis {1/√3, 1/√3, 1/√3}).
- */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsSortedCorner) {
-  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
-  if (mixing) {
-    testLJFunctorvsLJFunctorHWYTwoCells<true, true>(newton3, doDeleteSomeParticle, vecPattern,
-                                                    autopas::SortingDirectionOption::corner, false);
-  } else {
-    testLJFunctorvsLJFunctorHWYTwoCells<false, true>(newton3, doDeleteSomeParticle, vecPattern,
-                                                     autopas::SortingDirectionOption::corner, false);
-  }
-}
-
-/**
- * Checks that the HWY SoAFunctorPair matches the autovec reference when cell2 is to the LEFT of cell1
- * (face adjacency, sorting axis {1,0,0}).
- */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsFaceReversed) {
-  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
-  if (mixing) {
-    testLJFunctorvsLJFunctorHWYTwoCells<true, false>(newton3, doDeleteSomeParticle, vecPattern,
-                                                     autopas::SortingDirectionOption::face, true);
-  } else {
-    testLJFunctorvsLJFunctorHWYTwoCells<false, false>(newton3, doDeleteSomeParticle, vecPattern,
-                                                      autopas::SortingDirectionOption::face, true);
-  }
-}
-
-/**
- * Checks that the HWY SoAFunctorPairSorted matches the autovec reference when cell2 is to the LEFT of cell1
- * (face adjacency, sorting axis {1,0,0}). Exercises minIndex > 0 (left-side j pruning).
- */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsSortedFaceReversed) {
-  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
-  if (mixing) {
-    testLJFunctorvsLJFunctorHWYTwoCells<true, true>(newton3, doDeleteSomeParticle, vecPattern,
-                                                    autopas::SortingDirectionOption::face, true);
-  } else {
-    testLJFunctorvsLJFunctorHWYTwoCells<false, true>(newton3, doDeleteSomeParticle, vecPattern,
-                                                     autopas::SortingDirectionOption::face, true);
-  }
-}
-
-/**
- * Checks that the HWY SoAFunctorPair matches the autovec reference when cell2 is to the LEFT of cell1
- * (edge adjacency, sorting axis {1/√2, 1/√2, 0}).
- */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsEdgeReversed) {
-  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
-  if (mixing) {
-    testLJFunctorvsLJFunctorHWYTwoCells<true, false>(newton3, doDeleteSomeParticle, vecPattern,
-                                                     autopas::SortingDirectionOption::edge, true);
-  } else {
-    testLJFunctorvsLJFunctorHWYTwoCells<false, false>(newton3, doDeleteSomeParticle, vecPattern,
-                                                      autopas::SortingDirectionOption::edge, true);
-  }
-}
-
-/**
- * Checks that the HWY SoAFunctorPairSorted matches the autovec reference when cell2 is to the LEFT of cell1
- * (edge adjacency, sorting axis {1/√2, 1/√2, 0}). Exercises minIndex > 0 (left-side j pruning).
- */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsSortedEdgeReversed) {
-  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
-  if (mixing) {
-    testLJFunctorvsLJFunctorHWYTwoCells<true, true>(newton3, doDeleteSomeParticle, vecPattern,
-                                                    autopas::SortingDirectionOption::edge, true);
-  } else {
-    testLJFunctorvsLJFunctorHWYTwoCells<false, true>(newton3, doDeleteSomeParticle, vecPattern,
-                                                     autopas::SortingDirectionOption::edge, true);
-  }
-}
-
-/**
- * Checks that the HWY SoAFunctorPair matches the autovec reference when cell2 is to the LEFT of cell1
- * (corner adjacency, sorting axis {1/√3, 1/√3, 1/√3}).
- */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsCornerReversed) {
-  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
-  if (mixing) {
-    testLJFunctorvsLJFunctorHWYTwoCells<true, false>(newton3, doDeleteSomeParticle, vecPattern,
-                                                     autopas::SortingDirectionOption::corner, true);
-  } else {
-    testLJFunctorvsLJFunctorHWYTwoCells<false, false>(newton3, doDeleteSomeParticle, vecPattern,
-                                                      autopas::SortingDirectionOption::corner, true);
-  }
-}
-
-/**
- * Checks that the HWY SoAFunctorPairSorted matches the autovec reference when cell2 is to the LEFT of cell1
- * (corner adjacency, sorting axis {1/√3, 1/√3, 1/√3}). Exercises minIndex > 0 (left-side j pruning).
- */
-TEST_P(LJFunctorTestHWY, testLJFunctorVSLJFunctorHWYTwoCellsSortedCornerReversed) {
-  auto [mixing, newton3, doDeleteSomeParticle, vecPattern] = GetParam();
-  if (mixing) {
-    testLJFunctorvsLJFunctorHWYTwoCells<true, true>(newton3, doDeleteSomeParticle, vecPattern,
-                                                    autopas::SortingDirectionOption::corner, true);
-  } else {
-    testLJFunctorvsLJFunctorHWYTwoCells<false, true>(newton3, doDeleteSomeParticle, vecPattern,
-                                                     autopas::SortingDirectionOption::corner, true);
+  for (const autopas::SortingDirectionOption direction :
+       {autopas::SortingDirectionOption::face, autopas::SortingDirectionOption::edge,
+        autopas::SortingDirectionOption::corner}) {
+    SCOPED_TRACE(direction.to_string());
+    if (mixing) {
+      testLJFunctorvsLJFunctorHWYTwoCells<true, true>(newton3, doDeleteSomeParticle, vecPattern, direction, true);
+    } else {
+      testLJFunctorvsLJFunctorHWYTwoCells<false, true>(newton3, doDeleteSomeParticle, vecPattern, direction, true);
+    }
   }
 }
 
@@ -817,7 +683,20 @@ static auto toString = [](const auto &info) {
   return res;
 };
 
+static auto toStringNoVecPattern = [](const auto &info) {
+  auto [mixing, newton3, doDeleteSomeParticle] = info.param;
+
+  std::stringstream resStream;
+  resStream << (mixing ? "mixing" : "NoMixing") << (newton3 ? "N3" : "NoN3") << "_"
+            << (doDeleteSomeParticle ? "withDeletions" : "NoDeletions");
+  return resStream.str();
+};
+
 INSTANTIATE_TEST_SUITE_P(Generated, LJFunctorTestHWY,
                          ::testing::Combine(::testing::Bool(), ::testing::Bool(), ::testing::Bool(),
                                             ::testing::ValuesIn(patterns)),
                          toString);
+
+INSTANTIATE_TEST_SUITE_P(Generated, LJFunctorTestHWYNoVecPattern,
+                         ::testing::Combine(::testing::Bool(), ::testing::Bool(), ::testing::Bool()),
+                         toStringNoVecPattern);

@@ -329,6 +329,15 @@ TEST_P(LJFunctorFlopCounterTest, testFLOPCountingOMP) {
   }
 }
 
+static auto printLJFlopCounterParamName = [](const auto &info) {
+  auto [dataLayout, newton3, calculateGlobals, applyShift, isVerlet] = info.param;
+  std::stringstream ss;
+  ss << dataLayout.to_string() << "_" << (newton3 ? "N3" : "NoN3") << "_"
+     << (calculateGlobals ? "Globals" : "NoGlobals") << "_" << (applyShift ? "Shift" : "NoShift") << "_"
+     << (isVerlet ? "Verlet" : "Cell");
+  return ss.str();
+};
+
 /**
  * We test LJFunctor FLOP counting for a combination of data layouts, newton3, calcGlobals, applyShift, isVerlet.
  *
@@ -359,4 +368,5 @@ INSTANTIATE_TEST_SUITE_P(
                     std::make_tuple(autopas::DataLayoutOption::soa, false, true, true, false),
                     std::make_tuple(autopas::DataLayoutOption::soa, true, true, true, false),
                     std::make_tuple(autopas::DataLayoutOption::soa, false, true, true, true),
-                    std::make_tuple(autopas::DataLayoutOption::soa, true, true, true, true)));
+                    std::make_tuple(autopas::DataLayoutOption::soa, true, true, true, true)),
+    printLJFlopCounterParamName);

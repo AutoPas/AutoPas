@@ -15,10 +15,10 @@
 using Particle = sphLib::SPHParticle;
 using AutoPasContainer = autopas::AutoPas<Particle>;
 
-void SetupIC(AutoPasContainer &sphSystem, double *end_time, const std::array<double, 3> &bBoxMax) {
+void SetupIC(AutoPasContainer &sphSystem, double *end_time, const std::array<double, 3> &bBoxMax,
+             const double dx = 1.0 / 128.0, const double endTime = 0.018) {
   // Place SPH particles
   std::cout << "setup... started" << std::endl;
-  const double dx = 1.0 / 128.0;
   unsigned int i = 0;
   for (double x = 0; x < bBoxMax[0] * 0.5; x += dx) {  // NOLINT
     for (double y = 0; y < bBoxMax[1]; y += dx) {      // NOLINT
@@ -46,7 +46,7 @@ void SetupIC(AutoPasContainer &sphSystem, double *end_time, const std::array<dou
   std::cout << "# of particles is... " << i << std::endl;
 
   // Set the end time
-  *end_time = .018;
+  *end_time = endTime;
   // end_time for original example: (expects 50 timesteps)
   // *end_time = .12;
   // Fin.
@@ -299,7 +299,9 @@ void printConservativeVariables(AutoPasContainer &sphSystem) {
   }
 }
 
-int main() {
+int main(int argc, char *argv[]) {
+  const double dx = argc > 1 ? 1.0 / std::stod(argv[1]) : 1.0 / 128.0;
+  const double endTime = argc > 2 ? std::stod(argv[2]) : 0.018;
   std::array<double, 3> boxMin({0., 0., 0.}), boxMax{};
   boxMax[0] = 1.;
   boxMax[1] = boxMax[2] = boxMax[0] / 8.0;
@@ -331,7 +333,7 @@ int main() {
 
   double dt;
   double t_end;
-  SetupIC(sphSystem, &t_end, boxMax);
+  SetupIC(sphSystem, &t_end, boxMax, dx, endTime);
   Initialize(sphSystem);
 
   // 0.1 ---- GET INITIAL FORCES OF SYSTEM ----

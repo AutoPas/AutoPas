@@ -240,6 +240,27 @@ TEST_P(ReflectiveBoundaryConditionTest, simpleReflectionTest) {
 #endif
 }
 
+static std::vector<ReflectiveBoundaryConditionTest::ParamType> getSimpleReflectionParams() {
+  std::vector<ReflectiveBoundaryConditionTest::ParamType> params{
+      {std::array<double, 3>{0.5, 2.50, 2.50}, std::array<double, 4>{1., 0., 0., 0.}},
+      {std::array<double, 3>{4.5, 2.50, 2.50}, std::array<double, 4>{1., 0., 0., 0.}},
+      {std::array<double, 3>{2.50, 0.5, 2.50}, std::array<double, 4>{1., 0., 0., 0.}},
+      {std::array<double, 3>{2.50, 4.5, 2.50}, std::array<double, 4>{1., 0., 0., 0.}},
+      {std::array<double, 3>{2.50, 2.50, 0.5}, std::array<double, 4>{1., 0., 0., 0.}},
+      {std::array<double, 3>{2.50, 2.50, 4.5}, std::array<double, 4>{1., 0., 0., 0.}},
+  };
+#if MD_FLEXIBLE_MODE == MULTISITE
+  const auto rotatedQuat = autopas::utils::ArrayMath::normalize(std::array<double, 4>{1., 0.5, 0.25, 0.125});
+  params.emplace_back(std::array<double, 3>{0.5, 2.50, 2.50}, rotatedQuat);
+  params.emplace_back(std::array<double, 3>{4.5, 2.50, 2.50}, rotatedQuat);
+  params.emplace_back(std::array<double, 3>{2.50, 0.5, 2.50}, rotatedQuat);
+  params.emplace_back(std::array<double, 3>{2.50, 4.5, 2.50}, rotatedQuat);
+  params.emplace_back(std::array<double, 3>{2.50, 2.50, 0.5}, rotatedQuat);
+  params.emplace_back(std::array<double, 3>{2.50, 2.50, 4.5}, rotatedQuat);
+#endif
+  return params;
+}
+
 /**
  * Tests reflective boundaries in all three dimensions for both single and multi site molecules.
  *
@@ -248,109 +269,34 @@ TEST_P(ReflectiveBoundaryConditionTest, simpleReflectionTest) {
  * Particle 1: Repulsed in x (upper)
  * Particle 2,3: Same but y
  * Particle 4,5: Same but z
- * Particles 6-11: Same as 0-5 but with a non identity quaternion. Does not run with multi-site compilation.
+ * Particles 6-11: Same as 0-5 but with a non identity quaternion. Only runs with multi-site compilation.
  */
-INSTANTIATE_TEST_SUITE_P(
-    TestSimpleReflections, ReflectiveBoundaryConditionTest,
-    testing::Values(/*position*/ /*velocity*/ /*quaternion*/
-#if MD_FLEXIBLE_MODE == MULTISITE
-                    std::make_tuple(std::array<double, 3>{0.5, 2.50, 2.50}, std::array<double, 4>{1., 0., 0., 0.}),
-                    std::make_tuple(std::array<double, 3>{4.5, 2.50, 2.50}, std::array<double, 4>{1., 0., 0., 0.}),
-
-                    std::make_tuple(std::array<double, 3>{2.50, 0.5, 2.50}, std::array<double, 4>{1., 0., 0., 0.}),
-                    std::make_tuple(std::array<double, 3>{2.50, 4.5, 2.50}, std::array<double, 4>{1., 0., 0., 0.}),
-
-                    std::make_tuple(std::array<double, 3>{2.50, 2.50, 0.5}, std::array<double, 4>{1., 0., 0., 0.}),
-                    std::make_tuple(std::array<double, 3>{2.50, 2.50, 4.5}, std::array<double, 4>{1., 0., 0., 0.}),
-
-                    std::make_tuple(std::array<double, 3>{0.5, 2.50, 2.50},
-                                    autopas::utils::ArrayMath::normalize(std::array<double, 4>{1., 0.5, 0.25, 0.125})),
-                    std::make_tuple(std::array<double, 3>{4.5, 2.50, 2.50},
-                                    autopas::utils::ArrayMath::normalize(std::array<double, 4>{1., 0.5, 0.25, 0.125})),
-
-                    std::make_tuple(std::array<double, 3>{2.50, 0.5, 2.50},
-                                    autopas::utils::ArrayMath::normalize(std::array<double, 4>{1., 0.5, 0.25, 0.125})),
-                    std::make_tuple(std::array<double, 3>{2.50, 4.5, 2.50},
-                                    autopas::utils::ArrayMath::normalize(std::array<double, 4>{1., 0.5, 0.25, 0.125})),
-
-                    std::make_tuple(std::array<double, 3>{2.50, 2.50, 0.5},
-                                    autopas::utils::ArrayMath::normalize(std::array<double, 4>{1., 0.5, 0.25, 0.125})),
-                    std::make_tuple(std::array<double, 3>{2.50, 2.50, 4.5},
-                                    autopas::utils::ArrayMath::normalize(std::array<double, 4>{1., 0.5, 0.25, 0.125})))
-#else
-                    std::make_tuple(std::array<double, 3>{0.5, 2.50, 2.50}, std::array<double, 4>{1., 0., 0., 0.}),
-                    std::make_tuple(std::array<double, 3>{4.5, 2.50, 2.50}, std::array<double, 4>{1., 0., 0., 0.}),
-
-                    std::make_tuple(std::array<double, 3>{2.50, 0.5, 2.50}, std::array<double, 4>{1., 0., 0., 0.}),
-                    std::make_tuple(std::array<double, 3>{2.50, 4.5, 2.50}, std::array<double, 4>{1., 0., 0., 0.}),
-
-                    std::make_tuple(std::array<double, 3>{2.50, 2.50, 0.5}, std::array<double, 4>{1., 0., 0., 0.}),
-                    std::make_tuple(std::array<double, 3>{2.50, 2.50, 4.5}, std::array<double, 4>{1., 0., 0., 0.}))
-#endif
-    //    ,ReflectiveBoundaryConditionTest::PrintToStringParamName());
-);
+INSTANTIATE_TEST_SUITE_P(TestSimpleReflections, ReflectiveBoundaryConditionTest,
+                         testing::ValuesIn(getSimpleReflectionParams()),
+                         ReflectiveBoundaryConditionTest::PrintToStringParamName());
 
 /**
- * Implements the reflective boundary zoning test.
- * @param particlePosition
- * @param particleType Must be either 0 or 1. 0 corresponds to a sigma of 0.1, 1 corresponds to a sigma of 0.2.
+ * Implements a single case of the reflective boundary zoning test on a pre-initialized AutoPas container.
+ * @param autoPasContainer Pre-initialized AutoPas container (cleared before inserting the test particle).
+ * @param domainDecomposition Domain decomposition configured with reflective boundaries.
+ * @param particlePropertiesLibrary Particle properties library containing types 0 (sigma=0.1) and 1 (sigma=0.2).
+ * @param boxMin Lower corner of the domain box.
+ * @param boxMax Upper corner of the domain box.
+ * @param sigmas Sigma values for particle types 0 and 1.
+ * @param particlePosition Position of the test particle.
+ * @param particleTypeID Must be either 0 or 1. 0 corresponds to a sigma of 0.1, 1 corresponds to a sigma of 0.2.
  */
-void testReflectiveBoundaryZoning(const std::array<double, 3> &particlePosition, int particleTypeID) {
-  using namespace autopas::utils::ArrayMath::literals;
+void testReflectiveBoundaryZoning(autopas::AutoPas<ParticleType> &autoPasContainer,
+                                  RegularGridDecomposition &domainDecomposition,
+                                  ParticlePropertiesLibraryType &particlePropertiesLibrary,
+                                  const std::array<double, 3> &boxMin, const std::array<double, 3> &boxMax,
+                                  const std::array<double, 2> &sigmas, const std::array<double, 3> &particlePosition,
+                                  int particleTypeID) {
   if (particleTypeID != 0 and particleTypeID != 1) {
     std::cerr << "testReflectiveBoundaryZoning only takes particle types of 0 or 1 only!";
   }
-  MDFlexConfig config(0, nullptr);
-  config.epsilonMap.value.clear();
-  config.sigmaMap.value.clear();
-  config.massMap.value.clear();
-#if MD_FLEXIBLE_MODE == MULTISITE
-  config.molToSiteIdMap.clear();
-  config.molToSitePosMap.clear();
-  config.momentOfInertiaMap.clear();
-#endif
 
-  const std::array<double, 3> boxMin = {0., 0., 0.};
-  const std::array<double, 3> boxMax = {5., 5., 5.};
-  const std::array<double, 2> sigmas = {0.1, 0.2};
-  const double cutoff = 0.3;
-
-  config.boxMin.value = boxMin;
-  config.boxMax.value = boxMax;
-  const std::array<double, 3> boxLength = boxMax - boxMin;
-  config.subdivideDimension.value = {true, true, true};
-  config.cutoff.value = cutoff;
-  config.verletSkinRadius.value = 0.1;
-  config.verletRebuildFrequency.value = 10;
-  config.addSiteType(0, 1.);
-  config.addLJParametersToSite(0, 1., sigmas[0]);
-  config.addSiteType(1, 1.);
-  config.addLJParametersToSite(1, 1., sigmas[1]);
-  config.boundaryOption.value = {options::BoundaryTypeOption::reflective, options::BoundaryTypeOption::reflective,
-                                 options::BoundaryTypeOption::reflective};
-
-  RegularGridDecomposition domainDecomposition(config);
-
-  auto autoPasContainer = std::make_shared<autopas::AutoPas<ParticleType>>(std::cout);
-  auto particlePropertiesLibrary = std::make_shared<ParticlePropertiesLibraryType>(cutoff);
-
-  autoPasContainer->setBoxMin(boxMin);
-  autoPasContainer->setBoxMax(boxMax);
-  autoPasContainer->setCutoff(cutoff);
-  autoPasContainer->setVerletSkin(config.verletSkinRadius.value);
-  autoPasContainer->setVerletRebuildFrequency(config.verletRebuildFrequency.value);
-  autoPasContainer->init();
-
-  particlePropertiesLibrary->addSiteType(0, 1.);
-  particlePropertiesLibrary->addLJParametersToSite(0, 1., sigmas[0]);
-  particlePropertiesLibrary->addSiteType(1, 1.);
-  particlePropertiesLibrary->addLJParametersToSite(1, 1., sigmas[1]);
-
-#if MD_FLEXIBLE_MODE == MULTISITE
-  particlePropertiesLibrary->addMolType(0, {0}, {{0., 0., 0.}}, {1., 1., 1.});
-  particlePropertiesLibrary->addMolType(1, {1}, {{0., 0., 0.}}, {1., 1., 1.});
-#endif
-  particlePropertiesLibrary->calculateMixingCoefficients();
+  autoPasContainer.deleteAllParticles();
 
   std::array<bool, 3> expectReflection = {false, false, false};
   for (int dim = 0; dim < 3; dim++) {
@@ -373,17 +319,17 @@ void testReflectiveBoundaryZoning(const std::array<double, 3> &particlePosition,
     particle.setTorque({0., 0., 0.});
 #endif
     particle.setTypeId(particleTypeID);
-    autoPasContainer->addParticle(particle);
+    autoPasContainer.addParticle(particle);
 #if not defined(AUTOPAS_INCLUDE_MPI)
   } else {
     GTEST_FAIL() << "Test Particle is not in the box -> setup is wrong!";
 #endif
   }
 
-  domainDecomposition.reflectParticlesAtBoundaries(*autoPasContainer, *particlePropertiesLibrary);
+  domainDecomposition.reflectParticlesAtBoundaries(autoPasContainer, particlePropertiesLibrary);
 
   if (domainDecomposition.isInsideLocalDomain(particlePosition)) {
-    auto returnedParticle = autoPasContainer->begin();
+    auto returnedParticle = autoPasContainer.begin();
 
     const auto reflectedForce = returnedParticle->getF();
     // torque is irrelevant for single-site molecules.
@@ -417,35 +363,90 @@ void testReflectiveBoundaryZoning(const std::array<double, 3> &particlePosition,
  * This is repeated for all boundaries.
  */
 TEST_F(ReflectiveBoundaryConditionTest, reflectiveSingleSiteZoningTest) {
-  testReflectiveBoundaryZoning({0.05, 2.5, 2.5}, 0);
-  testReflectiveBoundaryZoning({2.5, 0.05, 2.5}, 0);
-  testReflectiveBoundaryZoning({2.5, 2.5, 0.05}, 0);
-  testReflectiveBoundaryZoning({4.95, 2.5, 2.5}, 0);
-  testReflectiveBoundaryZoning({2.5, 4.95, 2.5}, 0);
-  testReflectiveBoundaryZoning({2.5, 2.5, 4.95}, 0);
+  MDFlexConfig config(0, nullptr);
+  config.epsilonMap.value.clear();
+  config.sigmaMap.value.clear();
+  config.massMap.value.clear();
+#if MD_FLEXIBLE_MODE == MULTISITE
+  config.molToSiteIdMap.clear();
+  config.molToSitePosMap.clear();
+  config.momentOfInertiaMap.clear();
+#endif
 
-  testReflectiveBoundaryZoning({0.1, 2.5, 2.5}, 1);
-  testReflectiveBoundaryZoning({2.5, 0.1, 2.5}, 1);
-  testReflectiveBoundaryZoning({2.5, 2.5, 0.1}, 1);
-  testReflectiveBoundaryZoning({4.9, 2.5, 2.5}, 1);
-  testReflectiveBoundaryZoning({2.5, 4.9, 2.5}, 1);
-  testReflectiveBoundaryZoning({2.5, 2.5, 4.9}, 1);
+  const std::array<double, 3> boxMin = {0., 0., 0.};
+  const std::array<double, 3> boxMax = {5., 5., 5.};
+  const std::array<double, 2> sigmas = {0.1, 0.2};
+  const double cutoff = 0.3;
 
-  testReflectiveBoundaryZoning({0.1, 2.5, 2.5}, 0);
-  testReflectiveBoundaryZoning({2.5, 0.1, 2.5}, 0);
-  testReflectiveBoundaryZoning({2.5, 2.5, 0.1}, 0);
-  testReflectiveBoundaryZoning({4.9, 2.5, 2.5}, 0);
-  testReflectiveBoundaryZoning({2.5, 4.9, 2.5}, 0);
-  testReflectiveBoundaryZoning({2.5, 2.5, 4.9}, 0);
+  config.boxMin.value = boxMin;
+  config.boxMax.value = boxMax;
+  config.subdivideDimension.value = {true, true, true};
+  config.cutoff.value = cutoff;
+  config.verletSkinRadius.value = 0.1;
+  config.verletRebuildFrequency.value = 10;
+  config.addSiteType(0, 1.);
+  config.addLJParametersToSite(0, 1., sigmas[0]);
+  config.addSiteType(1, 1.);
+  config.addLJParametersToSite(1, 1., sigmas[1]);
+  config.boundaryOption.value = {options::BoundaryTypeOption::reflective, options::BoundaryTypeOption::reflective,
+                                 options::BoundaryTypeOption::reflective};
 
-  testReflectiveBoundaryZoning({0.15, 2.5, 2.5}, 1);
-  testReflectiveBoundaryZoning({2.5, 0.15, 2.5}, 1);
-  testReflectiveBoundaryZoning({2.5, 2.5, 0.15}, 1);
-  testReflectiveBoundaryZoning({4.85, 2.5, 2.5}, 1);
-  testReflectiveBoundaryZoning({2.5, 4.85, 2.5}, 1);
-  testReflectiveBoundaryZoning({2.5, 2.5, 4.85}, 1);
+  RegularGridDecomposition domainDecomposition(config);
+
+  autopas::AutoPas<ParticleType> autoPasContainer(std::cout);
+  autoPasContainer.setBoxMin(boxMin);
+  autoPasContainer.setBoxMax(boxMax);
+  autoPasContainer.setCutoff(cutoff);
+  autoPasContainer.setVerletSkin(config.verletSkinRadius.value);
+  autoPasContainer.setVerletRebuildFrequency(config.verletRebuildFrequency.value);
+  autoPasContainer.init();
+
+  ParticlePropertiesLibraryType particlePropertiesLibrary(cutoff);
+  particlePropertiesLibrary.addSiteType(0, 1.);
+  particlePropertiesLibrary.addLJParametersToSite(0, 1., sigmas[0]);
+  particlePropertiesLibrary.addSiteType(1, 1.);
+  particlePropertiesLibrary.addLJParametersToSite(1, 1., sigmas[1]);
+#if MD_FLEXIBLE_MODE == MULTISITE
+  particlePropertiesLibrary.addMolType(0, {0}, {{0., 0., 0.}}, {1., 1., 1.});
+  particlePropertiesLibrary.addMolType(1, {1}, {{0., 0., 0.}}, {1., 1., 1.});
+#endif
+  particlePropertiesLibrary.calculateMixingCoefficients();
+
+  auto checkCase = [&](const std::array<double, 3> &pos, int typeID) {
+    testReflectiveBoundaryZoning(autoPasContainer, domainDecomposition, particlePropertiesLibrary, boxMin, boxMax,
+                                 sigmas, pos, typeID);
+  };
+
+  checkCase({0.05, 2.5, 2.5}, 0);
+  checkCase({2.5, 0.05, 2.5}, 0);
+  checkCase({2.5, 2.5, 0.05}, 0);
+  checkCase({4.95, 2.5, 2.5}, 0);
+  checkCase({2.5, 4.95, 2.5}, 0);
+  checkCase({2.5, 2.5, 4.95}, 0);
+
+  checkCase({0.1, 2.5, 2.5}, 1);
+  checkCase({2.5, 0.1, 2.5}, 1);
+  checkCase({2.5, 2.5, 0.1}, 1);
+  checkCase({4.9, 2.5, 2.5}, 1);
+  checkCase({2.5, 4.9, 2.5}, 1);
+  checkCase({2.5, 2.5, 4.9}, 1);
+
+  checkCase({0.1, 2.5, 2.5}, 0);
+  checkCase({2.5, 0.1, 2.5}, 0);
+  checkCase({2.5, 2.5, 0.1}, 0);
+  checkCase({4.9, 2.5, 2.5}, 0);
+  checkCase({2.5, 4.9, 2.5}, 0);
+  checkCase({2.5, 2.5, 4.9}, 0);
+
+  checkCase({0.15, 2.5, 2.5}, 1);
+  checkCase({2.5, 0.15, 2.5}, 1);
+  checkCase({2.5, 2.5, 0.15}, 1);
+  checkCase({4.85, 2.5, 2.5}, 1);
+  checkCase({2.5, 4.85, 2.5}, 1);
+  checkCase({2.5, 2.5, 4.85}, 1);
 }
 
+#if MD_FLEXIBLE_MODE == MULTISITE
 /**
  * Places 4 molecules near a boundary:
  * * One where all sites are near enough that to experience repulsion. Expects repulsion.
@@ -456,9 +457,6 @@ TEST_F(ReflectiveBoundaryConditionTest, reflectiveSingleSiteZoningTest) {
  * * One with all sites far enough that they would all experience attraction. Expects no change in force on molecule.
  */
 TEST_F(ReflectiveBoundaryConditionTest, reflectiveMultiSiteZoningTest) {
-#if not MD_FLEXIBLE_MODE == MULTISITE
-  GTEST_SKIP() << "reflectiveMultiSiteZoningTest: Skipping as multi-site not compiled";
-#else
   MDFlexConfig config(0, nullptr);
   config.epsilonMap.value.clear();
   config.sigmaMap.value.clear();
@@ -578,6 +576,5 @@ TEST_F(ReflectiveBoundaryConditionTest, reflectiveMultiSiteZoningTest) {
         break;
     }
   }
-
-#endif
 }
+#endif
