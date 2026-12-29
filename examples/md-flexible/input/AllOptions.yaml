@@ -119,7 +119,8 @@ Objects:
       # particle-density             :  1.0
       velocity                       :  [0, 0, 0]
       particle-type-id               :  0
-      # If true, the first and last particles are placed slightly inwardly from the bottomLeftCorner and the topRightCorner
+      # If true, whole periodic unit cells are placed symmetrically centered inside the box, leaving equal margins on
+      # both sides (producing a seamlessly aligned periodic lattice when whole unit cells fit the box).
       # If false, the first particle is placed right at the bottomLeftCorner.
       centered                        :  true
   Sphere:
