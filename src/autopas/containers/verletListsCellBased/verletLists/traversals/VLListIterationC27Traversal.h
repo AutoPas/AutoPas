@@ -111,9 +111,10 @@ class VLListIterationC27Traversal : public TraversalInterface, public VLTraversa
     switch (this->_dataLayout) {
       case DataLayoutOption::aos: {
         // Parallelized AoS with Newton3 using C27 coloring
-        for (int color = 0; color < 27; ++color) {
-          const auto &cellsOfColor = _colorCells[color];
-            AUTOPAS_OPENMP(parallel for schedule(dynamic))
+        AUTOPAS_OPENMP(parallel) {
+          for (int color = 0; color < 27; ++color) {
+            const auto &cellsOfColor = _colorCells[color];
+            AUTOPAS_OPENMP(for schedule(dynamic))
             for (size_t c = 0; c < cellsOfColor.size(); ++c) {
               const auto &range = cellsOfColor[c];
               for (size_t i = range.first; i < range.second; ++i) {
@@ -125,21 +126,24 @@ class VLListIterationC27Traversal : public TraversalInterface, public VLTraversa
                 }
               }
             }
+          }
         }
         return;
       }
 
       case DataLayoutOption::soa: {
         // Parallelized SoA with Newton3 using C27 coloring
-        for (int color = 0; color < 27; ++color) {
-          const auto &cellsOfColor = _colorCells[color];
-            AUTOPAS_OPENMP(parallel for schedule(dynamic))
+        AUTOPAS_OPENMP(parallel) {
+          for (int color = 0; color < 27; ++color) {
+            const auto &cellsOfColor = _colorCells[color];
+            AUTOPAS_OPENMP(for schedule(dynamic))
             for (size_t c = 0; c < cellsOfColor.size(); ++c) {
               const auto &range = cellsOfColor[c];
               for (size_t i = range.first; i < range.second; ++i) {
                 _functor.SoAFunctorVerlet(_soa, i, neighborList.getNeighbors(i), _useNewton3);
               }
             }
+          }
         }
         return;
       }
@@ -161,20 +165,22 @@ class VLListIterationC27Traversal : public TraversalInterface, public VLTraversa
     switch (this->_dataLayout) {
       case DataLayoutOption::aos: {
         // Parallelized AoS with Newton3 using C27 coloring
-        for (int color = 0; color < 27; ++color) {
-          const auto &cellsOfColor = _colorCells[color];
-          AUTOPAS_OPENMP(parallel for schedule(dynamic))
-          for (size_t c = 0; c < cellsOfColor.size(); ++c) {
-            const auto &range = cellsOfColor[c];
-            for (size_t i = range.first; i < range.second; ++i) {
-              ParticleType &particle = *indexToParticle[i];
-              const size_t numNeighbors = neighborList.count(i);
-              const size_t *neighbors = neighborList.begin(i);
-              for (size_t j = 0; j < numNeighbors; ++j) {
-                ParticleType &neighbor1 = *indexToParticle[neighbors[j]];
-                for (size_t k = j + 1; k < numNeighbors; ++k) {
-                  ParticleType &neighbor2 = *indexToParticle[neighbors[k]];
-                  _functor.AoSFunctor(particle, neighbor1, neighbor2, _useNewton3);
+        AUTOPAS_OPENMP(parallel) {
+          for (int color = 0; color < 27; ++color) {
+            const auto &cellsOfColor = _colorCells[color];
+            AUTOPAS_OPENMP(for schedule(dynamic))
+            for (size_t c = 0; c < cellsOfColor.size(); ++c) {
+              const auto &range = cellsOfColor[c];
+              for (size_t i = range.first; i < range.second; ++i) {
+                ParticleType &particle = *indexToParticle[i];
+                const size_t numNeighbors = neighborList.count(i);
+                const size_t *neighbors = neighborList.begin(i);
+                for (size_t j = 0; j < numNeighbors; ++j) {
+                  ParticleType &neighbor1 = *indexToParticle[neighbors[j]];
+                  for (size_t k = j + 1; k < numNeighbors; ++k) {
+                    ParticleType &neighbor2 = *indexToParticle[neighbors[k]];
+                    _functor.AoSFunctor(particle, neighbor1, neighbor2, _useNewton3);
+                  }
                 }
               }
             }
