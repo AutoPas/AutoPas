@@ -6,13 +6,14 @@
 
 #pragma once
 
+#include <algorithm>
+#include <iterator>
 #include <set>
 
 #include "autopas/options/InteractionTypeOption.h"
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the traversal choices.
  */
@@ -239,7 +240,7 @@ class TraversalOption : public Option<TraversalOption> {
    * @return
    */
   static std::set<TraversalOption> getDiscouragedOptions() {
-    return {Value::ds_sequential, Value::vcl_cluster_iteration};
+    return {TraversalOption::ds_sequential, TraversalOption::vcl_cluster_iteration};
   }
 
   /**
@@ -260,16 +261,16 @@ class TraversalOption : public Option<TraversalOption> {
    * @return
    */
   static std::set<TraversalOption> getAllTriwiseOptions() {
-    return {Value::ds_sequential,
-            Value::lc_c01,
-            Value::lc_c08,
-            Value::lc_sliced,
-            Value::lc_sliced_c02,
-            Value::lc_c04,
-            Value::vl_list_iteration,
-            Value::vl_list_iteration_c27,
-            Value::vl_list_intersection,
-            Value::vl_pair_list_iteration};
+    return {TraversalOption::ds_sequential,
+            TraversalOption::lc_c01,
+            TraversalOption::lc_c08,
+            TraversalOption::lc_sliced,
+            TraversalOption::lc_sliced_c02,
+            TraversalOption::lc_c04,
+            TraversalOption::vl_list_iteration,
+            TraversalOption::vl_list_iteration_c27,
+            TraversalOption::vl_list_intersection,
+            TraversalOption::vl_pair_list_iteration};
   }
 
   /**
@@ -277,7 +278,7 @@ class TraversalOption : public Option<TraversalOption> {
    * @return
    */
   static std::set<TraversalOption> getAllTriwiseOnlyOptions() {
-    return {Value::vl_list_intersection, Value::vl_pair_list_iteration};
+    return {TraversalOption::vl_list_intersection, TraversalOption::vl_pair_list_iteration};
   }
 
   /**
@@ -326,8 +327,8 @@ class TraversalOption : public Option<TraversalOption> {
    * Provides a way to iterate over the possible choices of TraversalOption.
    * @return map option -> string representation
    */
-  static std::map<TraversalOption, std::string> getOptionNames() {
-    return {
+  static const std::map<TraversalOption, std::string> &getOptionNames() {
+    static const std::map<TraversalOption, std::string> optionNames{
         // DirectSum Traversals:
         {TraversalOption::ds_sequential, "ds_sequential"},
 
@@ -380,10 +381,10 @@ class TraversalOption : public Option<TraversalOption> {
         {TraversalOption::ot_c18, "ot_c18"},
         {TraversalOption::ot_c01, "ot_c01"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

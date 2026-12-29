@@ -10,8 +10,7 @@
 
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the choices of possible tuning strategies for the auto-tuner.
  */
@@ -25,10 +24,9 @@ class TuningStrategyOption : public Option<TuningStrategyOption> {
      * Logger for Tuning Strategy activity.
      */
     tuningStrategyLogger,
-
     /**
-     *  Random test configurations and select the best.
-     **/
+     * Random test configurations and select the best.
+     */
     randomSearch,
     /**
      * Tests all allowed configurations and select the best.
@@ -97,11 +95,11 @@ class TuningStrategyOption : public Option<TuningStrategyOption> {
   }
 
   /**
-   * Provides a way to iterate over the possible choices of TuningStrategy.
+   * Provides a way to iterate over the possible choices of TuningStrategyOption.
    * @return map option -> string representation
    */
-  static std::map<TuningStrategyOption, std::string> getOptionNames() {
-    return {
+  static const std::map<TuningStrategyOption, std::string> &getOptionNames() {
+    static const std::map<TuningStrategyOption, std::string> optionNames{
         {TuningStrategyOption::fullSearch, "full-Search"},
         {TuningStrategyOption::randomSearch, "random-Search"},
         {TuningStrategyOption::predictiveTuning, "predictive-tuning"},
@@ -112,10 +110,10 @@ class TuningStrategyOption : public Option<TuningStrategyOption> {
         {TuningStrategyOption::sortByName, "sort-by-name"},
         {TuningStrategyOption::mpiDivideAndConquer, "mpi-divide-and-conquer"},
     };
+    return optionNames;
   }
 
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

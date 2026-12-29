@@ -7,9 +7,7 @@
 
 #pragma once
 
-#include <array>
 #include <set>
-#include <vector>
 
 #include "autopas/options/ContainerOption.h"
 #include "autopas/options/DataLayoutOption.h"
@@ -22,31 +20,9 @@ namespace autopas::compatibleVectorizationPattern {
  *
  * @param container
  * @param dataLayout
- * @return compatible load vectorization pattenrs
+ * @return compatible vectorization patterns
  */
-static std::set<VectorizationPatternOption> allCompatibleVectorizationPattern(const ContainerOption container,
-                                                                              const DataLayoutOption dataLayout) {
-  switch (dataLayout) {
-    case DataLayoutOption::aos:
-      // For AoS, Vectorization Patterns are not applicable.
-      return std::set<VectorizationPatternOption>{VectorizationPatternOption::NA};
-    case DataLayoutOption::soa:
-      switch (container) {
-        case ContainerOption::verletLists:
-        case ContainerOption::verletListsCells:
-        case ContainerOption::pairwiseVerletLists:
-        case ContainerOption::varVerletListsAsBuild:
-        case ContainerOption::directSum: {
-          return std::set<VectorizationPatternOption>{VectorizationPatternOption::p1xVec};
-        }
-        default: {
-          return std::set<VectorizationPatternOption>{VectorizationPatternOption::getAllApplicablePatterns()};
-        }
-      }
-    default:
-      utils::ExceptionHandler::exception("Unknown data layout {}.", dataLayout.to_string());
-      return {};
-  }
-}
+const std::set<VectorizationPatternOption> &allCompatibleVectorizationPattern(ContainerOption container,
+                                                                              DataLayoutOption dataLayout);
 
 }  // namespace autopas::compatibleVectorizationPattern

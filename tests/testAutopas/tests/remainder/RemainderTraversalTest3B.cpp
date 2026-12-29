@@ -7,6 +7,8 @@
 #include "RemainderTraversalTest3B.h"
 
 #include "autopas/LogicHandler.h"
+#include "autopas/containers/directSum/DirectSum.h"
+#include "autopas/containers/directSum/traversals/DSSequentialTraversal.h"
 #include "autopas/tuning/AutoTuner.h"
 #include "autopas/tuning/Configuration.h"
 #include "molecularDynamicsLibrary/AxilrodTellerMutoFunctor.h"
@@ -531,3 +533,164 @@ std::vector<RemainderTraversalTest3B::ParamType> getTestParams() {
 
 INSTANTIATE_TEST_SUITE_P(Generated, RemainderTraversalTest3B, ::testing::ValuesIn(getTestParams()),
                          RemainderTraversalTest3B::threeParamToString());
+
+/**
+ * Verifies the parallel 3-colored buffer-container-container remainder traversal with many buffer particles spanning
+ * multiple diagonal slices (exercising estimatedSizePerBin >= 1, all 3 slice colors under OpenMP, owned and halo
+ * buffer particles, Newton3 enabled/disabled, and buffer reuse when the buffer count shrinks across consecutive steps)
+ * against a DirectSum reference.
+ */
+TEST_F(AutoPasTestBase, testParallelBufferContainerContainerMultiBin3B) {
+  constexpr std::array<double, 3> boxMin{0., 0., 0.};
+  constexpr std::array<double, 3> boxMax{10., 10., 10.};
+  constexpr double cutoff = 1.5;
+  constexpr double skin = 0.2;
+  constexpr unsigned int rebuildFrequency = 10;
+  constexpr autopas::LogicHandlerInfo logicHandlerInfo{
+      .boxMin = boxMin,
+      .boxMax = boxMax,
+      .cutoff = cutoff,
+      .verletSkin = skin,
+  };
+  constexpr autopas::AutoTunerInfo autoTunerInfo{
+      .tuningInterval = 1000,
+      .maxSamples = 1,
+  };
+
+  using ATMFunctorGlobals =
+      mdLib::AxilrodTellerMutoFunctor<Molecule, /*mixing*/ false, autopas::FunctorN3Modes::Both, /*globals*/ true>;
+
+  // Deterministic container owned particles (5x5x5 grid with spacing 2.0 -> well-conditioned distances).
+  std::vector<Molecule> containerOwned;
+  size_t nextId = 0;
+  for (int ix = 0; ix < 5; ++ix) {
+    for (int iy = 0; iy < 5; ++iy) {
+      for (int iz = 0; iz < 5; ++iz) {
+        containerOwned.emplace_back(std::array<double, 3>{0.8 + 2.0 * ix, 0.8 + 2.0 * iy, 0.8 + 2.0 * iz},
+                                    std::array<double, 3>{0., 0., 0.}, nextId++, 0);
+      }
+    }
+  }
+  std::vector<Molecule> containerHalos;
+  for (const auto &pos : {std::array<double, 3>{-0.4, 0.8, 0.8}, std::array<double, 3>{-0.4, 2.8, 2.8},
+                          std::array<double, 3>{10.4, 8.8, 8.8}, std::array<double, 3>{4.8, -0.4, 4.8}}) {
+    Molecule h(pos, {0., 0., 0.}, nextId++, 0);
+    h.setOwnershipState(autopas::OwnershipState::halo);
+    containerHalos.push_back(h);
+  }
+
+  // Build 28 owned + 6 halo buffer particles distributed along the entire domain diagonal so >10 slices and
+  // estimatedSizePerBin >= 2 are exercised across all 3 colors.
+  std::vector<Molecule> fullOwnedBuffers;
+  for (int i = 0; i < 28; ++i) {
+    const double t = 0.5 + 9.0 * (static_cast<double>(i) / 27.0);
+    const double jitterY = (i % 2 == 0) ? 0.35 : -0.35;
+    const double jitterZ = (i % 3 == 0) ? 0.3 : -0.25;
+    fullOwnedBuffers.emplace_back(
+        std::array<double, 3>{t, std::clamp(t + jitterY, 0.3, 9.7), std::clamp(t + jitterZ, 0.3, 9.7)},
+        std::array<double, 3>{0., 0., 0.}, nextId++, 0);
+  }
+  std::vector<Molecule> fullHaloBuffers;
+  for (const auto &pos : {std::array<double, 3>{-0.35, 1.1, 0.9}, std::array<double, 3>{-0.35, 3.0, 2.9},
+                          std::array<double, 3>{-0.35, 5.0, 4.9}, std::array<double, 3>{10.35, 8.9, 8.9},
+                          std::array<double, 3>{10.35, 6.9, 6.9}, std::array<double, 3>{8.9, 10.35, 8.9}}) {
+    Molecule h(pos, {0., 0., 0.}, nextId++, 0);
+    h.setOwnershipState(autopas::OwnershipState::halo);
+    fullHaloBuffers.push_back(h);
+  }
+
+  // Second step uses a smaller subset of buffers to verify reusable member buffers do not retain stale entries.
+  const std::vector<Molecule> smallOwnedBuffers(fullOwnedBuffers.begin(), fullOwnedBuffers.begin() + 8);
+  const std::vector<Molecule> smallHaloBuffers(fullHaloBuffers.begin(), fullHaloBuffers.begin() + 2);
+
+  auto computeDirectSumRef = [&](const std::vector<Molecule> &bufOwned, const std::vector<Molecule> &bufHalo) {
+    autopas::DirectSum<Molecule> directSum(boxMin, boxMax, cutoff, skin, 0, 0);
+    for (const auto &p : containerOwned) directSum.addParticle(p);
+    for (const auto &p : bufOwned) directSum.addParticle(p);
+    for (const auto &h : containerHalos) directSum.addHaloParticle(h);
+    for (const auto &h : bufHalo) directSum.addHaloParticle(h);
+
+    ATMFunctorGlobals refFunctor(cutoff);
+    refFunctor.setParticleProperties(1.0);
+    autopas::DSSequentialTraversal<FMCell, ATMFunctorGlobals> dsTraversal(refFunctor, directSum.getInteractionLength(),
+                                                                          autopas::DataLayoutOption::aos, false);
+    refFunctor.initTraversal();
+    directSum.computeInteractions(&dsTraversal);
+    refFunctor.endTraversal(false);
+
+    std::map<size_t, std::array<double, 3>> forcesById;
+    for (auto iter = directSum.begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
+      forcesById[iter->getID()] = iter->getF();
+    }
+    return std::make_pair(forcesById, refFunctor.getPotentialEnergy());
+  };
+
+  const auto [refForcesFull, refEnergyFull] = computeDirectSumRef(fullOwnedBuffers, fullHaloBuffers);
+  const auto [refForcesSmall, refEnergySmall] = computeDirectSumRef(smallOwnedBuffers, smallHaloBuffers);
+  ASSERT_NE(refEnergyFull, 0.0);
+  ASSERT_NE(refEnergySmall, 0.0);
+
+  for (const autopas::Newton3Option n3 : {autopas::Newton3Option::enabled, autopas::Newton3Option::disabled}) {
+    const autopas::Configuration config{
+        autopas::ContainerOption::linkedCells,   1.0,
+        autopas::TraversalOption::lc_c08,        autopas::LoadEstimatorOption::none,
+        autopas::DataLayoutOption::aos,          n3,
+        autopas::InteractionTypeOption::triwise, autopas::VectorizationPatternOption::NA};
+
+    autopas::AutoTuner::TuningStrategiesListType strategies{};
+    const auto tuningManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
+    tuningManager->addAutoTuner(
+        std::make_unique<autopas::AutoTuner>(strategies, autopas::AutoTuner::SearchSpaceType{config}, autoTunerInfo,
+                                             rebuildFrequency, "3B"),
+        autopas::InteractionTypeOption::triwise);
+    autopas::LogicHandler<Molecule> logicHandler(tuningManager, logicHandlerInfo, rebuildFrequency, "",
+                                                 autoTunerInfo.aosSortingThreshold, autoTunerInfo.soaSortingThreshold);
+
+    ATMFunctorGlobals functor(cutoff);
+    functor.setParticleProperties(1.0);
+    auto [traversalPtr, _] = logicHandler.isConfigurationApplicable(config, functor);
+    ASSERT_NE(traversalPtr, nullptr);
+
+    for (const auto &p : containerOwned) logicHandler.addParticle(p);
+    for (const auto &h : containerHalos) logicHandler.addHaloParticle(h);
+
+    const size_t numThreads = static_cast<size_t>(autopas::autopas_get_max_threads());
+
+    auto runStepAndVerify = [&](const std::vector<Molecule> &bufOwned, const std::vector<Molecule> &bufHalo,
+                                const std::map<size_t, std::array<double, 3>> &refForces, const double refEnergy,
+                                const char *stepLabel) {
+      for (auto iter = logicHandler.begin(autopas::IteratorBehavior::ownedOrHalo); iter.isValid(); ++iter) {
+        iter->setF({0., 0., 0.});
+      }
+      std::vector<autopas::FullParticleCell<Molecule>> ownedCells(numThreads);
+      std::vector<autopas::FullParticleCell<Molecule>> haloCells(numThreads);
+      for (size_t i = 0; i < bufOwned.size(); ++i) {
+        ownedCells[i % numThreads].addParticle(bufOwned[i]);
+      }
+      for (size_t i = 0; i < bufHalo.size(); ++i) {
+        haloCells[i % numThreads].addParticle(bufHalo[i]);
+      }
+      logicHandler.setParticleBuffers(ownedCells, haloCells);
+
+      logicHandler.computeInteractionsPipeline(&functor, autopas::InteractionTypeOption::triwise);
+
+      const std::string ctx = std::string("step=") + stepLabel + " N3=" + n3.to_string();
+      EXPECT_NEAR(functor.getPotentialEnergy(), refEnergy, 1e-9 * std::max(1.0, std::abs(refEnergy))) << ctx;
+
+      size_t checkedOwned = 0;
+      for (auto iter = logicHandler.begin(autopas::IteratorBehavior::owned); iter.isValid(); ++iter) {
+        ++checkedOwned;
+        const auto &refF = refForces.at(iter->getID());
+        const auto &gotF = iter->getF();
+        for (size_t d = 0; d < 3; ++d) {
+          EXPECT_NEAR(gotF[d], refF[d], 1e-9 * std::max(1.0, std::abs(refF[d])))
+              << "Particle ID " << iter->getID() << " dim " << d << " " << ctx;
+        }
+      }
+      EXPECT_EQ(checkedOwned, containerOwned.size() + bufOwned.size()) << ctx;
+    };
+
+    runStepAndVerify(fullOwnedBuffers, fullHaloBuffers, refForcesFull, refEnergyFull, "full-buffers");
+    runStepAndVerify(smallOwnedBuffers, smallHaloBuffers, refForcesSmall, refEnergySmall, "shrunk-buffers");
+  }
+}

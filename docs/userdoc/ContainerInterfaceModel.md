@@ -29,7 +29,7 @@ They are only really removed during a container update at the end of a rebuild i
 
 ### `LogicHandler` Buffers
 The `LogicHandler` maintains particle buffers that allow the addition of particles to AutoPas without modifying the underlying container.
-These buffers are taken into account for the pairwise iteration as well as any other iterators.
+These buffers are taken into account during both pairwise and triwise remainder traversals as well as any other iterators.
 There is one pair of buffers for `owned` and `halo` particles per thread to allow parallel particle insertion.
 
 ### Reinsert Halos
@@ -47,6 +47,7 @@ It is still possible that there is a dummy that is not updated, and a new partic
 - The particle is immediately added as a halo again. Since halo particles are not allowed to exist in non-halo cells, the existing dummy is not updated, and a new halo particle is added to buffers.
 
 ## Related Files and Folders
-- LeavingParticleCollector.h
-- LogicHandler.h
-- ParticleContainerInterface.h
+- `src/autopas/containers/LeavingParticleCollector.h`
+- `src/autopas/LogicHandler.h`
+- `src/autopas/containers/ParticleContainerInterface.h`
+- `src/autopas/remainder/`

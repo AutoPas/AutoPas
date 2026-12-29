@@ -785,7 +785,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         break;
       }
       case decltype(config.loadBalancer)::getoptChar: {
-        auto parsedOptions = LoadBalancerOption::parseOptions(strArg);
+        auto parsedOptions = options::LoadBalancerOption::parseOptions(strArg);
 
         if (parsedOptions.size() != 1) {
           cerr << "Pass exactly one load balancer option." << endl
@@ -798,7 +798,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         config.loadBalancer.value = *parsedOptions.begin();
 
 #ifndef MD_FLEXIBLE_ENABLE_ALLLBL
-        if (config.loadBalancer.value == LoadBalancerOption::all) {
+        if (config.loadBalancer.value == options::LoadBalancerOption::all) {
           cerr << "CLI input requests ALL but md-flexible was not compiled with ALL." << endl;
           displayHelp = true;
         }
@@ -817,14 +817,13 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
     }
   }
 
-  // only create objects if nothing was set by a yaml file and there was no checkpoint
-  if (config.checkpointfile.value.empty() and config.particleObjects.empty()) {
+  if (config.generatorOption.value.has_value()) {
     // common settings for any object type:
     unsigned int typeID = 0;
     std::array<double, 3> bottomLeftCorner = {0, 0, 0};
     std::array<double, 3> velocity = {0, 0, 0};
 
-    switch (config.generatorOption.value) {
+    switch (*config.generatorOption.value) {
       case MDFlexConfig::GeneratorOption::grid: {
         if (config.particleDensity.value > 0) {
           config.particleObjects.push_back(std::make_shared<CubeGrid>(

@@ -9,10 +9,9 @@
 #include <set>
 
 #include "autopas/options/Option.h"
-#include "autopas/particles/OwnershipState.h"
+#include "autopas/utils/ExceptionHandler.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the choices for behaviors of iterators.
  * Choices are a bit vector and can thus be combined via a logical OR.
@@ -37,7 +36,7 @@ class IteratorBehavior : public Option<IteratorBehavior> {
      */
     halo = 0b00010,
     /**
-     * Iterate over both halo and owned particles. Defined fore ease of access.
+     * Iterate over both halo and owned particles. Defined for ease of access.
      */
     ownedOrHalo = 0b00011,
     /**
@@ -45,7 +44,7 @@ class IteratorBehavior : public Option<IteratorBehavior> {
      */
     dummy = 0b00100,
     /**
-     * Iterate over both halo and owned particles and also dummy particles. Defined fore ease of access.
+     * Iterate over both halo and owned particles and also dummy particles. Defined for ease of access.
      */
     ownedOrHaloOrDummy = 0b00111,
     /**
@@ -110,8 +109,8 @@ class IteratorBehavior : public Option<IteratorBehavior> {
    * Provides a way to iterate over the possible choices of IteratorBehavior.
    * @return map option -> string representation
    */
-  static std::map<IteratorBehavior, std::string> getOptionNames() {
-    return {
+  static const std::map<IteratorBehavior, std::string> &getOptionNames() {
+    static const std::map<IteratorBehavior, std::string> optionNames{
         {IteratorBehavior::owned, "owned"},
         {IteratorBehavior::halo, "halo"},
         {IteratorBehavior::ownedOrHalo, "ownedOrHalo"},
@@ -120,6 +119,7 @@ class IteratorBehavior : public Option<IteratorBehavior> {
         {IteratorBehavior::ownedOrHaloOrDummy, "ownedOrHaloOrDummy"},
         {IteratorBehavior::forceSequential, "forceSequential"},
     };
+    return optionNames;
   }
 
   /**
@@ -129,21 +129,21 @@ class IteratorBehavior : public Option<IteratorBehavior> {
    * @return true if this iterator behavior covers the given particle, false otherwise
    */
   template <typename ParticleType>
-  bool contains(ParticleType &particle) {
+  bool contains(const ParticleType &particle) const {
     switch (this->_value) {
-      case options::IteratorBehavior::ownedOrHaloOrDummy:
+      case IteratorBehavior::ownedOrHaloOrDummy:
         return true;
-      case options::IteratorBehavior::ownedOrHalo:
+      case IteratorBehavior::ownedOrHalo:
         return not particle.isDummy();
-      case options::IteratorBehavior::halo:
+      case IteratorBehavior::halo:
         return particle.isHalo();
-      case options::IteratorBehavior::owned:
+      case IteratorBehavior::owned:
         return particle.isOwned();
-      case options::IteratorBehavior::dummy:
+      case IteratorBehavior::dummy:
         return particle.isDummy();
       default:
         utils::ExceptionHandler::exception("IteratorBehavior::contains() Unknown IteratorBehavior: {}.",
-                                           getOptionNames()[this->_value]);
+                                           this->to_string());
         return false;
     }
   }
@@ -151,5 +151,4 @@ class IteratorBehavior : public Option<IteratorBehavior> {
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options

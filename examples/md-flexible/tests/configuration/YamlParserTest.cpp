@@ -10,7 +10,7 @@
 
 #include "commonTypedefs.h"
 #include "src/configuration/YamlParser.h"
-#include "src/domainDecomposition/LoadBalancerOption.h"
+#include "src/options/LoadBalancerOption.h"
 
 using MDFlexParser::YamlParser::parseSequenceOneElementExpected;
 
@@ -58,16 +58,16 @@ TEST_F(YamlParserTest, allReturnedWhenNotThrowing) {
 
 /**
  * End-to-end check of the load balancer special case: the user's "all" is upper-cased to "ALL" and parsed into
- * LoadBalancerOption::all rather than being rejected or expanded into every option.
+ * options::LoadBalancerOption::all rather than being rejected or expanded into every option.
  */
 TEST_F(YamlParserTest, loadBalancerAllParsedAsALL) {
   auto loadBalancerString = parseSequenceOneElementExpected(YAML::Load("[all]"), "err", false);
   if (loadBalancerString == "all") {
     loadBalancerString = "ALL";
   }
-  const auto parsedOptions = LoadBalancerOption::parseOptions(loadBalancerString);
+  const auto parsedOptions = options::LoadBalancerOption::parseOptions(loadBalancerString);
   ASSERT_EQ(parsedOptions.size(), 1);
-  EXPECT_EQ(*parsedOptions.begin(), LoadBalancerOption::all);
+  EXPECT_EQ(*parsedOptions.begin(), options::LoadBalancerOption::all);
 }
 
 /**

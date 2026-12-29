@@ -9,6 +9,7 @@
 #include <getopt.h>
 
 #include <map>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -31,8 +32,8 @@
 #include "src/configuration/objects/CubeGrid.h"
 #include "src/configuration/objects/CubeUniform.h"
 #include "src/configuration/objects/Sphere.h"
-#include "src/domainDecomposition/LoadBalancerOption.h"
 #include "src/options/BoundaryTypeOption.h"
+#include "src/options/LoadBalancerOption.h"
 
 /**
  * Class containing all necessary parameters for configuring a md-flexible simulation.
@@ -675,9 +676,10 @@ class MDFlexConfig {
   /**
    * generatorOption
    */
-  MDFlexOption<GeneratorOption, __LINE__> generatorOption{
-      GeneratorOption::grid, "particle-generator", true,
-      "Scenario generator. Possible Values: (grid uniform gaussian sphere closestPacking) Default: grid"};
+  MDFlexOption<std::optional<GeneratorOption>, __LINE__> generatorOption{
+      std::nullopt, "particle-generator", true,
+      "Scenario generator. Possible Values: (grid uniform gaussian sphere closestPacking) Default: none, i.e. no "
+      "particles are generated"};
 
   // Site Type Generation
   /**
@@ -876,11 +878,11 @@ class MDFlexConfig {
   /**
    * loadBalancer
    */
-  MDFlexOption<LoadBalancerOption, __LINE__> loadBalancer{
-      LoadBalancerOption::invertedPressure, "load-balancer", true,
+  MDFlexOption<options::LoadBalancerOption, __LINE__> loadBalancer{
+      options::LoadBalancerOption::invertedPressure, "load-balancer", true,
       "Defines which load balancing approach will be used with the adaptive grid decomposition. If ALL is chosen as "
       "load balancer, MD-Flexible uses ALL's TENSOR method. Possible Values: " +
-          autopas::utils::ArrayUtils::to_string(LoadBalancerOption::getAllOptions(), " ", {"(", ")"})};
+          autopas::utils::ArrayUtils::to_string(options::LoadBalancerOption::getAllOptions(), " ", {"(", ")"})};
 
   /**
    * Whether to use the tuning logger or not.
