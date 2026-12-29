@@ -83,10 +83,15 @@ class VLListIntersectionTraversal : public TraversalInterface, public VLTraversa
                 const size_t numNeighborsJ = neighborList.count(neighbor1Idx);
                 const size_t *neighborsJ = neighborList.begin(neighbor1Idx);
 
-                size_t maxIntersectionSize = std::min(numNeighborsI - j - 1, numNeighborsJ);
+                // Both neighbor lists are sorted by dense particle index.
+                // Intersect only the tail after j (length: numNeighborsI - j - 1) with neighbor1's list so each
+                // unordered neighbor pair {j, k} for particle i is found once instead of twice as (i, j, k) and (i, k,
+                // j).
+                const size_t maxIntersectionSize = std::min(numNeighborsI - j - 1, numNeighborsJ);
                 intersectingNeighbors.clear();
                 intersectingNeighbors.reserve(maxIntersectionSize);
 
+                // Elements in the intersection are neighbors of both i and neighbor1, forming valid triplets (i, j, k).
                 std::set_intersection(neighborsI + j + 1, neighborsI + numNeighborsI, neighborsJ,
                                       neighborsJ + numNeighborsJ, std::back_inserter(intersectingNeighbors));
 

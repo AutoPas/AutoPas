@@ -6,6 +6,8 @@
 
 #include "VerletListsTest.h"
 
+#include <algorithm>
+
 #include "autopas/containers/verletListsCellBased/verletLists/VerletLists.h"
 #include "autopas/containers/verletListsCellBased/verletLists/traversals/VLListIntersectionTraversal.h"
 #include "autopas/containers/verletListsCellBased/verletLists/traversals/VLListIterationC27Traversal.h"
@@ -399,8 +401,18 @@ TEST_P(VerletListsTest, testPairVerletListBuildAndIterate) {
   verletLists.addParticle(p1);
   verletLists.addParticle(p2);
 
+  std::vector<std::array<size_t, 3>> observedTriplets;
   MockTriwiseFunctor<ParticleFP64> mockFunctor;
-  EXPECT_CALL(mockFunctor, AoSFunctor(_, _, _, false)).Times(3);
+  EXPECT_CALL(mockFunctor, AoSFunctor(_, _, _, false))
+      .Times(3)
+      .WillRepeatedly(
+          [&observedTriplets](const ParticleFP64 &i, const ParticleFP64 &j, const ParticleFP64 &k, bool /*newton3*/) {
+            const size_t idI = i.getID();
+            const size_t idJ = j.getID();
+            const size_t idK = k.getID();
+            const auto [minJK, maxJK] = std::minmax(idJ, idK);
+            AUTOPAS_OPENMP(critical) { observedTriplets.push_back({idI, minJK, maxJK}); }
+          });
 
   autopas::VLPairListIterationTraversal<FPCell, MockTriwiseFunctor<ParticleFP64>> pairTraversal(
       mockFunctor, autopas::DataLayoutOption::aos, false);
@@ -408,13 +420,38 @@ TEST_P(VerletListsTest, testPairVerletListBuildAndIterate) {
   verletLists.prepareForTraversal(&pairTraversal);
   verletLists.computeInteractions(&pairTraversal);
 
-  const auto &pairList = verletLists.getNeighborPairsList();
-  EXPECT_EQ(pairList.size(), 3);
-  size_t totalPairs = 0;
-  for (size_t i = 0; i < pairList.size(); ++i) {
-    totalPairs += pairList.count(i);
+  const std::vector<std::array<size_t, 3>> expectedTriplets = {
+      {0, 1, 2},
+      {1, 0, 2},
+      {2, 0, 1},
+  };
+
+  // Validate particle IDs observed by the functor (independent of traversal order)
+  std::ranges::sort(observedTriplets);
+  EXPECT_EQ(observedTriplets, expectedTriplets);
+
+  // Validate the stored CRS pair list contents directly (independent of insertion order)
+  const auto &particleToIndex = verletLists.getParticleIndex();
+  ASSERT_EQ(particleToIndex.size(), 3);
+  std::vector<size_t> indexToId(particleToIndex.size());
+  for (const auto &[ptr, idx] : particleToIndex) {
+    ASSERT_LT(idx, indexToId.size());
+    indexToId[idx] = ptr->getID();
   }
-  EXPECT_EQ(totalPairs, 3);
+
+  const auto &pairList = verletLists.getNeighborPairsList();
+  ASSERT_EQ(pairList.size(), 3);
+  std::vector<std::array<size_t, 3>> storedTriplets;
+  for (size_t i = 0; i < pairList.size(); ++i) {
+    for (const auto &[jIdx, kIdx] : pairList.getNeighborPairs(i)) {
+      ASSERT_LT(jIdx, pairList.size());
+      ASSERT_LT(kIdx, pairList.size());
+      const auto [minJK, maxJK] = std::minmax(indexToId[jIdx], indexToId[kIdx]);
+      storedTriplets.push_back({indexToId[i], minJK, maxJK});
+    }
+  }
+  std::ranges::sort(storedTriplets);
+  EXPECT_EQ(storedTriplets, expectedTriplets);
 }
 
 /**

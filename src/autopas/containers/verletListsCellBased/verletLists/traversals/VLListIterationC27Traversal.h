@@ -96,7 +96,8 @@ class VLListIterationC27Traversal : public TraversalInterface, public VLTraversa
       traverseParticleTriplets();
     } else {
       utils::ExceptionHandler::exception(
-          "VLListIterationTraversal::traverseParticles(): Functor {} is not of type PairwiseFunctor or TriwiseFunctor.",
+          "VLListIterationC27Traversal::traverseParticles(): Functor {} is not of type PairwiseFunctor or "
+          "TriwiseFunctor.",
           _functor.getName());
     }
   }
