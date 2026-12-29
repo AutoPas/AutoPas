@@ -75,6 +75,12 @@ set(AUTOPAS_GTEST_SHARDS
     CACHE STRING
     "If > 0, register up to this many GTest shard tests per target in CTest instead of per-test discovery (0 keeps per-test discovery for IDEs)."
 )
+if (NOT AUTOPAS_GTEST_SHARDS MATCHES "^[0-9]+$")
+    message(
+        FATAL_ERROR
+            "AUTOPAS_GTEST_SHARDS must be a non-negative integer (got '${AUTOPAS_GTEST_SHARDS}')."
+    )
+endif ()
 
 include(GoogleTest)
 

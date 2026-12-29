@@ -20,4 +20,4 @@ target_link_libraries(
         gmock # gmock includes the gtest target, so we don't need it here.
 )
 
-autopas_add_gtest_target(TARGET runTests PREFIX "testAutopas" MAX_SHARDS 16)
+autopas_add_gtest_target(TARGET runTests PREFIX "testAutopas" MAX_SHARDS 128)

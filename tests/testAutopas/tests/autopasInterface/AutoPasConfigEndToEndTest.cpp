@@ -497,16 +497,26 @@ static auto testName = [](const auto &info) {
 };
 
 std::vector<AutoPasConfigEndToEndTestHelper::TestingTuple> AutoPasConfigEndToEndTest::getTestParams() {
+  constexpr std::array<HaloMode, 3> haloModes{HaloMode::noHalo, HaloMode::subdomainHalo, HaloMode::periodicHalo};
+  constexpr std::array<ParticleChangeMode, 4> particleChangeModes{
+      ParticleChangeMode::noChanges, ParticleChangeMode::deleteParticles, ParticleChangeMode::addParticles,
+      ParticleChangeMode::deleteAndAdd};
+
   std::vector<AutoPasConfigEndToEndTestHelper::TestingTuple> testParams{};
+  size_t scenarioIdx = 0;
   for (auto interactionType : autopas::InteractionTypeOption::getMostOptions()) {
     for (const auto &scenario : params[interactionType].scenarios) {
-      for (HaloMode haloMode : {HaloMode::noHalo, HaloMode::subdomainHalo, HaloMode::periodicHalo}) {
-        for (ParticleChangeMode particleChangeMode :
-             {ParticleChangeMode::noChanges, ParticleChangeMode::deleteParticles, ParticleChangeMode::addParticles,
-              ParticleChangeMode::deleteAndAdd}) {
+      // Rotate halo and particle-change orders per scenario so expensive modes (e.g. Add / DeleteAndAdd)
+      // do not alias onto the same stride-4 / stride-12 buckets during CTest/GTest sharding.
+      for (size_t haloIdx = 0; haloIdx < haloModes.size(); ++haloIdx) {
+        const auto haloMode = haloModes[(haloIdx + scenarioIdx) % haloModes.size()];
+        for (size_t changeIdx = 0; changeIdx < particleChangeModes.size(); ++changeIdx) {
+          const auto particleChangeMode =
+              particleChangeModes[(changeIdx + scenarioIdx + haloIdx) % particleChangeModes.size()];
           testParams.emplace_back(scenario, haloMode, particleChangeMode, interactionType);
         }
       }
+      ++scenarioIdx;
     }
   }
   return testParams;
