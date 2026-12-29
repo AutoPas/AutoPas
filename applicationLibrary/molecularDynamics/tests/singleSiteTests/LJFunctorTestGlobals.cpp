@@ -9,9 +9,29 @@
 TYPED_TEST_SUITE_P(LJFunctorTestGlobals);
 
 template <class FuncType>
+FuncType LJFunctorTestGlobals<FuncType>::makeFunctor(ParticlePropertiesLibrary<double, size_t> &ppl,
+                                                     double cutoffRadius) {
+  if constexpr (FuncType::getMixing()) {
+    ppl.addSiteType(0, 1.0);
+    ppl.addLJParametersToSite(0, epsilon, sigma);
+    ppl.addSiteType(1, 1.5);
+    ppl.addLJParametersToSite(1, epsilon2, sigma2);
+    ppl.addSiteType(2, 2.0);
+    ppl.addLJParametersToSite(2, epsilon3, sigma3);
+    ppl.calculateMixingCoefficients();
+    return FuncType(cutoffRadius, std::ref(ppl));
+  } else {
+    FuncType functor(cutoffRadius);
+    functor.setParticleProperties(epsilon * 24., sigma * sigma);
+    return functor;
+  }
+}
+
+template <class FuncType>
 void LJFunctorTestGlobals<FuncType>::testAoSGlobals(LJFunctorTestGlobals<FuncType>::where_type where, bool newton3) {
-  FuncType functor(cutoff);
-  functor.setParticleProperties(epsilon * 24, sigma);
+  constexpr bool mixing = FuncType::getMixing();
+  ParticlePropertiesLibrary<double, size_t> ppl(cutoff);
+  auto functor = makeFunctor(ppl);
   double xOffset;
   double whereFactor;
   std::string where_str;
@@ -51,7 +71,7 @@ void LJFunctorTestGlobals<FuncType>::testAoSGlobals(LJFunctorTestGlobals<FuncTyp
 
   Molecule p1(p1Pos, {0., 0., 0.}, 0, 0);
   p1.setOwnershipState(owned1 ? autopas::OwnershipState::owned : autopas::OwnershipState::halo);
-  Molecule p2(p2Pos, {0., 0., 0.}, 1, 0);
+  Molecule p2(p2Pos, {0., 0., 0.}, 1, mixing ? 1 : 0);
   p2.setOwnershipState(owned2 ? autopas::OwnershipState::owned : autopas::OwnershipState::halo);
   functor.initTraversal();
 
@@ -64,16 +84,23 @@ void LJFunctorTestGlobals<FuncType>::testAoSGlobals(LJFunctorTestGlobals<FuncTyp
   const double potentialEnergy = functor.getPotentialEnergy();
   const double virial = functor.getVirial();
 
-  const double expectedEnergy = calculateLJPotential(p1Pos, p2Pos, cutoff, sigma, epsilon);
-  const double expectedVirial = calculateLJVirialTotal(p1Pos, p2Pos, cutoff, sigma, epsilon);
+  const double expectedSigma = mixing ? 0.5 * (sigma + sigma2) : sigma;
+  const double expectedEpsilon = mixing ? std::sqrt(epsilon * epsilon2) : epsilon;
+  const double expectedShift =
+      calculateLJPotential({0., 0., 0.}, {cutoff, 0., 0.}, cutoff, expectedSigma, expectedEpsilon);
+  const double expectedEnergy =
+      calculateLJPotential(p1Pos, p2Pos, cutoff, expectedSigma, expectedEpsilon) - expectedShift;
+  const double expectedVirial = calculateLJVirialTotal(p1Pos, p2Pos, cutoff, expectedSigma, expectedEpsilon);
 
-  EXPECT_NEAR(potentialEnergy, whereFactor * expectedEnergy, absDelta)
+  EXPECT_NEAR(potentialEnergy, whereFactor * expectedEnergy, tolerance(whereFactor * expectedEnergy))
       << "where: " << where_str << ", newton3: " << newton3;
-  EXPECT_NEAR(virial, whereFactor * expectedVirial, absDelta) << "where: " << where_str << ", newton3: " << newton3;
+  EXPECT_NEAR(virial, whereFactor * expectedVirial, tolerance(whereFactor * expectedVirial))
+      << "where: " << where_str << ", newton3: " << newton3;
 }
 
 template <class FuncType>
 void LJFunctorTestGlobals<FuncType>::testAoSGlobalsMixedN3(LJFunctorTestGlobals<FuncType>::where_type where) {
+  constexpr bool mixing = FuncType::getMixing();
   double xOffset;
   std::string where_str;
   bool owned1, owned2, owned3;
@@ -106,14 +133,14 @@ void LJFunctorTestGlobals<FuncType>::testAoSGlobalsMixedN3(LJFunctorTestGlobals<
 
   for (int i = 0; i < 8; i++) {
     for (bool newton3 : {false, true}) {
-      FuncType functor(cutoff);
-      functor.setParticleProperties(epsilon * 24, sigma);
+      ParticlePropertiesLibrary<double, size_t> ppl(cutoff);
+      auto functor = makeFunctor(ppl);
 
       Molecule p1({0. + xOffset, 0., 0.}, {0., 0., 0.}, 0, 0);
       p1.setOwnershipState(owned1 ? autopas::OwnershipState::owned : autopas::OwnershipState::halo);
-      Molecule p2({0.9 + xOffset, 0, 0}, {0., 0., 0.}, 1, 0);
+      Molecule p2({0.9 + xOffset, 0, 0}, {0., 0., 0.}, 1, mixing ? 1 : 0);
       p2.setOwnershipState(owned2 ? autopas::OwnershipState::owned : autopas::OwnershipState::halo);
-      Molecule p3({0 + xOffset, 0.4, 0}, {0., 0., 0.}, 2, 0);
+      Molecule p3({0 + xOffset, 0.4, 0}, {0., 0., 0.}, 2, mixing ? 2 : 0);
       p3.setOwnershipState(owned3 ? autopas::OwnershipState::owned : autopas::OwnershipState::halo);
 
       functor.initTraversal();
@@ -144,10 +171,10 @@ void LJFunctorTestGlobals<FuncType>::testAoSGlobalsMixedN3(LJFunctorTestGlobals<
       // are calculated correctly, as this should be ensured by the testAoSGlobals tests. We compare the globals
       // calculated with different newton3 configurations per pairwise interaction agaist the first result.
       if (firstIterationDone) {
-        EXPECT_NEAR(finalPotentialEnergy, refPotentialEnergy, absDelta)
+        EXPECT_NEAR(finalPotentialEnergy, refPotentialEnergy, tolerance(refPotentialEnergy))
             << "newton3-configuration: (p1<->p2: " << p1p2 << ", p1<->p3: " << p1p3 << ", p2<->p3: " << p2p3
             << "), where: " << where_str << ", global newton3: " << newton3;
-        EXPECT_NEAR(finalVirial, refVirial, absDelta)
+        EXPECT_NEAR(finalVirial, refVirial, tolerance(refVirial))
             << "newton3-configuration: (p1<->p2: " << p1p2 << ", p1<->p3: " << p1p3 << ", p2<->p3: " << p2p3
             << "), where: " << where_str << ", global newton3: " << newton3;
       } else {
@@ -165,6 +192,7 @@ void LJFunctorTestGlobals<FuncType>::testSoAGlobals(LJFunctorTestGlobals<FuncTyp
                                                     size_t additionalParticlesToVerletNumber,
                                                     uint64_t numParticleReplicas, bool mixedNewton3FunctorCalls,
                                                     autopas::VectorizationPatternOption::Value vecPattern) {
+  constexpr bool mixing = FuncType::getMixing();
   // static coords for the particles. Here we need the coordinates as single values, as theyx are used later for the
   // molecules p1 and p2 with different offsets
   constexpr double p1X = 0.;
@@ -177,11 +205,16 @@ void LJFunctorTestGlobals<FuncType>::testSoAGlobals(LJFunctorTestGlobals<FuncTyp
   // calculate the reference values for the globals
   constexpr std::array<double, 3> p1Pos{p1X, p1Y, p1Z};
   constexpr std::array<double, 3> p2Pos{p2X, p2Y, p2Z};
-  constexpr double expectedEnergy = calculateLJPotential(p1Pos, p2Pos, cutoff, sigma, epsilon);
-  constexpr double expectedVirial = calculateLJVirialTotal(p1Pos, p2Pos, cutoff, sigma, epsilon);
+  const double expectedSigma = mixing ? 0.5 * (sigma + sigma2) : sigma;
+  const double expectedEpsilon = mixing ? std::sqrt(epsilon * epsilon2) : epsilon;
+  const double expectedShift =
+      calculateLJPotential({0., 0., 0.}, {cutoff, 0., 0.}, cutoff, expectedSigma, expectedEpsilon);
+  const double expectedEnergy =
+      calculateLJPotential(p1Pos, p2Pos, cutoff, expectedSigma, expectedEpsilon) - expectedShift;
+  const double expectedVirial = calculateLJVirialTotal(p1Pos, p2Pos, cutoff, expectedSigma, expectedEpsilon);
 
-  FuncType functor(cutoff);
-  functor.setParticleProperties(epsilon * 24, sigma);
+  ParticlePropertiesLibrary<double, size_t> ppl(cutoff);
+  auto functor = makeFunctor(ppl);
   functor.setVecPattern(vecPattern);
   double xOffset;
   double whereFactor = 0.;
@@ -221,7 +254,7 @@ void LJFunctorTestGlobals<FuncType>::testSoAGlobals(LJFunctorTestGlobals<FuncTyp
 
     Molecule p1({p1X + xOffset, p1Y + 2. * replicaID, p1Z}, {0., 0., 0.}, 2 * replicaID, 0);
     p1.setOwnershipState(owned1 ? autopas::OwnershipState::owned : autopas::OwnershipState::halo);
-    Molecule p2({p2X + xOffset, p2Y + 2. * replicaID, p2Z}, {0., 0., 0.}, 2 * replicaID + 1, 0);
+    Molecule p2({p2X + xOffset, p2Y + 2. * replicaID, p2Z}, {0., 0., 0.}, 2 * replicaID + 1, mixing ? 1 : 0);
     p2.setOwnershipState(owned2 ? autopas::OwnershipState::owned : autopas::OwnershipState::halo);
 
     // calculate whereFactor:
@@ -255,7 +288,7 @@ void LJFunctorTestGlobals<FuncType>::testSoAGlobals(LJFunctorTestGlobals<FuncTyp
   }
 
   if (interactionType == InteractionType::verlet) {
-    Molecule pAdditional({1.2 + xOffset, 0., 0.}, {0., 0., 0.}, std::numeric_limits<uint64_t>::max(), 0);
+    Molecule pAdditional({1.2 + xOffset, 0., 0.}, {0., 0., 0.}, std::numeric_limits<uint64_t>::max(), mixing ? 2 : 0);
     pAdditional.setOwnershipState(owned2 ? autopas::OwnershipState::owned : autopas::OwnershipState::halo);
     // add dummy particles outside of the cutoff. this will only change the number of particles in the verlet lists,
     // but will leave the desired result unchanged. the higher number of particles is useful to test the soa
@@ -350,13 +383,13 @@ void LJFunctorTestGlobals<FuncType>::testSoAGlobals(LJFunctorTestGlobals<FuncTyp
   const double virial = functor.getVirial();
 
   // we multiply the expected values by two as we have always p1 and p2 both in cell1 and cell2
-  EXPECT_NEAR(potentialEnergy, whereFactor * expectedEnergy * 2., absDelta)
+  EXPECT_NEAR(potentialEnergy, whereFactor * expectedEnergy * 2., tolerance(whereFactor * expectedEnergy * 2.))
       << "where: " << where_str << ", newton3: " << newton3
       << ", interactionType: " << (interactionType == pair ? "pair" : (interactionType == own ? "own" : "verlet"))
       << ", additionalVerletDummyParticles: " << additionalParticlesToVerletNumber
       << ", numParticleReplicas: " << numParticleReplicas
       << ", vecPattern: " << autopas::VectorizationPatternOption(vecPattern).to_string();
-  EXPECT_NEAR(virial, whereFactor * expectedVirial * 2., absDelta)
+  EXPECT_NEAR(virial, whereFactor * expectedVirial * 2., tolerance(whereFactor * expectedVirial * 2.))
       << "where: " << where_str << ", newton3: " << newton3
       << ", interactionType: " << (interactionType == pair ? "pair" : (interactionType == own ? "own" : "verlet"))
       << ", additionalVerletDummyParticles: " << additionalParticlesToVerletNumber
@@ -365,8 +398,234 @@ void LJFunctorTestGlobals<FuncType>::testSoAGlobals(LJFunctorTestGlobals<FuncTyp
 }
 
 template <class FuncType>
+void LJFunctorTestGlobals<FuncType>::testSoAGlobalsVsAoSReference() {
+  constexpr bool mixing = FuncType::getMixing();
+  constexpr double refCutoff = 2.0;
+
+  // Deterministic well-conditioned multi-type cells with pairs both inside and outside refCutoff, mixing owned, halo,
+  // and dummy particles across 3 site types with distinct epsilon and sigma.
+  FMCell baseCell1;
+  FMCell baseCell2;
+  const std::array<std::array<double, 3>, 10> coords1{{
+      {0.10, 0.15, 0.20},
+      {0.95, 0.25, 0.30},
+      {0.35, 1.05, 0.40},
+      {1.20, 1.15, 0.50},
+      {0.25, 0.45, 1.25},
+      {1.15, 0.35, 1.30},
+      {0.55, 1.35, 1.15},
+      {1.35, 1.25, 1.40},
+      {0.75, 0.70, 0.80},
+      {0.60, 0.20, 0.90},
+  }};
+  const std::array<std::array<double, 3>, 10> coords2{{
+      {1.65, 0.20, 0.25},
+      {2.50, 0.30, 0.35},
+      {1.85, 1.10, 0.45},
+      {2.70, 1.20, 0.55},
+      {1.75, 0.50, 1.20},
+      {2.65, 0.40, 1.35},
+      {2.05, 1.30, 1.10},
+      {2.85, 1.35, 1.45},
+      {2.15, 0.75, 0.85},
+      {1.90, 0.15, 0.95},
+  }};
+
+  for (size_t i = 0; i < coords1.size(); ++i) {
+    Molecule p1(coords1[i], {0., 0., 0.}, i, mixing ? (i % 3) : 0);
+    if (i == 4) {
+      p1.setOwnershipState(autopas::OwnershipState::dummy);
+    } else if (i % 4 == 3) {
+      p1.setOwnershipState(autopas::OwnershipState::halo);
+    } else {
+      p1.setOwnershipState(autopas::OwnershipState::owned);
+    }
+    baseCell1.addParticle(p1);
+
+    Molecule p2(coords2[i], {0., 0., 0.}, 100 + i, mixing ? ((i + 1) % 3) : 0);
+    if (i == 6) {
+      p2.setOwnershipState(autopas::OwnershipState::dummy);
+    } else if (i % 3 == 2) {
+      p2.setOwnershipState(autopas::OwnershipState::halo);
+    } else {
+      p2.setOwnershipState(autopas::OwnershipState::owned);
+    }
+    baseCell2.addParticle(p2);
+  }
+
+  ParticlePropertiesLibrary<double, size_t> refPpl(refCutoff);
+  using AoSRefFunctor = mdLib::LJFunctor<Molecule, /*applyShift=*/true, mixing, autopas::FunctorN3Modes::Both, true>;
+  auto makeRefFunctor = [&]() {
+    if constexpr (mixing) {
+      return AoSRefFunctor(refCutoff, refPpl);
+    } else {
+      AoSRefFunctor f(refCutoff);
+      f.setParticleProperties(epsilon * 24., sigma * sigma);
+      return f;
+    }
+  };
+  if constexpr (mixing) {
+    refPpl.addSiteType(0, 1.0);
+    refPpl.addLJParametersToSite(0, epsilon, sigma);
+    refPpl.addSiteType(1, 1.5);
+    refPpl.addLJParametersToSite(1, epsilon2, sigma2);
+    refPpl.addSiteType(2, 2.0);
+    refPpl.addLJParametersToSite(2, epsilon3, sigma3);
+    refPpl.calculateMixingCoefficients();
+  }
+
+  // Reference 1: single-cell AoS (covers SoAFunctorSingle and SoAFunctorVerlet).
+  FMCell singleRefCell(baseCell1);
+  auto singleRefFunctor = makeRefFunctor();
+  singleRefFunctor.initTraversal();
+  for (size_t i = 0; i < singleRefCell.size(); ++i) {
+    for (size_t j = i + 1; j < singleRefCell.size(); ++j) {
+      singleRefFunctor.AoSFunctor(singleRefCell[i], singleRefCell[j], /*newton3=*/true);
+    }
+  }
+  singleRefFunctor.endTraversal(/*newton3=*/true);
+
+  // Reference 2: two-cell AoS (covers SoAFunctorPair and SoAFunctorPairSorted).
+  FMCell pairRefCell1(baseCell1);
+  FMCell pairRefCell2(baseCell2);
+  auto pairRefFunctor = makeRefFunctor();
+  pairRefFunctor.initTraversal();
+  for (size_t i = 0; i < pairRefCell1.size(); ++i) {
+    for (size_t j = 0; j < pairRefCell2.size(); ++j) {
+      pairRefFunctor.AoSFunctor(pairRefCell1[i], pairRefCell2[j], /*newton3=*/true);
+    }
+  }
+  pairRefFunctor.endTraversal(/*newton3=*/true);
+
+  auto checkForces = [](const FMCell &actual, const FMCell &expected, const std::string &context) {
+    ASSERT_EQ(actual.size(), expected.size()) << context;
+    for (size_t i = 0; i < actual.size(); ++i) {
+      for (size_t d = 0; d < 3; ++d) {
+        EXPECT_NEAR(actual[i].getF()[d], expected[i].getF()[d], tolerance(expected[i].getF()[d]))
+            << context << ", particle=" << i << ", dim=" << d;
+      }
+    }
+  };
+
+  for (const auto vecPattern : getSupportedVecPatterns()) {
+    const std::string patternStr = autopas::VectorizationPatternOption(vecPattern).to_string();
+    for (const bool newton3 : {false, true}) {
+      // 1. SoAFunctorSingle
+      {
+        ParticlePropertiesLibrary<double, size_t> ppl(refCutoff);
+        auto functor = makeFunctor(ppl, refCutoff);
+        functor.setVecPattern(vecPattern);
+        FMCell cell(baseCell1);
+        functor.initTraversal();
+        functor.SoALoader(cell, cell._particleSoABuffer, 0, false);
+        functor.SoAFunctorSingle(cell._particleSoABuffer, newton3);
+        functor.SoAExtractor(cell, cell._particleSoABuffer, 0);
+        functor.endTraversal(newton3);
+
+        const std::string ctx = "SoAFunctorSingle, newton3=" + std::to_string(newton3) + ", pattern=" + patternStr;
+        checkForces(cell, singleRefCell, ctx);
+        EXPECT_NEAR(functor.getPotentialEnergy(), singleRefFunctor.getPotentialEnergy(),
+                    tolerance(singleRefFunctor.getPotentialEnergy()))
+            << ctx;
+        EXPECT_NEAR(functor.getVirial(), singleRefFunctor.getVirial(), tolerance(singleRefFunctor.getVirial())) << ctx;
+      }
+
+      // 2. SoAFunctorPair
+      {
+        ParticlePropertiesLibrary<double, size_t> ppl(refCutoff);
+        auto functor = makeFunctor(ppl, refCutoff);
+        functor.setVecPattern(vecPattern);
+        FMCell cell1(baseCell1);
+        FMCell cell2(baseCell2);
+        functor.initTraversal();
+        functor.SoALoader(cell1, cell1._particleSoABuffer, 0, false);
+        functor.SoALoader(cell2, cell2._particleSoABuffer, 0, false);
+        functor.SoAFunctorPair(cell1._particleSoABuffer, cell2._particleSoABuffer, newton3);
+        if (not newton3) {
+          functor.SoAFunctorPair(cell2._particleSoABuffer, cell1._particleSoABuffer, newton3);
+        }
+        functor.SoAExtractor(cell1, cell1._particleSoABuffer, 0);
+        functor.SoAExtractor(cell2, cell2._particleSoABuffer, 0);
+        functor.endTraversal(newton3);
+
+        const std::string ctx = "SoAFunctorPair, newton3=" + std::to_string(newton3) + ", pattern=" + patternStr;
+        checkForces(cell1, pairRefCell1, ctx + " (cell1)");
+        checkForces(cell2, pairRefCell2, ctx + " (cell2)");
+        EXPECT_NEAR(functor.getPotentialEnergy(), pairRefFunctor.getPotentialEnergy(),
+                    tolerance(pairRefFunctor.getPotentialEnergy()))
+            << ctx;
+        EXPECT_NEAR(functor.getVirial(), pairRefFunctor.getVirial(), tolerance(pairRefFunctor.getVirial())) << ctx;
+      }
+
+      // 3. SoAFunctorVerlet (includes pairs both inside and outside cutoff in neighbor lists)
+      {
+        ParticlePropertiesLibrary<double, size_t> ppl(refCutoff);
+        auto functor = makeFunctor(ppl, refCutoff);
+        functor.setVecPattern(vecPattern);
+        FMCell cell(baseCell1);
+        std::vector<std::vector<size_t, autopas::AlignedAllocator<size_t>>> neighborLists(cell.size());
+        for (size_t i = 0; i < cell.size(); ++i) {
+          for (size_t j = newton3 ? i + 1 : 0; j < cell.size(); ++j) {
+            if (i != j) {
+              neighborLists[i].push_back(j);
+            }
+          }
+        }
+        functor.initTraversal();
+        functor.SoALoader(cell, cell._particleSoABuffer, 0, false);
+        for (size_t i = 0; i < cell.size(); ++i) {
+          functor.SoAFunctorVerlet(cell._particleSoABuffer, i, neighborLists[i], newton3);
+        }
+        functor.SoAExtractor(cell, cell._particleSoABuffer, 0);
+        functor.endTraversal(newton3);
+
+        const std::string ctx = "SoAFunctorVerlet, newton3=" + std::to_string(newton3) + ", pattern=" + patternStr;
+        checkForces(cell, singleRefCell, ctx);
+        EXPECT_NEAR(functor.getPotentialEnergy(), singleRefFunctor.getPotentialEnergy(),
+                    tolerance(singleRefFunctor.getPotentialEnergy()))
+            << ctx;
+        EXPECT_NEAR(functor.getVirial(), singleRefFunctor.getVirial(), tolerance(singleRefFunctor.getVirial())) << ctx;
+      }
+
+      // 4. SoAFunctorPairSorted (when supported, e.g. LJFunctorHWY)
+      if constexpr (FuncType::supportsSoASorting) {
+        ParticlePropertiesLibrary<double, size_t> ppl(refCutoff);
+        auto functor = makeFunctor(ppl, refCutoff);
+        functor.setVecPattern(vecPattern);
+        FMCell cell1(baseCell1);
+        FMCell cell2(baseCell2);
+        functor.initTraversal();
+        functor.SoALoader(cell1, cell1._particleSoABuffer, 0, false);
+        functor.SoALoader(cell2, cell2._particleSoABuffer, 0, false);
+
+        autopas::internal::CellFunctor<FMCell, FuncType, /*bidirectional=*/false> cf(
+            functor, refCutoff, autopas::DataLayoutOption::soa, newton3);
+        cf.setSoASortingThresholds(autopas::SortingThresholdInfoSingle{0});
+        cf.processCellPair(cell1, cell2, {1.0, 0.0, 0.0});
+        if (not newton3) {
+          cf.processCellPair(cell2, cell1, {-1.0, 0.0, 0.0});
+        }
+
+        functor.SoAExtractor(cell1, cell1._particleSoABuffer, 0);
+        functor.SoAExtractor(cell2, cell2._particleSoABuffer, 0);
+        functor.endTraversal(newton3);
+
+        const std::string ctx = "SoAFunctorPairSorted, newton3=" + std::to_string(newton3) + ", pattern=" + patternStr;
+        checkForces(cell1, pairRefCell1, ctx + " (cell1)");
+        checkForces(cell2, pairRefCell2, ctx + " (cell2)");
+        EXPECT_NEAR(functor.getPotentialEnergy(), pairRefFunctor.getPotentialEnergy(),
+                    tolerance(pairRefFunctor.getPotentialEnergy()))
+            << ctx;
+        EXPECT_NEAR(functor.getVirial(), pairRefFunctor.getVirial(), tolerance(pairRefFunctor.getVirial())) << ctx;
+      }
+    }
+  }
+}
+
+template <class FuncType>
 std::vector<autopas::VectorizationPatternOption::Value> LJFunctorTestGlobals<FuncType>::getSupportedVecPatterns() {
-  FuncType functor(cutoff);
+  ParticlePropertiesLibrary<double, size_t> ppl(cutoff);
+  auto functor = makeFunctor(ppl);
   std::vector<autopas::VectorizationPatternOption::Value> supportedVecPatterns;
   for (const auto vecPattern : autopas::VectorizationPatternOption::getAllApplicablePatterns()) {
     if (functor.isVecPatternAllowed(vecPattern)) {
@@ -468,18 +727,19 @@ TYPED_TEST_P(LJFunctorTestGlobals, testAoSFunctorGlobalsOpenMPParallel) {
   const double whereFactor = 1.;  // all inside, so factor 1
   const std::string where_str = "inside";
 
+  constexpr bool mixing = FuncType::getMixing();
   constexpr std::array<double, 3> p1Pos{0., 0., 0.};
   constexpr std::array<double, 3> p2Pos{0.1, 0.2, 0.3};
   constexpr std::array<double, 3> p3Pos{0., 2., 0.};
   constexpr std::array<double, 3> p4Pos{0.1, 2.2, 0.3};
 
   Molecule p1(p1Pos, {0., 0., 0.}, 0, 0);
-  Molecule p2(p2Pos, {0., 0., 0.}, 1, 0);
+  Molecule p2(p2Pos, {0., 0., 0.}, 1, mixing ? 1 : 0);
 
   Molecule p3(p3Pos, {0., 0., 0.}, 0, 0);
-  Molecule p4(p4Pos, {0., 0., 0.}, 1, 0);
-  FuncType functor(this->cutoff);
-  functor.setParticleProperties(this->epsilon * 24, 1);
+  Molecule p4(p4Pos, {0., 0., 0.}, 1, mixing ? 1 : 0);
+  ParticlePropertiesLibrary<double, size_t> ppl(this->cutoff);
+  auto functor = TestType::makeFunctor(ppl);
 
   functor.initTraversal();
 
@@ -508,24 +768,39 @@ TYPED_TEST_P(LJFunctorTestGlobals, testAoSFunctorGlobalsOpenMPParallel) {
   const double potentialEnergy = functor.getPotentialEnergy();
   const double virial = functor.getVirial();
 
-  const double expectedEnergyP1P2 = calculateLJPotential(p1Pos, p2Pos, this->cutoff, this->sigma, this->epsilon);
-  const double expectedVirialP1P2 = calculateLJVirialTotal(p1Pos, p2Pos, this->cutoff, this->sigma, this->epsilon);
-  const double expectedEnergyP3P4 = calculateLJPotential(p3Pos, p4Pos, this->cutoff, this->sigma, this->epsilon);
-  const double expectedVirialP3P4 = calculateLJVirialTotal(p3Pos, p4Pos, this->cutoff, this->sigma, this->epsilon);
+  const double expectedSigma = mixing ? 0.5 * (this->sigma + this->sigma2) : this->sigma;
+  const double expectedEpsilon = mixing ? std::sqrt(this->epsilon * this->epsilon2) : this->epsilon;
+  const double expectedShift =
+      calculateLJPotential({0., 0., 0.}, {this->cutoff, 0., 0.}, this->cutoff, expectedSigma, expectedEpsilon);
+  const double expectedEnergyP1P2 =
+      calculateLJPotential(p1Pos, p2Pos, this->cutoff, expectedSigma, expectedEpsilon) - expectedShift;
+  const double expectedVirialP1P2 = calculateLJVirialTotal(p1Pos, p2Pos, this->cutoff, expectedSigma, expectedEpsilon);
+  const double expectedEnergyP3P4 =
+      calculateLJPotential(p3Pos, p4Pos, this->cutoff, expectedSigma, expectedEpsilon) - expectedShift;
+  const double expectedVirialP3P4 = calculateLJVirialTotal(p3Pos, p4Pos, this->cutoff, expectedSigma, expectedEpsilon);
   const double expectedEnergy = expectedEnergyP1P2 + expectedEnergyP3P4;
   const double expectedVirial = expectedVirialP1P2 + expectedVirialP3P4;
 
-  EXPECT_NEAR(potentialEnergy, whereFactor * expectedEnergy, this->absDelta)
+  EXPECT_NEAR(potentialEnergy, whereFactor * expectedEnergy, TestType::tolerance(whereFactor * expectedEnergy))
       << "where: " << where_str << ", newton3: " << newton3;
-  EXPECT_NEAR(virial, whereFactor * expectedVirial, this->absDelta)
+  EXPECT_NEAR(virial, whereFactor * expectedVirial, TestType::tolerance(whereFactor * expectedVirial))
       << "where: " << where_str << ", newton3: " << newton3;
 }
+
+/**
+ * Verifies forces, potential energy, and virial for SoAFunctorSingle, SoAFunctorPair, SoAFunctorVerlet, and
+ * SoAFunctorPairSorted (when supported) against an independent AoS reference with multiple site types having distinct
+ * epsilon and sigma values.
+ */
+TYPED_TEST_P(LJFunctorTestGlobals, testSoAFunctorGlobalsVsAoSReference) { this->testSoAGlobalsVsAoSReference(); }
 
 TYPED_TEST_P(LJFunctorTestGlobals, testFunctorGlobalsThrowBad) {
   using exception_type = autopas::utils::ExceptionHandler::AutoPasException;
 
   using FuncType = TypeParam;
-  FuncType functor(this->cutoff);
+  using TestType = LJFunctorTestGlobals<FuncType>;
+  ParticlePropertiesLibrary<double, size_t> ppl(this->cutoff);
+  auto functor = TestType::makeFunctor(ppl);
 
   // getPotentialEnergy without postprocessing is not allowed
   EXPECT_THROW(functor.getPotentialEnergy(), exception_type);
@@ -545,16 +820,17 @@ TYPED_TEST_P(LJFunctorTestGlobals, testFunctorGlobalsThrowBad) {
 
 REGISTER_TYPED_TEST_SUITE_P(LJFunctorTestGlobals, testAoSFunctorGlobals, testAoSFunctorGlobalsOpenMPParallel,
                             testSoAFunctorGlobalsOwn, testSoAFunctorGlobalsPair, testSoAFunctorGlobalsVerlet,
-                            testFunctorGlobalsThrowBad, testAoSFunctorGlobalsMixedN3);
+                            testSoAFunctorGlobalsVsAoSReference, testFunctorGlobalsThrowBad,
+                            testAoSFunctorGlobalsMixedN3);
 
-using MyTypes = ::testing::Types<LJFunShiftNoMixGlob, LJFunHWYShiftNoMixGlob
+using MyTypes = ::testing::Types<LJFunShiftNoMixGlob, LJFunShiftMixGlob, LJFunHWYShiftNoMixGlob, LJFunHWYShiftMixGlob
 #ifdef __AVX__
                                  ,
-                                 LJFunAVXShiftNoMixGlob
+                                 LJFunAVXShiftNoMixGlob, LJFunAVXShiftMixGlob
 #endif
 #ifdef __ARM_FEATURE_SVE
                                  ,
-                                 LJFunSVEShiftNoMixGlob
+                                 LJFunSVEShiftNoMixGlob, LJFunSVEShiftMixGlob
 #endif
                                  >;
 INSTANTIATE_TYPED_TEST_SUITE_P(GeneratedTyped, LJFunctorTestGlobals, MyTypes);
