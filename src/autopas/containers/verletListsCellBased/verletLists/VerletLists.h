@@ -505,10 +505,10 @@ class VerletLists : public VerletListsLinkedBase<Particle_T> {
    */
   void updateNeighborPairsListMultiThread(size_t N, double interactionLength, DataLayoutOption dataLayout,
                                           bool useNewton3) {
-    using PaddedAtomic = VerletListHelpers<Particle_T>::VerletListCounterFunctor::PaddedAtomic;
+    using PaddedCounter = typename VerletListHelpers<Particle_T>::PairVerletListCounterFunctor::PaddedCounter;
 
     // Pass 1: Count neighbor pairs per particle
-    std::vector<PaddedAtomic> counts(N);
+    std::vector<PaddedCounter> counts(N);
     {
       typename VerletListHelpers<Particle_T>::PairVerletListCounterFunctor counter(counts, _particleToIndex,
                                                                                    interactionLength);
@@ -522,8 +522,7 @@ class VerletLists : public VerletListsLinkedBase<Particle_T> {
     _neighborPairsList.offsets.resize(N + 1);
     _neighborPairsList.offsets[0] = 0;
     for (size_t i = 0; i < N; ++i) {
-      _neighborPairsList.offsets[i + 1] =
-          _neighborPairsList.offsets[i] + counts[i].value.load(std::memory_order_relaxed);
+      _neighborPairsList.offsets[i + 1] = _neighborPairsList.offsets[i] + counts[i].value;
     }
     const size_t totalPairs = _neighborPairsList.offsets[N];
     _neighborPairsList.pairs.resize(totalPairs);
@@ -533,7 +532,7 @@ class VerletLists : public VerletListsLinkedBase<Particle_T> {
 
     // Pass 2: Fill neighbor pairs directly
     for (size_t i = 0; i < N; ++i) {
-      counts[i].value.store(_neighborPairsList.offsets[i], std::memory_order_relaxed);
+      counts[i].value = _neighborPairsList.offsets[i];
     }
     {
       typename VerletListHelpers<Particle_T>::PairVerletListFillerFunctor filler(_neighborPairsList, counts,

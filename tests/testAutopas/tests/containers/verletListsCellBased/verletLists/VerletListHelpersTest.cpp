@@ -151,7 +151,7 @@ TEST_F(VerletListHelpersTest, PairCounterFunctorThreadSafety) {
   constexpr size_t numParticles = 50;
   generateDenseParticles(numParticles);
 
-  std::vector<typename Helpers::VerletListCounterFunctor::PaddedAtomic> counts(numParticles);
+  std::vector<typename Helpers::PairVerletListCounterFunctor::PaddedCounter> counts(numParticles);
   Helpers::PairVerletListCounterFunctor functor(counts, particleToIndex, interactionLength);
 
   {
@@ -169,7 +169,7 @@ TEST_F(VerletListHelpersTest, PairCounterFunctorThreadSafety) {
   for (size_t i = 0; i < numParticles; ++i) {
     const size_t remaining = numParticles - 1 - i;
     const size_t expectedPairs = remaining >= 2 ? (remaining * (remaining - 1)) / 2 : 0;
-    EXPECT_EQ(counts[i].value.load(std::memory_order_seq_cst), expectedPairs)
+    EXPECT_EQ(counts[i].value, expectedPairs)
         << "Lost increments detected for particle " << i << " due to race condition!";
   }
 }
@@ -190,9 +190,9 @@ TEST_F(VerletListHelpersTest, PairFillerFunctorThreadSafety) {
   }
   neighborPairsList.pairs.resize(neighborPairsList.offsets.back());
 
-  std::vector<typename Helpers::VerletListCounterFunctor::PaddedAtomic> fillPos(numParticles);
+  std::vector<typename Helpers::PairVerletListCounterFunctor::PaddedCounter> fillPos(numParticles);
   for (size_t i = 0; i < numParticles; ++i) {
-    fillPos[i].value.store(neighborPairsList.offsets[i], std::memory_order_relaxed);
+    fillPos[i].value = neighborPairsList.offsets[i];
   }
 
   Helpers::PairVerletListFillerFunctor filler(neighborPairsList, fillPos, particleToIndex, interactionLength);
@@ -214,7 +214,7 @@ TEST_F(VerletListHelpersTest, PairFillerFunctorThreadSafety) {
     auto startIter = neighborPairsList.pairs.begin() + neighborPairsList.offsets[i];
     auto endIter = neighborPairsList.pairs.begin() + neighborPairsList.offsets[i + 1];
 
-    // Copy and sort the stored neighbor index pairs (fetch_add insertion order is non-deterministic in parallel)
+    // Copy and sort the stored neighbor index pairs before comparing against the expected ordering
     std::vector<std::pair<size_t, size_t>> pairs(startIter, endIter);
     std::sort(pairs.begin(), pairs.end());
 

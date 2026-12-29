@@ -552,6 +552,9 @@ class VerletListHelpers {
    *
    * For every interacting triplet (i, j, k) where all pairwise distances are within interactionLength,
    * it increments particle i's neighbor-pairs counter.
+   *
+   * @note Uses non-atomic cache-line-padded counters to avoid atomic overhead and false sharing. Callers must ensure
+   * that each central particle i is processed by at most one thread (as in VLListIterationTraversal).
    */
   class PairVerletListCounterFunctor : public TriwiseFunctor<Particle_T, PairVerletListCounterFunctor> {
    public:
@@ -560,16 +563,21 @@ class VerletListHelpers {
      */
     using SoAArraysType = typename Particle_T::SoAArraysType;
     /**
-     * Atomic counter
+     * One non-atomic counter per particle, padded to its own cache line to avoid false sharing.
      */
-    using PaddedAtomic = typename VerletListCounterFunctor::PaddedAtomic;
+    struct alignas(64) PaddedCounter {
+      /**
+       * The actual counter value.
+       */
+      size_t value{0};
+    };
 
     /**
      * @param counts        Per-particle neighbor pair counters (size N).
      * @param particleToIndex Map from particle pointer to its dense SoA index.
      * @param interactionLength cutoff + skin.
      */
-    PairVerletListCounterFunctor(std::vector<PaddedAtomic> &counts,
+    PairVerletListCounterFunctor(std::vector<PaddedCounter> &counts,
                                  const std::unordered_map<const Particle_T *, size_t> &particleToIndex,
                                  double interactionLength)
         : TriwiseFunctor<Particle_T, PairVerletListCounterFunctor>(interactionLength),
@@ -597,7 +605,7 @@ class VerletListHelpers {
       const double distSquareJK = utils::ArrayMath::dot(distJK, distJK);
       if (distSquareIJ < _interactionLengthSquared and distSquareIK < _interactionLengthSquared and
           distSquareJK < _interactionLengthSquared) {
-        _counts[_particleToIndex.at(&i)].value.fetch_add(1, std::memory_order_relaxed);
+        ++_counts[_particleToIndex.at(&i)].value;
       }
     }
 
@@ -618,7 +626,7 @@ class VerletListHelpers {
     }
 
    private:
-    std::vector<PaddedAtomic> &_counts;
+    std::vector<PaddedCounter> &_counts;
     const std::unordered_map<const Particle_T *, size_t> &_particleToIndex;
     double _interactionLengthSquared;
   };
@@ -627,6 +635,9 @@ class VerletListHelpers {
    * Pass-2 functor for the two-pass CRS neighbor pairs build.
    *
    * Writes the pair (j, k) directly into the pre-allocated _neighborPairsList.pairs slice for particle i.
+   *
+   * @note Uses non-atomic cache-line-padded fill cursors to avoid atomic overhead and false sharing. Callers must
+   * ensure that each central particle i is processed by at most one thread (as in VLListIterationTraversal).
    */
   class PairVerletListFillerFunctor : public TriwiseFunctor<Particle_T, PairVerletListFillerFunctor> {
    public:
@@ -635,9 +646,9 @@ class VerletListHelpers {
      */
     using SoAArraysType = typename Particle_T::SoAArraysType;
     /**
-     * Atomic counter
+     * Non-atomic cache-line-padded cursor.
      */
-    using PaddedAtomic = typename VerletListCounterFunctor::PaddedAtomic;
+    using PaddedCounter = typename PairVerletListCounterFunctor::PaddedCounter;
 
     /**
      * @param neighborPairsList The CRS pair structure with offsets already filled and pairs pre-allocated.
@@ -645,7 +656,7 @@ class VerletListHelpers {
      * @param particleToIndex   Map from particle pointer to its dense SoA index.
      * @param interactionLength cutoff + skin.
      */
-    PairVerletListFillerFunctor(NeighborPairsListCRS &neighborPairsList, std::vector<PaddedAtomic> &fillPos,
+    PairVerletListFillerFunctor(NeighborPairsListCRS &neighborPairsList, std::vector<PaddedCounter> &fillPos,
                                 const std::unordered_map<const Particle_T *, size_t> &particleToIndex,
                                 double interactionLength)
         : TriwiseFunctor<Particle_T, PairVerletListFillerFunctor>(interactionLength),
@@ -677,7 +688,7 @@ class VerletListHelpers {
         const size_t iIdx = _particleToIndex.at(&i);
         const size_t jIdx = _particleToIndex.at(&j);
         const size_t kIdx = _particleToIndex.at(&k);
-        const size_t insertPos = _fillPos[iIdx].value.fetch_add(1, std::memory_order_relaxed);
+        const size_t insertPos = _fillPos[iIdx].value++;
         _neighborPairsList.pairs[insertPos] = {jIdx, kIdx};
       }
     }
@@ -700,7 +711,7 @@ class VerletListHelpers {
 
    private:
     NeighborPairsListCRS &_neighborPairsList;
-    std::vector<PaddedAtomic> &_fillPos;
+    std::vector<PaddedCounter> &_fillPos;
     const std::unordered_map<const Particle_T *, size_t> &_particleToIndex;
     double _interactionLengthSquared;
   };
