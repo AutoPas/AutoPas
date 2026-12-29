@@ -158,34 +158,12 @@ class VLListIterationTraversal : public TraversalInterface, public VLTraversalIn
         if (not _useNewton3) {
           AUTOPAS_OPENMP(parallel for schedule(dynamic))
           for (size_t i = 0; i < numParticles; ++i) {
-            ParticleType &particle = *indexToParticle[i];
-            if (not particle.isOwned()) {
-              // skip Halo particles, as N3 is disabled
-              continue;
-            }
-            const size_t numNeighbors = neighborList.count(i);
-            const size_t *neighbors = neighborList.begin(i);
-            for (size_t j = 0; j < numNeighbors; ++j) {
-              ParticleType &neighbor1 = *indexToParticle[neighbors[j]];
-              for (size_t k = j + 1; k < numNeighbors; ++k) {
-                ParticleType &neighbor2 = *indexToParticle[neighbors[k]];
-                _functor.AoSFunctor(particle, neighbor1, neighbor2, false);
-              }
-            }
+            processTripletsForParticle<false>(i, neighborList, indexToParticle);
           }
         } else {
           // Newton3 cannot be parallelized here
           for (size_t i = 0; i < numParticles; ++i) {
-            ParticleType &particleI = *indexToParticle[i];
-            const size_t numNeighbors = neighborList.count(i);
-            const size_t *neighbors = neighborList.begin(i);
-            for (size_t j = 0; j < numNeighbors; ++j) {
-              ParticleType &neighbor1 = *indexToParticle[neighbors[j]];
-              for (size_t k = j + 1; k < numNeighbors; ++k) {
-                ParticleType &neighbor2 = *indexToParticle[neighbors[k]];
-                _functor.AoSFunctor(particleI, neighbor1, neighbor2, true);
-              }
-            }
+            processTripletsForParticle<true>(i, neighborList, indexToParticle);
           }
         }
         return;
@@ -206,6 +184,36 @@ class VLListIterationTraversal : public TraversalInterface, public VLTraversalIn
   }
 
  private:
+  /**
+   * Process all neighbor-pair triplets for particle i in AoS layout.
+   *
+   * @tparam useNewton3 Whether Newton's third law is enabled.
+   * @param i Index of the central particle.
+   * @param neighborList CRS neighbor list.
+   * @param indexToParticle Mapping from dense particle index to particle pointer.
+   */
+  template <bool useNewton3>
+  void processTripletsForParticle(const size_t i,
+                                  const typename VerletListHelpers<ParticleType>::NeighborListCRS &neighborList,
+                                  const std::vector<ParticleType *> &indexToParticle) {
+    ParticleType &particle = *indexToParticle[i];
+    if constexpr (not useNewton3) {
+      if (not particle.isOwned()) {
+        // skip Halo particles, as N3 is disabled
+        return;
+      }
+    }
+    const size_t numNeighbors = neighborList.count(i);
+    const size_t *neighbors = neighborList.begin(i);
+    for (size_t j = 0; j < numNeighbors; ++j) {
+      ParticleType &neighbor1 = *indexToParticle[neighbors[j]];
+      for (size_t k = j + 1; k < numNeighbors; ++k) {
+        ParticleType &neighbor2 = *indexToParticle[neighbors[k]];
+        _functor.AoSFunctor(particle, neighbor1, neighbor2, useNewton3);
+      }
+    }
+  }
+
   /**
    * Functor for Traversal
    */
