@@ -57,6 +57,12 @@ const std::set<TraversalOption> &allVCLCompatibleTraversals();
 const std::set<TraversalOption> &allVLCompatibleTraversals();
 
 /**
+ * Lists all triwise traversal options applicable for the Verlet Lists container.
+ * @return set of all applicable traversal options.
+ */
+const std::set<TraversalOption> &allVLCompatibleTraversals3B();
+
+/**
  * Lists all traversal options applicable for the Verlet Lists Cells container.
  * @return set of all applicable traversal options.
  */
@@ -85,7 +91,6 @@ const std::set<TraversalOption> &allOTCompatibleTraversals();
  * @return
  */
 const std::set<TraversalOption> &allTraversalsSupportingOnlyNewton3Disabled();
-
 /**
  * Provides a set of all traversals that only support Newton3 mode enabled.
  * @return
@@ -93,11 +98,12 @@ const std::set<TraversalOption> &allTraversalsSupportingOnlyNewton3Disabled();
 const std::set<TraversalOption> &allTraversalsSupportingOnlyNewton3Enabled();
 
 /**
- * Provides a set of all traversals that only support DataLayout AoS.
- * @return
+ * Provides a set of all traversals that only support DataLayout AoS for the given interaction type.
+ * @param interactionType Interaction type for which AoS-only traversals are queried.
+ * @return Set of AoS-only traversals.
  */
-const std::set<TraversalOption> &allTraversalsSupportingOnlyAoS();
-
+const std::set<TraversalOption> &allTraversalsSupportingOnlyAoS(
+    InteractionTypeOption interactionType = InteractionTypeOption::pairwise);
 /**
  * Provides a set of all traversals that only support DataLayout SoA.
  * @return

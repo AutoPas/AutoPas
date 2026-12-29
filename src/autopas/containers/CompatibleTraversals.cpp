@@ -63,6 +63,11 @@ const std::set<TraversalOption> &allVLCompatibleTraversals() {
   return s;
 }
 
+const std::set<TraversalOption> &allVLCompatibleTraversals3B() {
+  static const auto s = filterAllOptions("vl_", InteractionTypeOption::triwise);
+  return s;
+}
+
 const std::set<TraversalOption> &allVLCCompatibleTraversals() {
   static const auto s = filterAllOptions("vlc_", InteractionTypeOption::pairwise);
   return s;
@@ -86,10 +91,12 @@ const std::set<TraversalOption> &allOTCompatibleTraversals() {
 const std::set<TraversalOption> &allTraversalsSupportingOnlyNewton3Disabled() {
   static const std::set<TraversalOption> s{TraversalOption::lc_c01,
                                            TraversalOption::lc_c01_combined_SoA,
-                                           TraversalOption::vl_list_iteration,
                                            TraversalOption::ot_c01,
                                            TraversalOption::vcl_c01_balanced,
                                            TraversalOption::vcl_cluster_iteration,
+                                           TraversalOption::vl_list_iteration,
+                                           TraversalOption::vl_list_intersection,
+                                           TraversalOption::vl_pair_list_iteration,
                                            TraversalOption::vlc_c01,
                                            TraversalOption::vlp_c01};
   return s;
@@ -102,8 +109,20 @@ const std::set<TraversalOption> &allTraversalsSupportingOnlyNewton3Enabled() {
   return s;
 }
 
-const std::set<TraversalOption> &allTraversalsSupportingOnlyAoS() {
-  static const std::set<TraversalOption> s{};
+const std::set<TraversalOption> &allTraversalsSupportingOnlyAoS(const InteractionTypeOption interactionType) {
+  if (interactionType == InteractionTypeOption::triwise) {
+    static const std::set<TraversalOption> s{
+        TraversalOption::vl_list_iteration,
+        TraversalOption::vl_list_iteration_c27,
+        TraversalOption::vl_list_intersection,
+        TraversalOption::vl_pair_list_iteration,
+    };
+    return s;
+  }
+  static const std::set<TraversalOption> s{
+      TraversalOption::vl_pair_list_iteration,
+      TraversalOption::vl_list_intersection,
+  };
   return s;
 }
 
@@ -159,6 +178,9 @@ const std::set<TraversalOption> &allCompatibleTraversals(const ContainerOption c
         }
         case ContainerOption::linkedCells: {
           return allLCCompatibleTraversals3B();
+        }
+        case ContainerOption::verletLists: {
+          return allVLCompatibleTraversals3B();
         }
         default: {
           static const std::set<TraversalOption> s{};
