@@ -10,6 +10,7 @@
 #include <set>
 
 #include "autopas/AutoPasDecl.h"
+#include "testingHelpers/NumThreadGuard.h"
 #include "testingHelpers/commonTypedefs.h"
 
 extern template class autopas::AutoPas<Molecule>;
@@ -23,6 +24,9 @@ extern template bool autopas::AutoPas<Molecule>::computeInteractions(MockPairwis
  * of them.
  */
 TEST_F(TuningTest, testEndingTuningPhaseWithRejectedConfig) {
+  // This test exercises tuning state transitions on an empty container; run single-threaded to avoid OpenMP barrier
+  // overhead across 40 empty iterations.
+  const NumThreadGuard numThreadGuard(1);
   constexpr size_t numSamples = 2;
   constexpr size_t tuningInterval = 20;
   // Only the two configurations without Newton3 are applicable.

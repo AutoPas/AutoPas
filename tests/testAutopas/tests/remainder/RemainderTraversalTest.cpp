@@ -63,11 +63,13 @@ void testIteratePairwiseSteps(std::vector<Molecule> &particlesContainerOwned,
   };
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
 
-  // Get a search space consisting of all valid configurations with the appropriate container, csf, data layout, and n3.
+  // Get a search space consisting of valid configurations with the appropriate container, csf, data layout, and n3.
+  // Restrict vecPattern to p1xVec (NA is added automatically for AoS) as vectorization patterns are not under test
+  // here.
   const auto searchSpace = generateAllValidConfigurations(
       autopas::InteractionTypeOption::pairwise, {containerConfig.container}, autopas::TraversalOption::getAllOptions(),
       autopas::LoadEstimatorOption::getAllOptions(), {dataLayout}, {n3}, {containerConfig.cellSizeFactor},
-      autopas::VectorizationPatternOption::getAllOptions(), /*throwIfNone*/ false);
+      {autopas::VectorizationPatternOption::p1xVec}, /*throwIfNone*/ false);
   // Sanity check
   if (searchSpace.empty()) {
     FAIL() << "No valid configuration exists for " << containerConfig << " with Data Layout " << dataLayout
@@ -215,8 +217,9 @@ TEST_P(RemainderTraversalDirectTest, testRemainderTraversalDirectly_particleBuff
                            dataLayout, containerConfig);
 }
 
-TEST_P(RemainderTraversalDirectTest, testRemainderTraversalDirectly_particleBufferA_particleBufferA) {
-  const auto &[containerConfig, dataLayout, n3] = GetParam();
+TEST_P(RemainderTraversalBufferOnlyTest, testRemainderTraversalDirectly_particleBufferA_particleBufferA) {
+  const auto &[dataLayout, n3] = GetParam();
+  constexpr ContainerConfiguration containerConfig{autopas::ContainerOption::directSum, 1.0};
   std::vector<Molecule> particlesContainerOwned{};
   std::vector<Molecule> particlesContainerHalo{};
   std::vector<autopas::FullParticleCell<Molecule>> particlesBuffers{numBuffers};
@@ -229,8 +232,9 @@ TEST_P(RemainderTraversalDirectTest, testRemainderTraversalDirectly_particleBuff
 
 // This test is not possible without OpenMP because there only exists one buffer
 #ifdef AUTOPAS_USE_OPENMP
-TEST_P(RemainderTraversalDirectTest, testRemainderTraversalDirectly_particleBufferA_particleBufferB) {
-  const auto &[containerConfig, dataLayout, n3] = GetParam();
+TEST_P(RemainderTraversalBufferOnlyTest, testRemainderTraversalDirectly_particleBufferA_particleBufferB) {
+  const auto &[dataLayout, n3] = GetParam();
+  constexpr ContainerConfiguration containerConfig{autopas::ContainerOption::directSum, 1.0};
   NumThreadGuard threadGuard(2);
   std::vector<Molecule> particlesContainerOwned{};
   std::vector<Molecule> particlesContainerHalo{};
@@ -256,8 +260,9 @@ TEST_P(RemainderTraversalDirectTest, testRemainderTraversalDirectly_haloBuffer_c
                            dataLayout, containerConfig);
 }
 
-TEST_P(RemainderTraversalDirectTest, testRemainderTraversalDirectly_haloBuffer_particleBuffer) {
-  const auto &[containerConfig, dataLayout, n3] = GetParam();
+TEST_P(RemainderTraversalBufferOnlyTest, testRemainderTraversalDirectly_haloBuffer_particleBuffer) {
+  const auto &[dataLayout, n3] = GetParam();
+  constexpr ContainerConfiguration containerConfig{autopas::ContainerOption::directSum, 1.0};
   std::vector<Molecule> particlesContainerOwned{};
   std::vector<Molecule> particlesContainerHalo{};
   std::vector<autopas::FullParticleCell<Molecule>> particlesBuffers{numBuffers};
@@ -275,26 +280,34 @@ namespace {
  * skipped.
  * @return
  */
-std::vector<RemainderTraversalDirectTest::ParamType> getDirectTestParams() {
-  std::vector<RemainderTraversalDirectTest::ParamType> params;
-  for (const auto &containerConfig : generateAllValidContainerConfigurations()) {
-    for (const auto dataLayout : autopas::DataLayoutOption::getAllOptions()) {
-      for (const auto n3 : autopas::Newton3Option::getAllOptions()) {
-        if (getArbitraryConfiguration(autopas::InteractionTypeOption::pairwise, containerConfig.container, std::nullopt,
-                                      std::nullopt, dataLayout, n3, containerConfig.cellSizeFactor, std::nullopt,
-                                      /*throwIfNone*/ false)
-                .has_value()) {
-          params.emplace_back(containerConfig, dataLayout, n3);
+const std::vector<RemainderTraversalDirectTest::ParamType> &getDirectTestParams() {
+  static const std::vector<RemainderTraversalDirectTest::ParamType> params = []() {
+    std::vector<RemainderTraversalDirectTest::ParamType> res;
+    for (const auto &containerConfig : generateAllValidContainerConfigurations()) {
+      for (const auto dataLayout : autopas::DataLayoutOption::getAllOptions()) {
+        for (const auto n3 : autopas::Newton3Option::getAllOptions()) {
+          if (getArbitraryConfiguration(autopas::InteractionTypeOption::pairwise, containerConfig.container,
+                                        std::nullopt, std::nullopt, dataLayout, n3, containerConfig.cellSizeFactor,
+                                        autopas::VectorizationPatternOption::p1xVec, /*throwIfNone*/ false)
+                  .has_value()) {
+            res.emplace_back(containerConfig, dataLayout, n3);
+          }
         }
       }
     }
-  }
+    return res;
+  }();
   return params;
 }
 }  // namespace
 
 INSTANTIATE_TEST_SUITE_P(Generated, RemainderTraversalDirectTest, ::testing::ValuesIn(getDirectTestParams()),
                          RemainderTraversalDirectTest::paramToString());
+
+INSTANTIATE_TEST_SUITE_P(Generated, RemainderTraversalBufferOnlyTest,
+                         ::testing::Combine(::testing::ValuesIn(autopas::DataLayoutOption::getAllOptions()),
+                                            ::testing::ValuesIn(autopas::Newton3Option::getAllOptions())),
+                         RemainderTraversalBufferOnlyTest::paramToString());
 
 void testRemainderTraversal(const std::vector<Molecule> &particles, const std::vector<Molecule> &haloParticles,
                             std::vector<autopas::FullParticleCell<Molecule>> &particlesBuffer,
@@ -315,12 +328,13 @@ void testRemainderTraversal(const std::vector<Molecule> &particles, const std::v
   };
   autopas::AutoTuner::TuningStrategiesListType tuningStrategies{};
 
-  // Get a search space consisting of all valid configurations with the appropriate container, csf, data layout, and n3.
+  // Get a search space consisting of valid configurations with the appropriate container, csf, data layout, and n3.
   // From this, we will take an arbitrary configuration, but as we need an applicable configuration, we get all
   // candidates and let the logicHandler find one.
   const auto searchSpace = generateAllValidConfigurations(
       autopas::InteractionTypeOption::pairwise, {containerConfig.container}, autopas::TraversalOption::getAllOptions(),
-      autopas::LoadEstimatorOption::getAllOptions(), {dataLayout}, {n3}, {containerConfig.cellSizeFactor});
+      autopas::LoadEstimatorOption::getAllOptions(), {dataLayout}, {n3}, {containerConfig.cellSizeFactor},
+      {autopas::VectorizationPatternOption::p1xVec});
   auto tunerManager = std::make_shared<autopas::TuningManager>(autoTunerInfo);
   tunerManager->addAutoTuner(
       std::make_unique<autopas::AutoTuner>(tuningStrategies, searchSpace, autoTunerInfo, verletRebuildFrequency, ""),
@@ -382,83 +396,76 @@ void testRemainderTraversal(const std::vector<Molecule> &particles, const std::v
 }
 
 /**
- * Add a particle to one storage location and one to another (or the same) and check if they interact.
+ * Add a particle to one storage location and one to another (or the same) and check if they interact across all
+ * storage combinations. Buffer-only combinations (empty container) are run once per (dataLayout, n3) on DirectSum.
  */
 TEST_P(RemainderTraversalTest, testRemainderTraversal) {
-  /// SETUP
-  const auto &[choiceA, choiceB, containerConfig, dataLayout, n3] = GetParam();
-  // helper buffers to set up the test
-  std::vector<Molecule> containerParticles{};
-  std::vector<Molecule> containerHaloParticles{};
-  std::vector<autopas::FullParticleCell<Molecule>> bufferParticles{
-      static_cast<size_t>(autopas::autopas_get_max_threads())};
-  std::vector<autopas::FullParticleCell<Molecule>> bufferHaloParticles{
-      static_cast<size_t>(autopas::autopas_get_max_threads())};
-
-  auto addParticleToTest = [&](const auto &p, ParticleStorage storage, int subBuffer) {
-    switch (storage) {
-      case ParticleStorage::container:
-        containerParticles.push_back(p);
-        break;
-      case ParticleStorage::containerHalo:
-        containerHaloParticles.push_back(p);
-        break;
-      case ParticleStorage::buffer:
-        bufferParticles[subBuffer].addParticle(p);
-        break;
-      case ParticleStorage::bufferHalo:
-        bufferHaloParticles[subBuffer].addParticle(p);
-        break;
-    }
+  const auto &[containerConfig, dataLayout, n3] = GetParam();
+  static const std::vector<std::tuple<ParticleStorage, ParticleStorage, const char *>> storageCombinations{
+      {ParticleStorage::container, ParticleStorage::container, "container_container"},
+      {ParticleStorage::container, ParticleStorage::containerHalo, "container_containerHalo"},
+      {ParticleStorage::container, ParticleStorage::buffer, "container_buffer"},
+      {ParticleStorage::container, ParticleStorage::bufferHalo, "container_bufferHalo"},
+      {ParticleStorage::buffer, ParticleStorage::containerHalo, "buffer_containerHalo"},
+      {ParticleStorage::buffer, ParticleStorage::buffer, "buffer_buffer"},
+      {ParticleStorage::buffer, ParticleStorage::bufferHalo, "buffer_bufferHalo"},
   };
 
-  // create two particles. p1 in the container p2 outside if it is a halo.
-  Molecule particle1{{1., 1., 1.}, {0., 0., 0.}, 0, 0};
-  addParticleToTest(particle1, choiceA, 0);
-  Molecule particle2{{2., 1., 1.}, {0., 0., 0.}, 1, 0};
-  if (choiceB == ParticleStorage::bufferHalo or choiceB == ParticleStorage::containerHalo) {
-    particle2.setR({-1., 1., 1.});
-  }
-  addParticleToTest(particle2, choiceB, 0);
-  // if we test buffers, make sure to also test that not only one sub buffer is used
-  if (choiceB == ParticleStorage::buffer or choiceB == ParticleStorage::bufferHalo) {
-    Molecule particle3{{1., 2., 1.}, {0., 0., 0.}, 1, 0};
-    if (choiceB == ParticleStorage::bufferHalo) {
-      particle3.setR({1., -1., 1.});
+  for (const auto &[choiceA, choiceB, label] : storageCombinations) {
+    // Buffer-only combinations leave the container empty and do not depend on the container type; test them once per
+    // (dataLayout, n3) using DirectSum.
+    const bool usesContainer = choiceA == ParticleStorage::container or choiceA == ParticleStorage::containerHalo or
+                               choiceB == ParticleStorage::container or choiceB == ParticleStorage::containerHalo;
+    if (not usesContainer and containerConfig.container != autopas::ContainerOption::directSum) {
+      continue;
     }
-    addParticleToTest(particle3, choiceB, autopas::autopas_get_max_threads() - 1);
-  }
+    SCOPED_TRACE(label);
 
-  /// TEST
-  testRemainderTraversal(containerParticles, containerHaloParticles, bufferParticles, bufferHaloParticles, n3,
-                         dataLayout, containerConfig);
+    std::vector<Molecule> containerParticles{};
+    std::vector<Molecule> containerHaloParticles{};
+    std::vector<autopas::FullParticleCell<Molecule>> bufferParticles{
+        static_cast<size_t>(autopas::autopas_get_max_threads())};
+    std::vector<autopas::FullParticleCell<Molecule>> bufferHaloParticles{
+        static_cast<size_t>(autopas::autopas_get_max_threads())};
+
+    auto addParticleToTest = [&](const auto &p, ParticleStorage storage, int subBuffer) {
+      switch (storage) {
+        case ParticleStorage::container:
+          containerParticles.push_back(p);
+          break;
+        case ParticleStorage::containerHalo:
+          containerHaloParticles.push_back(p);
+          break;
+        case ParticleStorage::buffer:
+          bufferParticles[subBuffer].addParticle(p);
+          break;
+        case ParticleStorage::bufferHalo:
+          bufferHaloParticles[subBuffer].addParticle(p);
+          break;
+      }
+    };
+
+    // create two particles. p1 in the container p2 outside if it is a halo.
+    Molecule particle1{{1., 1., 1.}, {0., 0., 0.}, 0, 0};
+    addParticleToTest(particle1, choiceA, 0);
+    Molecule particle2{{2., 1., 1.}, {0., 0., 0.}, 1, 0};
+    if (choiceB == ParticleStorage::bufferHalo or choiceB == ParticleStorage::containerHalo) {
+      particle2.setR({-1., 1., 1.});
+    }
+    addParticleToTest(particle2, choiceB, 0);
+    // if we test buffers, make sure to also test that not only one sub buffer is used
+    if (choiceB == ParticleStorage::buffer or choiceB == ParticleStorage::bufferHalo) {
+      Molecule particle3{{1., 2., 1.}, {0., 0., 0.}, 1, 0};
+      if (choiceB == ParticleStorage::bufferHalo) {
+        particle3.setR({1., -1., 1.});
+      }
+      addParticleToTest(particle3, choiceB, autopas::autopas_get_max_threads() - 1);
+    }
+
+    testRemainderTraversal(containerParticles, containerHaloParticles, bufferParticles, bufferHaloParticles, n3,
+                           dataLayout, containerConfig);
+  }
 }
 
-namespace {
-/**
- * Generates the test parameters as the cross product of the particle storage combinations under test with all
- * combinations of container configurations, data layouts, and Newton3 options for which a valid configuration exists.
- * @return
- */
-std::vector<RemainderTraversalTest::ParamType> getTestParams() {
-  const std::vector<std::tuple<ParticleStorage, ParticleStorage>> storageCombinations{
-      {ParticleStorage::container, ParticleStorage::container},
-      {ParticleStorage::container, ParticleStorage::containerHalo},
-      {ParticleStorage::container, ParticleStorage::buffer},
-      {ParticleStorage::container, ParticleStorage::bufferHalo},
-      {ParticleStorage::buffer, ParticleStorage::containerHalo},
-      {ParticleStorage::buffer, ParticleStorage::buffer},
-      {ParticleStorage::buffer, ParticleStorage::bufferHalo},
-  };
-  std::vector<RemainderTraversalTest::ParamType> params;
-  for (const auto &[containerConfig, dataLayout, n3] : getDirectTestParams()) {
-    for (const auto &[choiceA, choiceB] : storageCombinations) {
-      params.emplace_back(choiceA, choiceB, containerConfig, dataLayout, n3);
-    }
-  }
-  return params;
-}
-}  // namespace
-
-INSTANTIATE_TEST_SUITE_P(Generated, RemainderTraversalTest, ::testing::ValuesIn(getTestParams()),
-                         RemainderTraversalTest::twoParamToString());
+INSTANTIATE_TEST_SUITE_P(Generated, RemainderTraversalTest, ::testing::ValuesIn(getDirectTestParams()),
+                         RemainderTraversalTest::paramToString());

@@ -44,14 +44,8 @@ void testTraversal(autopas::TraversalOption traversalOption, autopas::LoadEstima
   unsigned int clusterSize = traversalOption.to_string().find("luster") != std::string::npos ? 32 : 0;
   // this test assumes a cell size of 1. in each direction
   autopas::TraversalSelectorInfo tsi(cellsPerDim, cutoff, {1., 1., 1.}, clusterSize);
-  std::unique_ptr<autopas::TraversalInterface> traversal;
-  if (useN3 and traversalOption != autopas::TraversalOption::lc_c01) {
-    traversal = autopas::TraversalSelector::generatePairwiseTraversal<FPCell, TraversalTest::CountFunctor>(
-        traversalOption, functor, tsi, autopas::DataLayoutOption::aos, true);
-  } else {
-    traversal = autopas::TraversalSelector::generatePairwiseTraversal<FPCell, TraversalTest::CountFunctor>(
-        traversalOption, functor, tsi, autopas::DataLayoutOption::aos, false);
-  }
+  auto traversal = autopas::TraversalSelector::generatePairwiseTraversal<FPCell, TraversalTest::CountFunctor>(
+      traversalOption, functor, tsi, autopas::DataLayoutOption::aos, useN3);
 
   unsigned long cellId = 0;
 
@@ -114,16 +108,13 @@ TEST_P(TraversalTest, testTraversal_8x8x8) {
   testTraversal(traversalOption, loadEstimatorOption, newton3, domain, 6, cutoff);
 }
 
-TEST_P(TraversalTest, testTraversal_8x8x8_overlap2) {
+TEST_P(TraversalOverlapTest, testTraversal_8x8x8_overlap2) {
   autopas::TraversalOption traversalOption = std::get<0>(GetParam());
   autopas::LoadEstimatorOption loadEstimatorOption = std::get<2>(GetParam());
   auto newton3 = std::get<1>(GetParam());
   std::array<size_t, 3> domain = {8ul, 8ul, 8ul};
   const auto cutoff = 2.0;
 
-  if (traversalOption == autopas::TraversalOption::lc_c04 or traversalOption == autopas::TraversalOption::lc_c04_HCP) {
-    GTEST_SKIP_("C04 doesn't support cellSizeFactors < 1.0");
-  }
   testTraversal(traversalOption, loadEstimatorOption, newton3, domain, 32, cutoff);
 }
 
@@ -137,20 +128,17 @@ TEST_P(TraversalTest, testTraversal_6x7x8) {
   testTraversal(traversalOption, loadEstimatorOption, newton3, domain, 6, cutoff);
 }
 
-TEST_P(TraversalTest, testTraversal_6x7x8_overlap2) {
+TEST_P(TraversalOverlapTest, testTraversal_6x7x8_overlap2) {
   autopas::TraversalOption traversalOption = std::get<0>(GetParam());
   autopas::LoadEstimatorOption loadEstimatorOption = std::get<2>(GetParam());
   auto newton3 = std::get<1>(GetParam());
   std::array<size_t, 3> domain = {6ul, 7ul, 8ul};
   const auto cutoff = 2.0;
 
-  if (traversalOption == autopas::TraversalOption::lc_c04 or traversalOption == autopas::TraversalOption::lc_c04_HCP) {
-    GTEST_SKIP_("C04 doesn't support cellSizeFactors < 1.0");
-  }
   testTraversal(traversalOption, loadEstimatorOption, newton3, domain, 32, cutoff);
 }
 
-TEST_P(TraversalTest, testTraversal_7x8x9_overlap3) {
+TEST_P(TraversalOverlapTest, testTraversal_7x8x9_overlap3) {
   autopas::TraversalOption traversalOption = std::get<0>(GetParam());
   autopas::LoadEstimatorOption loadEstimatorOption = std::get<2>(GetParam());
   auto newton3 = std::get<1>(GetParam());
@@ -159,26 +147,34 @@ TEST_P(TraversalTest, testTraversal_7x8x9_overlap3) {
   // metrics.
   const auto cutoff = 3.000000001;
 
-  if (traversalOption == autopas::TraversalOption::lc_c04 or traversalOption == autopas::TraversalOption::lc_c04_HCP) {
-    GTEST_SKIP_("C04 doesn't support cellSizeFactors < 1.0");
-  }
   testTraversal(traversalOption, loadEstimatorOption, newton3, domain, 122, cutoff);
 }
 
-INSTANTIATE_TEST_SUITE_P(
-    Generated, TraversalTest,
-    ValuesIn([]() -> std::set<std::tuple<autopas::TraversalOption, bool, autopas::LoadEstimatorOption>> {
-      auto allTraversals = autopas::compatibleTraversals::allLCCompatibleTraversals();
-      allTraversals.erase(autopas::TraversalOption::lc_c01_combined_SoA);
-      allTraversals.erase(autopas::TraversalOption::lc_c04_combined_SoA);
-      std::set<std::tuple<autopas::TraversalOption, bool, autopas::LoadEstimatorOption>> res;
-      for (const auto &traversal : allTraversals) {
-        for (const auto &loadEstimator : autopas::loadEstimators::getApplicableLoadEstimators(
-                 autopas::ContainerOption::linkedCells, traversal, autopas::LoadEstimatorOption::getAllOptions())) {
-          res.emplace(traversal, false, loadEstimator);
-          res.emplace(traversal, true, loadEstimator);
-        }
+namespace {
+auto getTraversalTestParams(bool includeC04) {
+  auto allTraversals = autopas::compatibleTraversals::allLCCompatibleTraversals();
+  allTraversals.erase(autopas::TraversalOption::lc_c01_combined_SoA);
+  allTraversals.erase(autopas::TraversalOption::lc_c04_combined_SoA);
+  if (not includeC04) {
+    allTraversals.erase(autopas::TraversalOption::lc_c04);
+    allTraversals.erase(autopas::TraversalOption::lc_c04_HCP);
+  }
+  std::set<std::tuple<autopas::TraversalOption, bool, autopas::LoadEstimatorOption>> res;
+  for (const auto &traversal : allTraversals) {
+    for (const auto &loadEstimator : autopas::loadEstimators::getApplicableLoadEstimators(
+             autopas::ContainerOption::linkedCells, traversal, autopas::LoadEstimatorOption::getAllOptions())) {
+      res.emplace(traversal, false, loadEstimator);
+      if (traversal != autopas::TraversalOption::lc_c01) {
+        res.emplace(traversal, true, loadEstimator);
       }
-      return res;
-    }()),
-    TraversalTest::PrintToStringParamName());
+    }
+  }
+  return res;
+}
+}  // namespace
+
+INSTANTIATE_TEST_SUITE_P(Generated, TraversalTest, ValuesIn(getTraversalTestParams(/*includeC04*/ true)),
+                         TraversalTest::PrintToStringParamName());
+
+INSTANTIATE_TEST_SUITE_P(Generated, TraversalOverlapTest, ValuesIn(getTraversalTestParams(/*includeC04*/ false)),
+                         TraversalTest::PrintToStringParamName());

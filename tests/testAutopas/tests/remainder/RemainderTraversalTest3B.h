@@ -20,35 +20,18 @@ enum ParticleStorage {
 class RemainderTraversalTest3B
     : public AutoPasTestBase,
       public ::testing::WithParamInterface<
-          std::tuple<ParticleStorage, ParticleStorage, ParticleStorage, ContainerConfiguration,
-                     autopas::DataLayoutOption, autopas::Newton3Option>> {
+          std::tuple<ContainerConfiguration, autopas::DataLayoutOption, autopas::Newton3Option>> {
  public:
   RemainderTraversalTest3B() : numBuffers(autopas::autopas_get_max_threads()){};
   ~RemainderTraversalTest3B() override = default;
 
   size_t numBuffers;
 
-  struct threeParamToString {
+  struct paramToString {
     template <class ParamType>
     std::string operator()(const testing::TestParamInfo<ParamType> &info) const {
-      const auto &[choiceA, choiceB, choiceC, containerConfig, dataLayout, newton3] =
-          static_cast<ParamType>(info.param);
-      auto enumToString = [](const auto &e) -> std::string {
-        switch (e) {
-          case ParticleStorage::container:
-            return "container";
-          case ParticleStorage::containerHalo:
-            return "containerHalo";
-          case ParticleStorage::buffer:
-            return "buffer";
-          case ParticleStorage::bufferHalo:
-            return "bufferHalo";
-          default:
-            return "unknown";
-        }
-      };
-      return enumToString(choiceA) + "_" + enumToString(choiceB) + "_" + enumToString(choiceC) + "_" +
-             containerConfig.toShortString() + "_" + dataLayout.to_string() + "_N3_" + newton3.to_string();
+      const auto &[containerConfig, dataLayout, newton3] = static_cast<ParamType>(info.param);
+      return containerConfig.toShortString() + "_" + dataLayout.to_string() + "_N3_" + newton3.to_string();
     }
   };
 };
@@ -81,6 +64,34 @@ class RemainderTraversalDirectTest3B
     std::string operator()(const testing::TestParamInfo<ParamType> &info) const {
       const auto &[containerConfig, dataLayout, newton3] = static_cast<ParamType>(info.param);
       return containerConfig.toShortString() + "_" + dataLayout.to_string() + "_N3_" + newton3.to_string();
+    }
+  };
+};
+
+/**
+ * Fixture for buffer-only triwise remainder traversal tests where the container holds zero particles and only the
+ * (dataLayout, newton3) combination affects the buffer-buffer interaction path.
+ */
+class RemainderTraversalBufferOnlyTest3B
+    : public AutoPasTestBase,
+      public ::testing::WithParamInterface<std::tuple<autopas::DataLayoutOption, autopas::Newton3Option>> {
+ public:
+  RemainderTraversalBufferOnlyTest3B() : numBuffers(autopas::autopas_get_max_threads()){};
+  ~RemainderTraversalBufferOnlyTest3B() override = default;
+
+  /**
+   * Number of particle buffers, i.e. one per OpenMP thread.
+   */
+  size_t numBuffers;
+
+  /**
+   * Generates a test name of the form "<dataLayout>_N3_<newton3>" from the test parameters.
+   */
+  struct paramToString {
+    template <class ParamType>
+    std::string operator()(const testing::TestParamInfo<ParamType> &info) const {
+      const auto &[dataLayout, newton3] = static_cast<ParamType>(info.param);
+      return dataLayout.to_string() + "_N3_" + newton3.to_string();
     }
   };
 };

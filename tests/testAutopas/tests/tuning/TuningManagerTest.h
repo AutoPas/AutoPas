@@ -8,6 +8,7 @@
 
 #include "AutoPasTestBase.h"
 #include "autopas/tuning/Configuration.h"
+#include "testingHelpers/NumThreadGuard.h"
 
 class TuningManagerTest : public AutoPasTestBase {
  public:
@@ -23,4 +24,11 @@ class TuningManagerTest : public AutoPasTestBase {
    * @param rejectIndefinitely Run the test, passing this rejectIndefinitely value to rejectConfiguration
    */
   void testEndingTuningPhaseWithRejectedConfig(bool rejectIndefinitely) const;
+
+ private:
+  /**
+   * TuningManagerTest tests tuning state-machine logic on 0-3 particles; running single-threaded avoids OpenMP barrier
+   * overhead across thousands of empty iterations.
+   */
+  NumThreadGuard _numThreadGuard{1};
 };

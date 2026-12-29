@@ -20,6 +20,7 @@
 #include "AutoPasTestBase.h"
 #include "autopas/options/InteractionTypeOption.h"
 #include "autopas/tuning/Configuration.h"
+#include "testingHelpers/commonTypedefs.h"
 
 /**
  * Types that parameterize the AutoPasConfigEndToEndTest.
@@ -203,7 +204,7 @@ class AutoPasConfigEndToEndTest : public AutoPasTestBase,
    * @param key The key that specifies the simulation.
    * @return The reference results of every step. Empty if the reference configuration was rejected.
    */
-  static std::vector<StepResult> generateReference(const mykey_t &key);
+  std::vector<StepResult> generateReference(const mykey_t &key) const;
 
   /**
    * Generates the parameters of all tests, i.e. the cartesian product of all scenarios, halo modes, and particle change
@@ -266,6 +267,21 @@ class AutoPasConfigEndToEndTest : public AutoPasTestBase,
 
  protected:
   /**
+   * Deterministic per-particle action applied during a single timestep.
+   */
+  struct ParticleStepAction {
+    std::array<double, 3> perturbation{};
+    bool isDeleted{};
+  };
+
+  /**
+   * Precomputes _initialParticles, _addedParticlesPerStep, and _stepActions once for the current test key so they are
+   * shared across the reference and all tested configurations.
+   * @param key The key that specifies the simulation.
+   */
+  void initScenarioData(const mykey_t &key);
+
+  /**
    * Simulates _numTimesteps iterations with the given configuration through the AutoPas interface.
    *
    * Every iteration:
@@ -284,8 +300,8 @@ class AutoPasConfigEndToEndTest : public AutoPasTestBase,
    * @param rejectionMessage If AutoPas rejects the configuration, the exception message is written here.
    * @return Results of every step, or std::nullopt if AutoPas rejected the configuration.
    */
-  static std::optional<std::vector<StepResult>> simulate(const autopas::Configuration &config, const mykey_t &key,
-                                                         bool useSorting, std::string &rejectionMessage);
+  std::optional<std::vector<StepResult>> simulate(const autopas::Configuration &config, const mykey_t &key,
+                                                  bool useSorting, std::string &rejectionMessage) const;
 
   /**
    * Implementation of simulate() for a specific functor type.
@@ -297,8 +313,12 @@ class AutoPasConfigEndToEndTest : public AutoPasTestBase,
    * @return Results of every step.
    */
   template <class Functor_T>
-  static std::vector<StepResult> simulateImpl(Functor_T &functor, const autopas::Configuration &config,
-                                              const mykey_t &key, bool useSorting);
+  std::vector<StepResult> simulateImpl(Functor_T &functor, const autopas::Configuration &config, const mykey_t &key,
+                                       bool useSorting) const;
+
+  std::vector<Molecule> _initialParticles;
+  std::array<std::vector<Molecule>, _numTimesteps> _addedParticlesPerStep;
+  std::array<std::vector<ParticleStepAction>, _numTimesteps> _stepActions;
 
   /**
    * Lennard-Jones epsilon.

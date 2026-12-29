@@ -29,23 +29,43 @@ TEST_P(Newton3OnOffTest, countFunctorCallsTest) {
 
 // Generate Unittests for all Configurations that support both Newton3 modes
 INSTANTIATE_TEST_SUITE_P(Generated, Newton3OnOffTest, ValuesIn([]() -> std::set<autopas::Configuration> {
-                           // Start with all valid configurations
-                           auto configs = generateAllValidConfigurations(autopas::InteractionTypeOption::all);
+                           // TraversalSelector and mock functors ignore vecPattern, so restrict to p1xVec (NA is added
+                           // automatically for AoS).
+                           auto configs = generateAllValidConfigurations(
+                               autopas::InteractionTypeOption::all, autopas::ContainerOption::getAllOptions(),
+                               autopas::TraversalOption::getAllOptions(), autopas::LoadEstimatorOption::getAllOptions(),
+                               autopas::DataLayoutOption::getAllOptions(), autopas::Newton3Option::getAllOptions(),
+                               {0.5, 1.0, 1.5}, {autopas::VectorizationPatternOption::p1xVec});
 
-                           // Remove all configs that do not support both Newton3 modes
+                           const auto configsSupportingN3EnabledOnly =
+                               autopas::compatibleTraversals::allTraversalsSupportingOnlyNewton3Enabled();
+                           const auto configsSupportingN3DisabledOnly =
+                               autopas::compatibleTraversals::allTraversalsSupportingOnlyNewton3Disabled();
+
                            std::erase_if(configs, [&](const autopas::Configuration &config) {
-                             const auto configsSupportingN3EnabledOnly =
-                                 autopas::compatibleTraversals::allTraversalsSupportingOnlyNewton3Enabled();
-                             const auto configsSupportingN3DisabledOnly =
-                                 autopas::compatibleTraversals::allTraversalsSupportingOnlyNewton3Disabled();
-                             return configsSupportingN3EnabledOnly.contains(config.traversal) or
-                                    configsSupportingN3DisabledOnly.contains(config.traversal);
-                           });
-
-                           // Remove all newton3 enabled configurations so that for each config-N3 enabled/disabled
-                           // pair, only one config is provided, from which the other can be generated.
-                           std::erase_if(configs, [&](auto &config) {
-                             return config.newton3 == autopas::Newton3Option::enabled;
+                             // Remove all configs that do not support both Newton3 modes.
+                             if (configsSupportingN3EnabledOnly.contains(config.traversal) or
+                                 configsSupportingN3DisabledOnly.contains(config.traversal)) {
+                               return true;
+                             }
+                             // Remove all newton3 enabled configurations so that for each config-N3 enabled/disabled
+                             // pair, only one config is provided, from which the other can be generated.
+                             if (config.newton3 == autopas::Newton3Option::enabled) {
+                               return true;
+                             }
+                             // TODO: Make test possible for direct sum SoA
+                             if (config.container == autopas::ContainerOption::directSum and
+                                 config.dataLayout == autopas::DataLayoutOption::soa) {
+                               return true;
+                             }
+                             // C04 traversals are not applicable with cellSizeFactor < 1.0.
+                             if (config.cellSizeFactor < 1.0 and
+                                 (config.traversal == autopas::TraversalOption::lc_c04 or
+                                  config.traversal == autopas::TraversalOption::lc_c04_HCP or
+                                  config.traversal == autopas::TraversalOption::lc_c04_combined_SoA)) {
+                               return true;
+                             }
+                             return false;
                            });
 
                            return configs;
@@ -58,10 +78,6 @@ void Newton3OnOffTest::countFunctorCalls(autopas::Configuration config) {
   ASSERT_EQ(config.newton3, autopas::Newton3Option::disabled)
       << "countFunctorCalls requires a configuration with newton 3 disabled!";
 
-  // TODO: Make test possible for direct sum SoA
-  if (config.container == autopas::ContainerOption::directSum and config.dataLayout == autopas::DataLayoutOption::soa) {
-    return;
-  }
   const autopas::ContainerSelectorInfo containerInfo(getBoxMin(), getBoxMax(), getCutoff(), config.cellSizeFactor,
                                                      getVerletSkin(), getClusterSize(), getAoSSortingThreshold(),
                                                      getSoASortingThreshold(), config.loadEstimator);

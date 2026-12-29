@@ -23,11 +23,6 @@ INSTANTIATE_TEST_SUITE_P(Generated, AllContainersTests,
                          ::testing::Combine(::testing::ValuesIn(generateAllValidContainerConfigurations())),
                          AllContainersTests::getParamToStringFunction());
 
-INSTANTIATE_TEST_SUITE_P(Generated, AllContainersTestsBothUpdates,
-                         ::testing::Combine(::testing::ValuesIn(generateAllValidContainerConfigurations()),
-                                            ::testing::Bool()),
-                         AllContainersTestsBothUpdates::getParamToStringFunction());
-
 /**
  * Checks if ParticleContainerInterface::getNumParticle() returns the correct number of particles.
  */
@@ -148,25 +143,28 @@ TEST_P(AllContainersTests, testDeleteHaloParticles) {
 }
 
 /**
- * Checks if updateContainer() deletes particles in halo.
+ * Checks if updateContainer() deletes particles in halo for both keepNeighborListsValid modes.
  */
-TEST_P(AllContainersTestsBothUpdates, testUpdateContainerHalo) {
-  auto container = getInitializedContainer<ParticleFP64>(std::get<0>(GetParam()));
-  const autopas::ParticleBaseFP64 p({boxMin[0] - 0.5, boxMin[1] - 0.5, boxMin[2] - 0.5}, {0, 0, 0}, 42,
-                                    autopas::OwnershipState::halo);
-  container->addHaloParticle(p);
+TEST_P(AllContainersTests, testUpdateContainerHalo) {
+  for (const bool keepNeighborListsValid : {false, true}) {
+    SCOPED_TRACE(keepNeighborListsValid ? "keepListsValid" : "allowListInvalidation");
+    auto container = getInitializedContainer<ParticleFP64>(std::get<0>(GetParam()));
+    const autopas::ParticleBaseFP64 p({boxMin[0] - 0.5, boxMin[1] - 0.5, boxMin[2] - 0.5}, {0, 0, 0}, 42,
+                                      autopas::OwnershipState::halo);
+    container->addHaloParticle(p);
 
-  EXPECT_EQ(container->size(), 1);
-  EXPECT_EQ(container->begin()->getID(), 42);
+    EXPECT_EQ(container->size(), 1);
+    EXPECT_EQ(container->begin()->getID(), 42);
 
-  auto invalidParticles = container->updateContainer(std::get<1>(GetParam()));
+    auto invalidParticles = container->updateContainer(keepNeighborListsValid);
 
-  // no particle should be returned
-  EXPECT_EQ(invalidParticles.size(), 0);
+    // no particle should be returned
+    EXPECT_EQ(invalidParticles.size(), 0);
 
-  // no particle should remain
-  auto iter = container->begin();
-  EXPECT_FALSE(iter.isValid());
+    // no particle should remain
+    auto iter = container->begin();
+    EXPECT_FALSE(iter.isValid());
+  }
 }
 
 class TestParticle : public ParticleFP64 {
@@ -194,60 +192,61 @@ class TestParticle : public ParticleFP64 {
 std::atomic<unsigned long> TestParticle::numParticles{0};
 
 /**
- * Checks if updateContainer deletes dummy particles.
+ * Checks if updateContainer deletes dummy particles for both keepNeighborListsValid modes.
  * @param previouslyOwned Specifies whether the particle was previously owned.
  */
-void AllContainersTestsBothUpdates::testUpdateContainerDeletesDummy(bool previouslyOwned) {
-  // We need the container to use TestParticle!
-  auto container = getInitializedContainer<TestParticle>(std::get<0>(GetParam()));
-  bool keepNeighborListsValid = std::get<1>(GetParam());
+void AllContainersTests::testUpdateContainerDeletesDummy(bool previouslyOwned) {
+  for (const bool keepNeighborListsValid : {false, true}) {
+    SCOPED_TRACE(keepNeighborListsValid ? "keepListsValid" : "allowListInvalidation");
+    // We need the container to use TestParticle!
+    auto container = getInitializedContainer<TestParticle>(std::get<0>(GetParam()));
 
-  // Add particle
-  {
-    const double pos = previouslyOwned ? 0.5 : -0.5;
-    TestParticle p({pos, pos, pos}, {0, 0, 0}, 42);
-    if (previouslyOwned) {
-      p.setOwnershipState(autopas::OwnershipState::owned);
-      container->addParticle(p);
-    } else {
-      p.setOwnershipState(autopas::OwnershipState::halo);
-      container->addHaloParticle(p);
+    // Add particle
+    {
+      const double pos = previouslyOwned ? 0.5 : -0.5;
+      TestParticle p({pos, pos, pos}, {0, 0, 0}, 42);
+      if (previouslyOwned) {
+        p.setOwnershipState(autopas::OwnershipState::owned);
+        container->addParticle(p);
+      } else {
+        p.setOwnershipState(autopas::OwnershipState::halo);
+        container->addHaloParticle(p);
+      }
     }
+    // Mark particle as deleted
+    auto iter = container->begin();
+    ASSERT_TRUE(iter.isValid());
+    autopas::internal::markParticleAsDeleted(*iter);
+
+    // Check that we do not iterate over it.
+    iter = container->begin();
+    ASSERT_FALSE(iter.isValid());
+
+    // This should remove the dummy particle(s), while not returning it as invalid particle.
+    auto invalidParticles = container->updateContainer(keepNeighborListsValid);
+
+    // No particle should be returned
+    EXPECT_EQ(invalidParticles.size(), 0);
+    // The particle should no longer exist if the neighbor lists are not valid.
+    EXPECT_EQ(TestParticle::numParticles, keepNeighborListsValid ? 1 : 0);
+
+    // no particle should remain, therefore, the iterator should be invalid!
+    EXPECT_FALSE(container->begin().isValid());
+
+    container->deleteAllParticles();
+    ASSERT_EQ(TestParticle::numParticles, 0);
   }
-  // Mark particle as deleted{
-  auto iter = container->begin();
-  ASSERT_TRUE(iter.isValid());
-  autopas::internal::markParticleAsDeleted(*iter);
-
-  // Check that we do not iterate over it.
-  iter = container->begin();
-  ASSERT_FALSE(iter.isValid());
-
-  // This should remove the dummy particle(s), while not returning it as invalid particle.
-  auto invalidParticles = container->updateContainer(keepNeighborListsValid);
-
-  // No particle should be returned
-  EXPECT_EQ(invalidParticles.size(), 0);
-  // The particle should no longer exist if the neighbor lists are not valid.
-  EXPECT_EQ(TestParticle::numParticles, keepNeighborListsValid ? 1 : 0);
-
-  // no particle should remain, therefore, the iterator should be invalid!
-  EXPECT_FALSE(container->begin().isValid());
-
-  container->deleteAllParticles();
-  ASSERT_EQ(TestParticle::numParticles, 0);
 }
 
 /**
  * Checks if updateContainer deletes dummy particles.
  */
-TEST_P(AllContainersTestsBothUpdates, testUpdateContainerDeletesPreviouslyOwnedDummy) {
-  testUpdateContainerDeletesDummy(true);
-}
+TEST_P(AllContainersTests, testUpdateContainerDeletesPreviouslyOwnedDummy) { testUpdateContainerDeletesDummy(true); }
 
-TEST_P(AllContainersTestsBothUpdates, testUpdateContainerDeletesPreviouslyHaloDummy) {
-  testUpdateContainerDeletesDummy(false);
-}
+/**
+ * Checks if updateContainer deletes previously-halo dummy particles.
+ */
+TEST_P(AllContainersTests, testUpdateContainerDeletesPreviouslyHaloDummy) { testUpdateContainerDeletesDummy(false); }
 
 /**
  * This test checks the correct behavior of the updateContainer(true) call.
@@ -707,6 +706,9 @@ TEST_P(AllContainersTests, testForEachAndReduceFindParticlesMovedSinceRebuild) {
     regions.emplace_back(regionMin, regionMin + getRandomVector() * 3.);
   }
 
+  // Sort by x coordinate so getExpectedIDs() only scans particles overlapping [regionMin[0], regionMax[0]).
+  std::ranges::sort(expectedParticles, {}, [](const auto &p) { return p.getR()[0]; });
+
   autopas::withStaticContainerType(*container, [&](auto &staticContainer) {
     for (autopas::IteratorBehavior behavior :
          {autopas::IteratorBehavior::owned, autopas::IteratorBehavior::halo, autopas::IteratorBehavior::ownedOrHalo}) {
@@ -714,11 +716,14 @@ TEST_P(AllContainersTests, testForEachAndReduceFindParticlesMovedSinceRebuild) {
       // Returns the sorted IDs of the alive particles of this behavior that are inside the region.
       auto getExpectedIDs = [&](const std::array<double, 3> &regionMin, const std::array<double, 3> &regionMax) {
         std::vector<size_t> expectedIDs;
-        for (auto &particle : expectedParticles) {
-          if (behavior.contains(particle) and autopas::utils::inBox(particle.getR(), regionMin, regionMax)) {
-            expectedIDs.push_back(particle.getID());
+        auto it =
+            std::ranges::lower_bound(expectedParticles, regionMin[0], {}, [](const auto &p) { return p.getR()[0]; });
+        for (; it != expectedParticles.end() and it->getR()[0] < regionMax[0]; ++it) {
+          if (behavior.contains(*it) and autopas::utils::inBox(it->getR(), regionMin, regionMax)) {
+            expectedIDs.push_back(it->getID());
           }
         }
+        std::ranges::sort(expectedIDs);
         return expectedIDs;
       };
 
@@ -732,25 +737,29 @@ TEST_P(AllContainersTests, testForEachAndReduceFindParticlesMovedSinceRebuild) {
       // The mismatches are collected so that a failure is one expectation per function instead of one per region.
       std::vector<std::string> forEachInRegionMismatches;
       std::vector<std::string> reduceInRegionMismatches;
+      std::vector<size_t> forEachInRegionIDs;
+      std::vector<size_t> reduceInRegionIDs;
       for (const auto &[regionMin, regionMax] : regions) {
         const auto expectedIDs = getExpectedIDs(regionMin, regionMax);
-        std::vector<size_t> forEachInRegionIDs;
+        forEachInRegionIDs.clear();
         staticContainer.forEachInRegion([&](auto &p) { forEachInRegionIDs.push_back(p.getID()); }, regionMin, regionMax,
                                         behavior);
-        std::vector<size_t> reduceInRegionIDs;
+        reduceInRegionIDs.clear();
         staticContainer.reduceInRegion([](auto &p, std::vector<size_t> &ids) { ids.push_back(p.getID()); },
                                        reduceInRegionIDs, regionMin, regionMax, behavior);
         std::ranges::sort(forEachInRegionIDs);
         std::ranges::sort(reduceInRegionIDs);
 
-        using autopas::utils::ArrayUtils::to_string;
-        const auto mismatchPrefix =
-            to_string(regionMin) + " to " + to_string(regionMax) + ": expected " + to_string(expectedIDs) + ", found ";
-        if (forEachInRegionIDs != expectedIDs) {
-          forEachInRegionMismatches.push_back(mismatchPrefix + to_string(forEachInRegionIDs));
-        }
-        if (reduceInRegionIDs != expectedIDs) {
-          reduceInRegionMismatches.push_back(mismatchPrefix + to_string(reduceInRegionIDs));
+        if (forEachInRegionIDs != expectedIDs or reduceInRegionIDs != expectedIDs) {
+          using autopas::utils::ArrayUtils::to_string;
+          const auto mismatchPrefix = to_string(regionMin) + " to " + to_string(regionMax) + ": expected " +
+                                      to_string(expectedIDs) + ", found ";
+          if (forEachInRegionIDs != expectedIDs) {
+            forEachInRegionMismatches.push_back(mismatchPrefix + to_string(forEachInRegionIDs));
+          }
+          if (reduceInRegionIDs != expectedIDs) {
+            reduceInRegionMismatches.push_back(mismatchPrefix + to_string(reduceInRegionIDs));
+          }
         }
       }
       EXPECT_THAT(forEachInRegionMismatches, ::testing::IsEmpty());
