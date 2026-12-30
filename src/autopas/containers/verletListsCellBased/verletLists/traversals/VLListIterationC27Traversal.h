@@ -6,6 +6,8 @@
  */
 #pragma once
 
+#include <algorithm>
+
 #include "VLTraversalInterface.h"
 #include "autopas/containers/TraversalInterface.h"
 #include "autopas/options/DataLayoutOption.h"
@@ -95,10 +97,17 @@ class VLListIterationC27Traversal : public TraversalInterface, public VLTraversa
 
     switch (this->_dataLayout) {
       case DataLayoutOption::aos: {
+        if (std::ranges::all_of(_colorCells, [](const auto &cellsOfColor) { return cellsOfColor.empty(); })) {
+          return;
+        }
         // Parallelized AoS with Newton3 using C27 coloring
-        for (int color = 0; color < 27; ++color) {
-          const auto &cellsOfColor = _colorCells[color];
-            AUTOPAS_OPENMP(parallel for schedule(dynamic))
+        AUTOPAS_OPENMP(parallel) {
+          for (int color = 0; color < 27; ++color) {
+            const auto &cellsOfColor = _colorCells[color];
+            if (cellsOfColor.empty()) {
+              continue;
+            }
+            AUTOPAS_OPENMP(for schedule(dynamic))
             for (size_t c = 0; c < cellsOfColor.size(); ++c) {
               const auto &range = cellsOfColor[c];
               for (size_t i = range.first; i < range.second; ++i) {
@@ -110,21 +119,30 @@ class VLListIterationC27Traversal : public TraversalInterface, public VLTraversa
                 }
               }
             }
+          }
         }
         return;
       }
 
       case DataLayoutOption::soa: {
+        if (std::ranges::all_of(_colorCells, [](const auto &cellsOfColor) { return cellsOfColor.empty(); })) {
+          return;
+        }
         // Parallelized SoA with Newton3 using C27 coloring
-        for (int color = 0; color < 27; ++color) {
-          const auto &cellsOfColor = _colorCells[color];
-            AUTOPAS_OPENMP(parallel for schedule(dynamic))
+        AUTOPAS_OPENMP(parallel) {
+          for (int color = 0; color < 27; ++color) {
+            const auto &cellsOfColor = _colorCells[color];
+            if (cellsOfColor.empty()) {
+              continue;
+            }
+            AUTOPAS_OPENMP(for schedule(dynamic))
             for (size_t c = 0; c < cellsOfColor.size(); ++c) {
               const auto &range = cellsOfColor[c];
               for (size_t i = range.first; i < range.second; ++i) {
                 _functor.SoAFunctorVerlet(_soa, i, neighborList.getNeighbors(i), _useNewton3);
               }
             }
+          }
         }
         return;
       }

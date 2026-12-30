@@ -126,7 +126,7 @@ TYPED_TEST_P(OptionTest, parseExactOptionsTest) {
  */
 TYPED_TEST_P(OptionTest, to_stringTest) {
   // good options
-  for (auto &[optionEnum, optionString] : TypeParam::getOptionNames()) {
+  for (const auto &[optionEnum, optionString] : TypeParam::getOptionNames()) {
     EXPECT_EQ(optionEnum.to_string(), optionString);
   }
 

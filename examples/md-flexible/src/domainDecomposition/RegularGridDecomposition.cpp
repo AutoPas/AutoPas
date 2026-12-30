@@ -66,7 +66,7 @@ RegularGridDecomposition::RegularGridDecomposition(const MDFlexConfig &configura
   _threadHaloBuffers.resize(autopas::autopas_get_max_threads());
 
 #if defined(MD_FLEXIBLE_ENABLE_ALLLBL)
-  if (_loadBalancerOption == LoadBalancerOption::all) {
+  if (_loadBalancerOption == options::LoadBalancerOption::all) {
     _allLoadBalancer = std::make_unique<ALL::ALL<double, double>>(ALL::TENSOR, _dimensionCount, 0);
     _allLoadBalancer->setCommunicator(reinterpret_cast<MPI_Comm>(_communicator));
 
@@ -75,7 +75,7 @@ RegularGridDecomposition::RegularGridDecomposition(const MDFlexConfig &configura
     _allLoadBalancer->setup();
   }
 #else
-  if (_domainIndex == 0 and _loadBalancerOption == LoadBalancerOption::all) {
+  if (_domainIndex == 0 and _loadBalancerOption == options::LoadBalancerOption::all) {
     throw std::runtime_error(
         "RegularGridDecomposition.cpp: Constructor called with loadBalancerOption == ALL but "
         "ALL load balancer has been disabled during compile time.");
@@ -88,11 +88,11 @@ RegularGridDecomposition::~RegularGridDecomposition() = default;
 void RegularGridDecomposition::update(const double &work) {
   if (_mpiCommunicationNeeded) {
     switch (_loadBalancerOption) {
-      case LoadBalancerOption::invertedPressure: {
+      case options::LoadBalancerOption::invertedPressure: {
         balanceWithInvertedPressureLoadBalancer(work);
         break;
       }
-      case LoadBalancerOption::all: {
+      case options::LoadBalancerOption::all: {
         balanceWithAllLoadBalancer(work);
         break;
       }
@@ -336,7 +336,8 @@ void RegularGridDecomposition::exchangeMigratingParticles(AutoPasType &autoPasCo
 
     // If the ALL load balancer is used, it may happen that particles migrate to a non-adjacent domain.
     // Therefore, we need to migrate particles as many times as there are grid cells along the dimension.
-    const int maximumSendSteps = _loadBalancerOption == LoadBalancerOption::all ? _decomposition[dimensionIndex] : 1;
+    const int maximumSendSteps =
+        _loadBalancerOption == options::LoadBalancerOption::all ? _decomposition[dimensionIndex] : 1;
 
     for (int gridIndex = 0; gridIndex < maximumSendSteps; ++gridIndex) {
       // See documentation for _neighborDomainIndices to explain the indexing

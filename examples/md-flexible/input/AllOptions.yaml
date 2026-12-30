@@ -70,7 +70,9 @@ Sites:
 #    site-types                       : [ 0, 0, 0 ]
 #    relative-site-positions          : [ [ 0.74349607, 1.20300191, 0. ], [ 0.3249197, -1.37638192, 0. ], [-1.37638192, -0.3249197, 0. ] ]
 #    moment-of-inertia                : [ 5.23606798, 0.76393202, 6. ]
-Objects:                         
+#
+# If no objects are provided, and there is no checkpoint loaded, a simulation of no particles will run.
+Objects:
   CubeGrid:
     0:
       particles-per-dimension        :  [10, 10, 10]

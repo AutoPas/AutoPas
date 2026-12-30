@@ -10,8 +10,7 @@
 
 #include "autopas/options/Option.h"
 
-namespace autopas {
-inline namespace options {
+namespace autopas::inline options {
 /**
  * Class representing the interaction type choices.
  */
@@ -74,22 +73,22 @@ class InteractionTypeOption : public Option<InteractionTypeOption> {
    * @note Here, this specifically means InteractionTypeOption::all
    * @return
    */
-  static std::set<InteractionTypeOption> getDiscouragedOptions() { return {Value::all}; }
+  static std::set<InteractionTypeOption> getDiscouragedOptions() { return {InteractionTypeOption::all}; }
 
   /**
    * Provides a way to iterate over the possible choices of InteractionTypeOption.
    * @return map option -> string representation
    */
-  static std::map<InteractionTypeOption, std::string> getOptionNames() {
-    return {
+  static const std::map<InteractionTypeOption, std::string> &getOptionNames() {
+    static const std::map<InteractionTypeOption, std::string> optionNames{
         {InteractionTypeOption::pairwise, "pairwise"},
         {InteractionTypeOption::triwise, "triwise"},
         {InteractionTypeOption::all, "all"},
     };
-  };
+    return optionNames;
+  }
 
  private:
   Value _value{Value(-1)};
 };
-}  // namespace options
-}  // namespace autopas
+}  // namespace autopas::inline options
