@@ -12,7 +12,6 @@ if (NOT MD_FLEXIBLE_ENABLE_ALLLBL)
     return()
 endif ()
 
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DMD_FLEXIBLE_ENABLE_ALLLBL")
 set(ALL_LIB "ALL")
 
 # Path 1: reuse an ALL target a parent project already defined.

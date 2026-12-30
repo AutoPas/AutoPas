@@ -15,9 +15,10 @@
 
 class LoggerTest : public AutoPasTestBase {
  public:
-  int testLevel(autopas::Logger::LogLevel level, bool enabled);
+  int testLevel(autopas::Logger::LogLevel level, bool enabled = true);
 
  private:
   void SetUp() override;
+  void TearDown() override;
   std::stringstream _stream;
 };

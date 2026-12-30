@@ -1,3 +1,8 @@
+if (NOT AUTOPAS_INCLUDE_MPI)
+    message(STATUS "sph-main-mpi - MPI not included. Skipping!")
+    return()
+endif ()
+
 file(
     GLOB_RECURSE
     MY_SRC
@@ -5,19 +10,9 @@ file(
     "*.h"
 )
 
-message(STATUS "sph-main-mpi - searching for mpi...")
-find_package(MPI)
-
-if (NOT ${MPI_CXX_FOUND})
-    message(STATUS "sph-main-mpi - MPI compiler NOT found. Skipping!")
-    return()
-else ()
-    message(STATUS "sph-main-mpi - MPI compiler found: ${MPI_CXX_COMPILER}")
-endif ()
-
 add_executable(sph-main-mpi ${MY_SRC})
 
-target_link_libraries(sph-main-mpi autopas SPHLibrary MPI::MPI_CXX)
+target_link_libraries(sph-main-mpi PRIVATE SPHLibrary MPI::MPI_CXX)
 
 # -----------------test-----------------
 # add check for current target
@@ -30,7 +25,12 @@ add_test(
     CONFIGURATIONS checkExamples checkExamplesMPI
 )
 # cmake-format: on
-set_tests_properties(sph-main-mpi.test PROPERTIES LABELS checkExamples)
+set_tests_properties(
+    sph-main-mpi.test
+    PROPERTIES
+        ENVIRONMENT "${LSAN_OPTIONS_STR}"
+        LABELS checkExamples
+)
 
 # add the executable to checkExamples as dependency
 add_dependencies(checkExamples sph-main-mpi)

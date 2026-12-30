@@ -12,6 +12,7 @@
 #include "testingHelpers/commonTypedefs.h"
 
 extern template class autopas::AutoPas<Molecule>;
+extern template bool autopas::AutoPas<Molecule>::computeInteractions(LJFunctorType<> *);
 
 class AutoPasTest : public testing::Test {
  public:

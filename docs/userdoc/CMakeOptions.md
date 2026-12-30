@@ -18,7 +18,7 @@ See [Building AutoPas](Building.md) for detailed explanations of compiler select
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `CMAKE_BUILD_TYPE` | `Release` *(standalone)* | Build configuration (`Debug`, `Release`, `RelWithDebInfo`, `MinSizeRel`). Set automatically to `Release` only for standalone builds. |
-| `AUTOPAS_STANDALONE_BUILD` | `ON` *(top-level)* / `OFF` *(embedded)* | Automatically detected (`AUTOPAS_SOURCE_DIR == CMAKE_SOURCE_DIR`). Controls defaults for developer targets (`AUTOPAS_BUILD_TESTS`, `AUTOPAS_BUILD_EXAMPLES`, `AUTOPAS_FORMATTING_TARGETS`, `AUTOPAS_TARGET_ARCH`). |
+| `AUTOPAS_STANDALONE_BUILD` | `ON` *(top-level)* / `OFF` *(embedded)* | Automatically detected (`AUTOPAS_SOURCE_DIR == CMAKE_SOURCE_DIR`). Controls defaults for developer targets (`AUTOPAS_BUILD_TESTS`, `AUTOPAS_BUILD_EXAMPLES`, `AUTOPAS_FORMATTING_TARGETS`, `AUTOPAS_TARGET_ARCH`, `AUTOPAS_USE_FAST_LINKER`). |
 | `AUTOPAS_BUILD_TESTS` | `AUTOPAS_STANDALONE_BUILD` | Build GoogleTest unit/integration test suites (`runTests`, `runMPITests`, etc.). |
 | `AUTOPAS_BUILD_EXAMPLES` | `AUTOPAS_STANDALONE_BUILD` | Build example applications (`md-flexible`, `sph`, `sph-mpi`, etc.). |
 | `AUTOPAS_BUILD_TOOLS` | `OFF` | Build stand-alone tools in `tools/` (`ruleChecker`, `tuningLogToSQL`). |
@@ -98,11 +98,13 @@ These options apply when `AUTOPAS_BUILD_EXAMPLES=ON` (see also [`examples/md-fle
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `CCACHE` | `OFF` | Use `ccache` as `CMAKE_CXX_COMPILER_LAUNCHER` if installed. |
+| `CCACHE` | `OFF` | Use `ccache` as `CMAKE_CXX_COMPILER_LAUNCHER` and `CMAKE_C_COMPILER_LAUNCHER` if installed. |
+| `AUTOPAS_USE_FAST_LINKER` | `AUTOPAS_STANDALONE_BUILD` | Automatically use `mold` or `lld` (`-fuse-ld=...`) with GCC/Clang if installed and supported; falls back silently to the default linker. |
+| `AUTOPAS_GTEST_SHARDS` | `0` | If `> 0`, register up to this many GTest shard tests per target in CTest (capped per target) instead of per-test `gtest_discover_tests()`. `0` keeps per-test discovery for IDEs. |
 | `AUTOPAS_COMPILE_TIME_PROFILING` | `OFF` | Add `-ftime-trace` on Clang (writes per-TU JSON flame graphs for `chrome://tracing`) or `-ftime-report` on GCC (prints compiler timing reports to stderr). |
-| `AUTOPAS_ENABLE_ADDRESS_SANITIZER` | `OFF` | Enable Clang AddressSanitizer (`ASan`). |
-| `AUTOPAS_ENABLE_MEMORY_SANITIZER` | `OFF` | Enable Clang MemorySanitizer (`MSan`). |
-| `AUTOPAS_ENABLE_THREAD_SANITIZER` | `OFF` | Enable Clang ThreadSanitizer (`TSan`). |
+| `AUTOPAS_ENABLE_ADDRESS_SANITIZER` | `OFF` | Enable AddressSanitizer (`ASan`) compiler and linker flags. |
+| `AUTOPAS_ENABLE_MEMORY_SANITIZER` | `OFF` | Enable MemorySanitizer (`MSan`) compiler and linker flags. |
+| `AUTOPAS_ENABLE_THREAD_SANITIZER` | `OFF` | Enable ThreadSanitizer (`TSan`) compiler and linker flags. |
 | `AUTOPAS_ENABLE_CLANG_TIDY` | `OFF` | Run `clang-tidy` automatically during compilation. |
 | `AUTOPAS_ENABLE_COVERAGE` | `OFF` | Enable LCOV code coverage target (`make coverage`; requires GCC, `CMAKE_BUILD_TYPE=Debug`, `AUTOPAS_BUILD_TESTS=ON`, and LCOV >= 2.0). |
 | `FORCE_COLORED_OUTPUT` | `OFF` | Force ANSI-colored compiler diagnostics (GCC/Clang). |

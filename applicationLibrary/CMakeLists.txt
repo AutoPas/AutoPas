@@ -26,16 +26,20 @@ if (AUTOPAS_BUILD_MD_LIBRARY)
     set_property(CACHE MD_FLEXIBLE_MODE PROPERTY STRINGS "SINGLESITE;MULTISITE")
 
     # Define numerical values for different md-flexible modes
-    target_compile_definitions(molecularDynamicsLibrary PUBLIC SINGLESITE=0)
-    target_compile_definitions(molecularDynamicsLibrary PUBLIC MULTISITE=1)
+    target_compile_definitions(molecularDynamicsLibrary PUBLIC SINGLESITE=0 MULTISITE=1)
 
     string(TOLOWER "${MD_FLEXIBLE_MODE}" MD_FLEXIBLE_MODE_lower)
 
-    if (MD_FLEXIBLE_MODE_lower MATCHES  "singlesite")
+    if (MD_FLEXIBLE_MODE_lower MATCHES "singlesite")
         target_compile_definitions(molecularDynamicsLibrary PUBLIC MD_FLEXIBLE_MODE=0)
-    elseif(MD_FLEXIBLE_MODE_lower MATCHES "multisite")
+    elseif (MD_FLEXIBLE_MODE_lower MATCHES "multisite")
         target_compile_definitions(molecularDynamicsLibrary PUBLIC MD_FLEXIBLE_MODE=1)
-    endif()
+    else ()
+        message(
+            FATAL_ERROR
+                "Invalid MD_FLEXIBLE_MODE='${MD_FLEXIBLE_MODE}'. Expected SINGLESITE or MULTISITE."
+        )
+    endif ()
 
     target_link_libraries(molecularDynamicsLibrary PUBLIC autopas)
 
@@ -94,15 +98,15 @@ if (AUTOPAS_BUILD_TESTS)
         elseif (MD_FLEXIBLE_MODE_lower MATCHES "multisite")
             set(TEST_EXE_NAME "mdLibMultiSiteTests")
             set(TEST_EXE_UNIQUE_PATH "molecularDynamics/tests/multiSiteTests")
-        endif()
+        endif ()
 
         # sanity check to prevent against globbing the whole file system
-        if(NOT DEFINED TEST_EXE_NAME OR TEST_EXE_NAME STREQUAL "" OR
-           NOT DEFINED TEST_EXE_UNIQUE_PATH OR TEST_EXE_UNIQUE_PATH STREQUAL "")
+        if (NOT DEFINED TEST_EXE_NAME OR TEST_EXE_NAME STREQUAL "" OR
+            NOT DEFINED TEST_EXE_UNIQUE_PATH OR TEST_EXE_UNIQUE_PATH STREQUAL "")
             message(FATAL_ERROR "Both TEST_EXE_NAME and TEST_EXE_UNIQUE_PATH must be defined and not empty.\
             This probably resulted from MD_FLEXIBLE_MODE being set wrong.\
             MD_FLEXIBLE_MODE=${MD_FLEXIBLE_MODE}")
-        endif()
+        endif ()
 
         file(
                 GLOB_RECURSE
@@ -117,29 +121,18 @@ if (AUTOPAS_BUILD_TESTS)
 
         target_include_directories(
                 ${TEST_EXE_NAME}
-                PUBLIC
-                "${PROJECT_SOURCE_DIR}/tests/testingHelpers"
-                "${PROJECT_SOURCE_DIR}/tests/testAutopas"
+                PRIVATE
+                "${AUTOPAS_SOURCE_DIR}/tests/testingHelpers"
+                "${AUTOPAS_SOURCE_DIR}/tests/testAutopas"
         )
 
-    target_link_libraries(
-            ${TEST_EXE_NAME}
-            PUBLIC
-            autopas molecularDynamicsLibrary gmock
-    )
-
-        # this cmake module was only introduced in 3.10
-        include(GoogleTest)
-        # more robust, queries the compiled executable
-        gtest_discover_tests(
+        target_link_libraries(
                 ${TEST_EXE_NAME}
-                TEST_PREFIX "${TEST_EXE_NAME}/"
-                # Use PRE_TEST discovery mode to avoid running MPI executable during build
-                # This prevents SIGPIPE errors in CI when MPI and sanitizers are enabled
-                DISCOVERY_MODE PRE_TEST
-                PROPERTIES
-                ENVIRONMENT "${LSAN_OPTIONS_STR}"
+                PRIVATE
+                molecularDynamicsLibrary gmock
         )
+
+        autopas_add_gtest_target(TARGET ${TEST_EXE_NAME} PREFIX "${TEST_EXE_NAME}" MAX_SHARDS 4)
     endif ()
 
     # --- SPH ---
@@ -154,26 +147,16 @@ if (AUTOPAS_BUILD_TESTS)
         add_executable(sphLibTests ${SPH_TEST_SRC} sphLibTests.cpp)
 
         target_include_directories(
-                sphLibTests PUBLIC
-                ${PROJECT_SOURCE_DIR}/tests/testAutopas
+                sphLibTests PRIVATE
+                ${AUTOPAS_SOURCE_DIR}/tests/testAutopas
         )
 
-    target_link_libraries(
-            sphLibTests PUBLIC
-            autopas SPHLibrary gmock
-    )
-
-        # this cmake module was only introduced in 3.10
-        include(GoogleTest)
-        # more robust, queries the compiled executable
-        gtest_discover_tests(
-                sphLibTests TEST_PREFIX "sphLibTests/"
-                # Use PRE_TEST discovery mode to avoid running MPI executable during build
-                # This prevents SIGPIPE errors in CI when MPI and sanitizers are enabled
-                DISCOVERY_MODE PRE_TEST
-                PROPERTIES
-                ENVIRONMENT "${LSAN_OPTIONS_STR}"
+        target_link_libraries(
+                sphLibTests PRIVATE
+                SPHLibrary gmock
         )
+
+        autopas_add_gtest_target(TARGET sphLibTests PREFIX "sphLibTests" MAX_SHARDS 1)
     endif ()
 
     # --- neighbor identification ---
@@ -188,31 +171,25 @@ if (AUTOPAS_BUILD_TESTS)
         add_executable(neighborIdentificationLibTests ${NEIGHBOR_ID_TEST_SRC} neighborIdentificationLibTests.cpp)
 
         target_include_directories(
-                neighborIdentificationLibTests PUBLIC
-                ${PROJECT_SOURCE_DIR}/tests/testingHelpers ${PROJECT_SOURCE_DIR}/tests/testAutopas
+                neighborIdentificationLibTests PRIVATE
+                ${AUTOPAS_SOURCE_DIR}/tests/testingHelpers ${AUTOPAS_SOURCE_DIR}/tests/testAutopas
         )
 
         target_link_libraries(
-                neighborIdentificationLibTests PUBLIC
-                autopas neighborIdentificationLibrary gmock
+                neighborIdentificationLibTests PRIVATE
+                neighborIdentificationLibrary gmock
         )
 
-        # this cmake module was only introduced in 3.10
-        include(GoogleTest)
-        # more robust, queries the compiled executable
-        gtest_discover_tests(
-                neighborIdentificationLibTests TEST_PREFIX "neighborIdentificationLibTests/"
-                # Use PRE_TEST discovery mode to avoid running MPI executable during build
-                # This prevents SIGPIPE errors in CI when MPI and sanitizers are enabled
-                DISCOVERY_MODE PRE_TEST
-                PROPERTIES
-                ENVIRONMENT "${LSAN_OPTIONS_STR}"
+        autopas_add_gtest_target(
+                TARGET neighborIdentificationLibTests
+                PREFIX "neighborIdentificationLibTests"
+                MAX_SHARDS 1
         )
     endif ()
 
-else()
+else ()
     message(STATUS "AUTOPAS_BUILD_TESTS is disabled. Not building Application Libraries tests!")
-endif()
+endif ()
 
 # google benchmark based micro-benchmarks (opt-in, standalone only)
 if (AUTOPAS_STANDALONE_BUILD AND AUTOPAS_BUILD_MD_LIBRARY)
