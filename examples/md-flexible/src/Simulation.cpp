@@ -90,6 +90,8 @@ Simulation::Simulation(const MDFlexConfig &configuration,
       _domainDecomposition(domainDecomposition),
       _energyTracker(domainDecomposition->getCommunicator(), domainDecomposition->getDomainIndex(),
                      configuration.energySensorOption.value) {
+  // As energy tracking is done on node level, we need to ensure that all ranks on a node start measuring at the same
+  // time. Otherwise, we might miss some energy consumption on other ranks on the same node.
   autopas::AutoPas_MPI_Barrier(_domainDecomposition->getCommunicator());
   _timers.total.start();
   _timers.initialization.start();
@@ -223,6 +225,7 @@ Simulation::Simulation(const MDFlexConfig &configuration,
 }
 
 void Simulation::finalize() {
+  // Waiting for all ranks to finish the simulation before stopping the energy measurement.
   autopas::AutoPas_MPI_Barrier(_domainDecomposition->getCommunicator());
   _timers.total.stop();
   _energyTracker.endMeasurement();

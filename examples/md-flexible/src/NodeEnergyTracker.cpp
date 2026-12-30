@@ -1,6 +1,7 @@
 /**
  * @file NodeEnergyTracker.cpp
  * @date 21.12.2026
+ * @author Manish Mishra
  */
 
 #include "NodeEnergyTracker.h"

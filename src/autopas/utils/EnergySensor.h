@@ -58,8 +58,9 @@ class EnergySensor {
 
   /**
    * Initializes the EnergySensor.
-   * @param required Whether energy measurement is strictly required (throws/aborts via ExceptionHandler on failure)
-   *                 or optional (logs a warning and returns false on failure).
+   * @param required Whether energy measurement is strictly required (throws/aborts via ExceptionHandler on failure,
+   * e.g. when energy tuning) or optional (logs a warning and returns false on failure, e.g. when enabled for
+   * performance analysis).
    * @return Bool whether energy measurement is turned on and initialized.
    */
   bool init(bool required);

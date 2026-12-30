@@ -1,6 +1,7 @@
 /**
  * @file NodeEnergyTracker.h
  * @date 21.12.2026
+ * @author Manish Mishra
  */
 #pragma once
 

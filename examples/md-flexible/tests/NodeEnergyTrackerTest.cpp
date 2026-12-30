@@ -1,6 +1,7 @@
 /**
  * @file NodeEnergyTrackerTest.cpp
  * @date 21.12.2026
+ * @author Manish Mishra
  */
 
 #include <gtest/gtest.h>
@@ -19,6 +20,9 @@
 
 namespace {
 
+/**
+ * A fake energy sensor that always returns the same energy value for testing purposes.
+ */
 class FakeEnergySensor final : public NodeEnergyTracker::SensorInterface {
  public:
   explicit FakeEnergySensor(bool initSucceeds, double joules = 42.0) : _initSucceeds(initSucceeds), _joules(joules) {}
@@ -58,6 +62,11 @@ class FakeEnergySensor final : public NodeEnergyTracker::SensorInterface {
 };
 
 #ifdef AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
+/**
+ * A dummy energy sensor that wraps PMT's dummy sensor for testing purposes.
+ * This is only used for testing and is never exposed to the user in EnergySensorOption or accepted by exact option
+ * parsing.
+ */
 class PmtDummyEnergySensor final : public NodeEnergyTracker::SensorInterface {
  public:
   bool init(bool /*required*/) override {

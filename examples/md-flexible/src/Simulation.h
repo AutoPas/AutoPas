@@ -255,6 +255,7 @@ class Simulation {
 
   /**
    * Coordinates node-level total energy measurement (one rank per shared-memory node).
+   * Avoids N-times counting on shared-memory nodes (for N rank simulation).
    */
   NodeEnergyTracker _energyTracker;
 
