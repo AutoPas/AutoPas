@@ -88,10 +88,14 @@ Simulation::Simulation(const MDFlexConfig &configuration,
                        std::shared_ptr<RegularGridDecomposition> &domainDecomposition)
     : _configuration(configuration),
       _domainDecomposition(domainDecomposition),
-      _totalEnergySensor(configuration.energySensorOption.value) {
+      _energyTracker(domainDecomposition->getCommunicator(), domainDecomposition->getDomainIndex(),
+                     configuration.energySensorOption.value) {
+  // As energy tracking is done on node level, we need to ensure that all ranks on a node start measuring at the same
+  // time. Otherwise, we might miss some energy consumption on other ranks on the same node.
+  autopas::AutoPas_MPI_Barrier(_domainDecomposition->getCommunicator());
   _timers.total.start();
   _timers.initialization.start();
-  _totalEnergySensor.startMeasurement();
+  _energyTracker.startMeasurement();
 
   // only create the writer if necessary since this also creates the output dir
   if (not configuration.vtkFileName.value.empty()) {
@@ -221,9 +225,10 @@ Simulation::Simulation(const MDFlexConfig &configuration,
 }
 
 void Simulation::finalize() {
+  // Waiting for all ranks to finish the simulation before stopping the energy measurement.
+  autopas::AutoPas_MPI_Barrier(_domainDecomposition->getCommunicator());
   _timers.total.stop();
-  _totalEnergySensor.endMeasurement();
-  autopas::AutoPas_MPI_Barrier(AUTOPAS_MPI_COMM_WORLD);
+  _energyTracker.endMeasurement();
 
   logSimulationState();
   logMeasurements();
@@ -343,6 +348,8 @@ void Simulation::run() {
         printProgress(_iteration, maxIterationsEstimate, maxIterationsIsPrecise);
       }
     }
+
+    _energyTracker.pollIfDue();
   }
   _timers.simulate.stop();
 
@@ -651,9 +658,7 @@ void Simulation::logMeasurements() {
   const long migratingParticleExchange = accumulateTime(_timers.migratingParticleExchange.getTotalTime());
   const long loadBalancing = accumulateTime(_timers.loadBalancing.getTotalTime());
 #ifdef AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
-  double totalEnergy = _totalEnergySensor.getJoules();
-  autopas::AutoPas_MPI_Allreduce(AUTOPAS_MPI_IN_PLACE, &totalEnergy, 1, AUTOPAS_MPI_DOUBLE, AUTOPAS_MPI_SUM,
-                                 AUTOPAS_MPI_COMM_WORLD);
+  const auto energySummary = _energyTracker.reduceSummary(0);
 #endif
 
   if (_domainDecomposition->getDomainIndex() == 0) {
@@ -712,7 +717,7 @@ void Simulation::logMeasurements() {
     std::cout << "Mean Rebuild Frequency               : " << _autoPasContainer->getMeanRebuildFrequency() << "\n";
 #endif
 #ifdef AUTOPAS_ENABLE_ENERGY_MEASUREMENTS
-    std::cout << "Total Energy Consumed (in Joules)    : " << totalEnergy << "\n";
+    std::cout << "Total Energy Consumed (in Joules)    : " << energySummary.format() << "\n";
 #endif
   }
 }

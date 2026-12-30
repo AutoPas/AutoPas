@@ -28,7 +28,8 @@ if (AUTOPAS_ENABLE_ENERGY_MEASUREMENTS)
     # The AutoPas-specific patch applied to this PMT subtree does the following:
     # - Removes the 100 ms minimum time interval for energy samples
     # - Removes asynchronous energy measurement threads
-    # - Implements strict error handling (aborts on RAPL permission denied)
+    # - Implements strict error handling (throws std::runtime_error on unavailable/unreadable RAPL or LIKWID sensors)
+    # - Fixes LIKWID socket discovery/duration calculation and uses double precision in State
     # The pristine patch file is kept at AutoPas/libs/patches/patch-file-pmt-for-autopas.patch for reference during future upgrades.
 
     # PMT's CMakeLists FORCEs CMAKE_BUILD_TYPE=Release into the shared cache when it is unset. When

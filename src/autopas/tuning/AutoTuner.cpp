@@ -25,6 +25,7 @@ AutoTuner::AutoTuner(TuningStrategiesListType &tuningStrategies, const SearchSpa
       _tuningStrategies(std::move(tuningStrategies)),
       _tuningMetric(autoTunerInfo.tuningMetric),
       _useLOESSSmoothening(autoTunerInfo.useLOESSSmoothening),
+      _energySensor(utils::EnergySensor(autoTunerInfo.energySensor)),
       _energyMeasurementPossible(initEnergy()),
       _rebuildFrequency(rebuildFrequency),
       _maxSamples(autoTunerInfo.maxSamples),
@@ -38,8 +39,7 @@ AutoTuner::AutoTuner(TuningStrategiesListType &tuningStrategies, const SearchSpa
       _initialSearchSpaceIsTrivial(searchSpace.size() == 1),
       _configQueue(searchSpace.begin(), searchSpace.end()),
       _tuningResultLogger(outputSuffix, autoTunerInfo.tuningMetric),
-      _tuningDataLogger(autoTunerInfo.maxSamples, rebuildFrequency, outputSuffix),
-      _energySensor(utils::EnergySensor(autoTunerInfo.energySensor)) {
+      _tuningDataLogger(autoTunerInfo.maxSamples, rebuildFrequency, outputSuffix) {
   _samplesRebuildingNeighborLists.reserve(autoTunerInfo.maxSamples);
   _pdBinDensityStdDevOfLastTenIterations.reserve(10);
   _pdBinMaxDensityOfLastTenIterations.reserve(10);
@@ -334,8 +334,14 @@ bool AutoTuner::willRebuildNeighborLists() const {
 }
 
 bool AutoTuner::initEnergy() {
-  // Try to initialize the raplMeter
-  return _energySensor.init(_tuningMetric == TuningMetricOption::energy);
+  if (_tuningMetric == TuningMetricOption::energy) {
+    return _energySensor.init(true);
+  }
+#ifdef AUTOPAS_LOG_ITERATIONS
+  return _energySensor.init(false);
+#else
+  return false;
+#endif
 }
 
 bool AutoTuner::resetEnergy() { return _energySensor.startMeasurement(); }

@@ -5,13 +5,16 @@
  */
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <tuple>
 
 #include "GlobalVariableLogger.h"
+#include "NodeEnergyTracker.h"
 #include "TimeDiscretization.h"
 #include "autopas/AutoPasDecl.h"
 #include "src/ParallelVtkWriter.h"
@@ -251,9 +254,10 @@ class Simulation {
   };
 
   /**
-   * Sensor for energy measurement
+   * Coordinates node-level total energy measurement (one rank per shared-memory node).
+   * Avoids N-times counting on shared-memory nodes (for N rank simulation).
    */
-  autopas::utils::EnergySensor _totalEnergySensor;
+  NodeEnergyTracker _energyTracker;
 
   /**
    * The timers used during the simulation.

@@ -25,9 +25,11 @@ class LikwidImpl : public Likwid {
   std::vector<double> GetMeasurements();
 
   Timestamp previous_time;
-  int nr_groups, nr_events;
-  int nr_threads_group;
+  int nr_groups = 0;
+  int nr_events = 0;
+  int group_id_ = -1;
   std::vector<int> relevant_event_ids;
+  std::vector<double> joules_per_socket_;
   double joulesTotal = 0;
 };
 }  // namespace pmt::likwid

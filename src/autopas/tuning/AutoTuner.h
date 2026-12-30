@@ -339,8 +339,13 @@ class AutoTuner {
   bool _useLOESSSmoothening;
 
   /**
+   * Sensor for energy measurement.
+   * Must be declared before _energyMeasurementPossible so it is constructed before initEnergy() runs.
+   */
+  utils::EnergySensor _energySensor;
+
+  /**
    * Is energy measurement possible.
-   * Initialize as true and check in the constructor if it is indeed possible.
    */
   bool _energyMeasurementPossible;
 
@@ -430,11 +435,6 @@ class AutoTuner {
    * CSV logger for all samples collected during a tuning phase.
    */
   TuningDataLogger _tuningDataLogger;
-
-  /**
-   * Sensor for energy measurement
-   */
-  utils::EnergySensor _energySensor;
 
   /**
    * Is set to true during a tuning phase.

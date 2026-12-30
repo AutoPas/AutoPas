@@ -37,14 +37,14 @@ class State {
 
   Timestamp timestamp() { return timestamp_; }
   std::string name(int i);
-  float joules(int i);
-  float watts(int i);
+  double joules(int i);
+  double watts(int i);
 
   Timestamp timestamp_;
   int nr_measurements_;
   std::vector<std::string> name_;
-  std::vector<float> joules_;
-  std::vector<float> watt_;
+  std::vector<double> joules_;
+  std::vector<double> watt_;
 };
 
 class PMT {

@@ -12,6 +12,7 @@
 #include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/WrapMPI.h"
 #include "autopas/utils/WrapOpenMP.h"
+#include "src/NodeEnergyTracker.h"
 #include "src/TypeDefinitions.h"
 #include "src/configuration/MDFlexConfig.h"
 #include "src/domainDecomposition/DomainTools.h"
@@ -516,5 +517,60 @@ TEST_F(RegularGridDecompositionTest, testReflectParticlesAtBoundariesParallel) {
     for (size_t d = 0; d < 3; ++d) {
       EXPECT_NEAR(parForces[i].second[d], refForces[i].second[d], 1e-12);
     }
+  }
+}
+
+/**
+ * Verify that NodeEnergyTracker elects exactly one leader per shared-memory node,
+ * never creates a sensor on non-leader ranks, and reduces node-level energy without N-tuple counting.
+ */
+TEST_F(RegularGridDecompositionTest, testSharedNodeEnergyLeaderSelection) {
+  class ConstantEnergySensor final : public NodeEnergyTracker::SensorInterface {
+   public:
+    explicit ConstantEnergySensor(double joules) : _joules(joules) {}
+    bool init(bool /*required*/) override { return true; }
+    bool startMeasurement() override { return true; }
+    bool poll() override { return true; }
+    bool endMeasurement() override { return true; }
+    [[nodiscard]] double getJoules() const override { return _joules; }
+
+   private:
+    double _joules;
+  };
+
+  MDFlexConfig config(0, nullptr);
+  config.boxMin.value = {0., 0., 0.};
+  config.boxMax.value = {10., 10., 10.};
+  config.cutoff.value = 1.;
+  RegularGridDecomposition decomp(config);
+
+  constexpr double nodeEnergy = 42.0;
+  const int rank = decomp.getDomainIndex();
+  const auto comm = decomp.getCommunicator();
+  const bool isLeader = NodeEnergyTracker::electNodeLeader(comm, rank);
+
+  int factoryCalls = 0;
+  NodeEnergyTracker tracker(comm, rank, isLeader, [&factoryCalls, nodeEnergy]() {
+    ++factoryCalls;
+    return std::make_unique<ConstantEnergySensor>(nodeEnergy);
+  });
+
+  if (isLeader) {
+    EXPECT_EQ(factoryCalls, 1);
+    EXPECT_TRUE(tracker.isMeasurementActive());
+  } else {
+    EXPECT_EQ(factoryCalls, 0);
+    EXPECT_FALSE(tracker.isMeasurementActive());
+  }
+
+  tracker.startMeasurement();
+  tracker.endMeasurement();
+  const auto summary = tracker.reduceSummary(0);
+
+  if (rank == 0) {
+    EXPECT_GE(summary.numNodeLeaders, 1);
+    EXPECT_LE(summary.numNodeLeaders, decomp.getNumberOfSubdomains());
+    EXPECT_EQ(summary.numActiveNodes, summary.numNodeLeaders);
+    EXPECT_DOUBLE_EQ(summary.totalJoules, static_cast<double>(summary.numNodeLeaders) * nodeEnergy);
   }
 }
