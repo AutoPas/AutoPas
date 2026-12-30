@@ -541,8 +541,8 @@ void Simulation::updateThermostat() {
     _timers.thermostat.start();
     const std::optional<Thermostat::BoxRegion> region =
         _configuration.useThermostatRegion
-            ? std::optional<Thermostat::BoxRegion>({_configuration.thermostatBoxMin.value,
-                                                    _configuration.thermostatBoxMax.value})
+            ? std::optional<Thermostat::BoxRegion>(
+                  {_configuration.thermostatBoxMin.value, _configuration.thermostatBoxMax.value})
             : std::nullopt;
     Thermostat::apply(*_autoPasContainer, *(_configuration.getParticlePropertiesLibrary()),
                       _configuration.targetTemperature.value, _configuration.deltaTemp.value, region);

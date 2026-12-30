@@ -5,6 +5,8 @@
  */
 #include "YamlParser.h"
 
+#include <cmath>
+
 #include "autopas/options/TuningMetricOption.h"
 
 std::string MDFlexParser::YamlParser::parseSequenceOneElementExpected(const YAML::Node &node, const std::string &errMsg,
@@ -950,8 +952,12 @@ bool MDFlexParser::YamlParser::parseYamlFile(MDFlexConfig &config) {
             config.thermostatBoxMax.value = node[key][config.thermostatBoxMax.name].as<std::array<double, 3>>();
 
             for (size_t d = 0; d < 3; ++d) {
-              if (config.thermostatBoxMin.value[d] >= config.thermostatBoxMax.value[d]) {
-                throw std::runtime_error("thermostat boxMin must be strictly less than boxMax in all dimensions.");
+              if (not std::isfinite(config.thermostatBoxMin.value[d]) or
+                  not std::isfinite(config.thermostatBoxMax.value[d]) or
+                  config.thermostatBoxMin.value[d] >= config.thermostatBoxMax.value[d]) {
+                throw std::runtime_error(
+                    "thermostat boxMin and boxMax must be finite with boxMin strictly less than boxMax in all "
+                    "dimensions.");
               }
             }
             config.useThermostatRegion = true;

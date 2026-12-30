@@ -25,7 +25,13 @@ namespace Thermostat {
  * Optional axis-aligned bounding box restricting where the thermostat is applied.
  */
 struct BoxRegion {
+  /**
+   * Lower corner of the thermostat box region (inclusive).
+   */
   std::array<double, 3> boxMin{};
+  /**
+   * Upper corner of the thermostat box region (exclusive).
+   */
   std::array<double, 3> boxMax{};
 };
 

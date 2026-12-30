@@ -836,7 +836,8 @@ class MDFlexConfig {
   MDFlexOption<std::array<double, 3>, 0> thermostatBoxMin{
       {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN(),
        std::numeric_limits<double>::quiet_NaN()},
-      "boxMin", true,
+      "boxMin",
+      true,
       "Thermostat option. Optional lower front left corner of the box region where the thermostat is applied."};
   /**
    * thermostatBoxMax
@@ -844,7 +845,8 @@ class MDFlexConfig {
   MDFlexOption<std::array<double, 3>, 0> thermostatBoxMax{
       {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN(),
        std::numeric_limits<double>::quiet_NaN()},
-      "boxMax", true,
+      "boxMax",
+      true,
       "Thermostat option. Optional upper back right corner of the box region where the thermostat is applied."};
 
   /**

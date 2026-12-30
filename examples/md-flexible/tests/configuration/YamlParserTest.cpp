@@ -461,5 +461,52 @@ TEST_F(YamlParserTest, parseThermostatRegionYaml) {
     EXPECT_FALSE(MDFlexParser::YamlParser::parseYamlFile(config));
   }
 
+  // Non-finite bounds (NaN / Inf) must fail.
+  {
+    writeYaml(
+        "thermostat:\n"
+        "  initialTemperature: 0.5\n"
+        "  targetTemperature: 5.0\n"
+        "  deltaTemperature: 0.5\n"
+        "  thermostatInterval: 10\n"
+        "  addBrownianMotion: true\n"
+        "  boxMin: [.nan, 2.0, 3.0]\n"
+        "  boxMax: [4.0, 5.0, 6.0]\n");
+    MDFlexConfig config;
+    config.yamlFilename.value = tempPath.string();
+    EXPECT_FALSE(MDFlexParser::YamlParser::parseYamlFile(config));
+    EXPECT_FALSE(config.useThermostatRegion);
+  }
+  {
+    writeYaml(
+        "thermostat:\n"
+        "  initialTemperature: 0.5\n"
+        "  targetTemperature: 5.0\n"
+        "  deltaTemperature: 0.5\n"
+        "  thermostatInterval: 10\n"
+        "  addBrownianMotion: true\n"
+        "  boxMin: [1.0, 2.0, 3.0]\n"
+        "  boxMax: [4.0, .nan, 6.0]\n");
+    MDFlexConfig config;
+    config.yamlFilename.value = tempPath.string();
+    EXPECT_FALSE(MDFlexParser::YamlParser::parseYamlFile(config));
+    EXPECT_FALSE(config.useThermostatRegion);
+  }
+  {
+    writeYaml(
+        "thermostat:\n"
+        "  initialTemperature: 0.5\n"
+        "  targetTemperature: 5.0\n"
+        "  deltaTemperature: 0.5\n"
+        "  thermostatInterval: 10\n"
+        "  addBrownianMotion: true\n"
+        "  boxMin: [-.inf, 2.0, 3.0]\n"
+        "  boxMax: [4.0, .inf, 6.0]\n");
+    MDFlexConfig config;
+    config.yamlFilename.value = tempPath.string();
+    EXPECT_FALSE(MDFlexParser::YamlParser::parseYamlFile(config));
+    EXPECT_FALSE(config.useThermostatRegion);
+  }
+
   std::filesystem::remove(tempPath);
 }
