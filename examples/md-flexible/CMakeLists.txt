@@ -34,7 +34,7 @@ target_link_libraries(
         PUBLIC
         autopas
         molecularDynamicsLibrary
-        yaml-cpp
+        yaml-cpp::yaml-cpp
         ${ALL_LIB}
         $<$<BOOL:${MD_FLEXIBLE_USE_MPI}>:MPI::MPI_CXX>
 )
@@ -129,7 +129,7 @@ elseif (AUTOPAS_TARGET_ARCH STREQUAL "")
     message(STATUS "No AUTOPAS_TARGET_ARCH set, detecting AVX capability from CMAKE_CXX_FLAGS.")
     try_compile(
             HAS_AVX
-            ${CMAKE_BINARY_DIR}
+            ${AUTOPAS_BINARY_DIR}
             ${AUTOPAS_SOURCE_DIR}/cmake/tests/has_avx_test.cpp
             OUTPUT_VARIABLE HAS_AVX_ERROR
     )
@@ -137,7 +137,7 @@ else ()
     message(STATUS "AUTOPAS_TARGET_ARCH=${AUTOPAS_TARGET_ARCH}, detecting AVX capability.")
     try_compile(
             HAS_AVX
-            ${CMAKE_BINARY_DIR}
+            ${AUTOPAS_BINARY_DIR}
             ${AUTOPAS_SOURCE_DIR}/cmake/tests/has_avx_test.cpp
             # We are abusing COMPILE_DEFINITIONS here. There is no other sane way of passing "-march=..." ...
             COMPILE_DEFINITIONS "-march=${AUTOPAS_TARGET_ARCH}"

@@ -15,12 +15,12 @@ add_executable(mdFlexTests ${MDFlexTest_SRC})
 
 target_compile_definitions(
     mdFlexTests PRIVATE
-    YAMLDIRECTORY=\"${PROJECT_SOURCE_DIR}/examples/md-flexible/tests/yamlTestFiles/\"
+    YAMLDIRECTORY=\"${AUTOPAS_SOURCE_DIR}/examples/md-flexible/tests/yamlTestFiles/\"
 )
 
 target_include_directories(
     mdFlexTests
-    PRIVATE ${PROJECT_SOURCE_DIR}/tests/testingHelpers ${PROJECT_SOURCE_DIR}/tests/testAutopas
+    PRIVATE ${AUTOPAS_SOURCE_DIR}/tests/testingHelpers ${AUTOPAS_SOURCE_DIR}/tests/testAutopas
 )
 
 target_link_libraries(
@@ -38,7 +38,7 @@ if (MD_FLEXIBLE_USE_MPI)
         set_property(TARGET mdFlexTests PROPERTY CROSSCOMPILING_EMULATOR ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${AUTOPAS_TESTS_NUM_MPI_RANKS})
     endif ()
     set(mdflex_max_shards 1)
-else()
+else ()
     set(mdflex_max_shards 4)
 endif ()
 

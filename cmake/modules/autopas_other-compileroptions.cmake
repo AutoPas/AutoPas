@@ -1,6 +1,6 @@
 # needed for GCC to vectorize LJFunctor.SoAFunctor
 option(
-    AUTOPAS_ENABLE_FAST_MATH "Sets --ffast-math which is needed for gcc to vectorize efficiently" OFF
+    AUTOPAS_ENABLE_FAST_MATH "Sets -ffast-math which is needed for gcc to vectorize efficiently" OFF
 )
 if (AUTOPAS_ENABLE_FAST_MATH)
     message(
@@ -19,10 +19,12 @@ option_conditional(
     AUTOPAS_STANDALONE_BUILD
 )
 if (AUTOPAS_USE_FAST_LINKER)
+    # Intentionally skips AppleClang: Apple's ld_prime is already fast and does not accept -fuse-ld=mold/lld.
     if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         include(CheckLinkerFlag)
         find_program(AUTOPAS_MOLD_LINKER mold)
         find_program(AUTOPAS_LLD_LINKER NAMES ld.lld lld)
+        mark_as_advanced(AUTOPAS_MOLD_LINKER AUTOPAS_LLD_LINKER)
         if (AUTOPAS_MOLD_LINKER)
             check_linker_flag(CXX "-fuse-ld=mold" AUTOPAS_COMPILER_SUPPORTS_MOLD)
         endif ()
@@ -61,10 +63,6 @@ target_compile_options(
         precise>
         # Warnings:
     PRIVATE
-        # no warnings for intel because it's mainly spam, but we disable one, because of a compiler
-        # bug:
-        # https://software.intel.com/en-us/forums/intel-c-compiler/topic/814098
-        $<$<CXX_COMPILER_ID:Intel>:-wd13212>
         $<$<CXX_COMPILER_ID:GNU>:
         -Wsuggest-override
         -Wall
@@ -77,7 +75,6 @@ target_compile_options(
         -Wextra
         -Wno-unused-parameter     # triggered by functions with disabled bodies
         >
-        # @TODO clean up code with -Weffc++
 )
 
-message(STATUS "fno-math-errno set. This is needed to vectorize, e.g., sqrt().")
+message(STATUS "-fno-math-errno set. This is needed to vectorize, e.g., sqrt().")

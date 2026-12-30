@@ -18,7 +18,7 @@ See [Building AutoPas](Building.md) for detailed explanations of compiler select
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `CMAKE_BUILD_TYPE` | `Release` *(standalone)* | Build configuration (`Debug`, `Release`, `RelWithDebInfo`, `MinSizeRel`). Set automatically to `Release` only for standalone builds. |
-| `AUTOPAS_STANDALONE_BUILD` | `ON` *(top-level)* / `OFF` *(embedded)* | Automatically detected (`AUTOPAS_SOURCE_DIR == CMAKE_SOURCE_DIR`). Controls defaults for developer targets (`AUTOPAS_BUILD_TESTS`, `AUTOPAS_BUILD_EXAMPLES`, `AUTOPAS_FORMATTING_TARGETS`, `AUTOPAS_TARGET_ARCH`). |
+| `AUTOPAS_STANDALONE_BUILD` | `ON` *(top-level)* / `OFF` *(embedded)* | Automatically detected (`AUTOPAS_SOURCE_DIR == CMAKE_SOURCE_DIR`). Controls defaults for developer targets (`AUTOPAS_BUILD_TESTS`, `AUTOPAS_BUILD_EXAMPLES`, `AUTOPAS_FORMATTING_TARGETS`, `AUTOPAS_TARGET_ARCH`, `AUTOPAS_USE_FAST_LINKER`). |
 | `AUTOPAS_BUILD_TESTS` | `AUTOPAS_STANDALONE_BUILD` | Build GoogleTest unit/integration test suites (`runTests`, `runMPITests`, etc.). |
 | `AUTOPAS_BUILD_EXAMPLES` | `AUTOPAS_STANDALONE_BUILD` | Build example applications (`md-flexible`, `sph`, `sph-mpi`, etc.). |
 | `AUTOPAS_BUILD_TOOLS` | `OFF` | Build stand-alone tools in `tools/` (`ruleChecker`, `tuningLogToSQL`). |

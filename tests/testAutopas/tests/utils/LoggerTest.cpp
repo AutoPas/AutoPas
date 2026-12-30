@@ -21,7 +21,7 @@ void LoggerTest::TearDown() { autopas::Logger::unregister(); }
  * @param enabled
  * @return Number of levels >= the given level.
  */
-int LoggerTest::testLevel(autopas::Logger::LogLevel level, bool enabled = true) {
+int LoggerTest::testLevel(const autopas::Logger::LogLevel level, const bool enabled) {
   autopas::Logger::get()->set_level(level);
   if (not enabled) autopas::Logger::get()->set_level(autopas::Logger::LogLevel::off);
 
@@ -112,7 +112,7 @@ TEST_F(LoggerTest, CreateWithStream) {
     std::ostringstream oss;
     autopas::Logger::create(oss);
 
-    auto logger = autopas::Logger::get();
+    const auto logger = autopas::Logger::get();
     EXPECT_NE(logger, nullptr);
 
     // Verify that the stream actually receives the log messages

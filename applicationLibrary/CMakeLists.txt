@@ -32,9 +32,14 @@ if (AUTOPAS_BUILD_MD_LIBRARY)
 
     if (MD_FLEXIBLE_MODE_lower MATCHES "singlesite")
         target_compile_definitions(molecularDynamicsLibrary PUBLIC MD_FLEXIBLE_MODE=0)
-    elseif(MD_FLEXIBLE_MODE_lower MATCHES "multisite")
+    elseif (MD_FLEXIBLE_MODE_lower MATCHES "multisite")
         target_compile_definitions(molecularDynamicsLibrary PUBLIC MD_FLEXIBLE_MODE=1)
-    endif()
+    else ()
+        message(
+            FATAL_ERROR
+                "Invalid MD_FLEXIBLE_MODE='${MD_FLEXIBLE_MODE}'. Expected SINGLESITE or MULTISITE."
+        )
+    endif ()
 
     target_link_libraries(molecularDynamicsLibrary PUBLIC autopas)
 
@@ -93,15 +98,15 @@ if (AUTOPAS_BUILD_TESTS)
         elseif (MD_FLEXIBLE_MODE_lower MATCHES "multisite")
             set(TEST_EXE_NAME "mdLibMultiSiteTests")
             set(TEST_EXE_UNIQUE_PATH "molecularDynamics/tests/multiSiteTests")
-        endif()
+        endif ()
 
         # sanity check to prevent against globbing the whole file system
-        if(NOT DEFINED TEST_EXE_NAME OR TEST_EXE_NAME STREQUAL "" OR
-           NOT DEFINED TEST_EXE_UNIQUE_PATH OR TEST_EXE_UNIQUE_PATH STREQUAL "")
+        if (NOT DEFINED TEST_EXE_NAME OR TEST_EXE_NAME STREQUAL "" OR
+            NOT DEFINED TEST_EXE_UNIQUE_PATH OR TEST_EXE_UNIQUE_PATH STREQUAL "")
             message(FATAL_ERROR "Both TEST_EXE_NAME and TEST_EXE_UNIQUE_PATH must be defined and not empty.\
             This probably resulted from MD_FLEXIBLE_MODE being set wrong.\
             MD_FLEXIBLE_MODE=${MD_FLEXIBLE_MODE}")
-        endif()
+        endif ()
 
         file(
                 GLOB_RECURSE
@@ -117,15 +122,15 @@ if (AUTOPAS_BUILD_TESTS)
         target_include_directories(
                 ${TEST_EXE_NAME}
                 PRIVATE
-                "${PROJECT_SOURCE_DIR}/tests/testingHelpers"
-                "${PROJECT_SOURCE_DIR}/tests/testAutopas"
+                "${AUTOPAS_SOURCE_DIR}/tests/testingHelpers"
+                "${AUTOPAS_SOURCE_DIR}/tests/testAutopas"
         )
 
-    target_link_libraries(
-            ${TEST_EXE_NAME}
-            PRIVATE
-            molecularDynamicsLibrary gmock
-    )
+        target_link_libraries(
+                ${TEST_EXE_NAME}
+                PRIVATE
+                molecularDynamicsLibrary gmock
+        )
 
         autopas_add_gtest_target(TARGET ${TEST_EXE_NAME} PREFIX "${TEST_EXE_NAME}" MAX_SHARDS 4)
     endif ()
@@ -143,13 +148,13 @@ if (AUTOPAS_BUILD_TESTS)
 
         target_include_directories(
                 sphLibTests PRIVATE
-                ${PROJECT_SOURCE_DIR}/tests/testAutopas
+                ${AUTOPAS_SOURCE_DIR}/tests/testAutopas
         )
 
-    target_link_libraries(
-            sphLibTests PRIVATE
-            SPHLibrary gmock
-    )
+        target_link_libraries(
+                sphLibTests PRIVATE
+                SPHLibrary gmock
+        )
 
         autopas_add_gtest_target(TARGET sphLibTests PREFIX "sphLibTests" MAX_SHARDS 1)
     endif ()
@@ -167,7 +172,7 @@ if (AUTOPAS_BUILD_TESTS)
 
         target_include_directories(
                 neighborIdentificationLibTests PRIVATE
-                ${PROJECT_SOURCE_DIR}/tests/testingHelpers ${PROJECT_SOURCE_DIR}/tests/testAutopas
+                ${AUTOPAS_SOURCE_DIR}/tests/testingHelpers ${AUTOPAS_SOURCE_DIR}/tests/testAutopas
         )
 
         target_link_libraries(
@@ -182,9 +187,9 @@ if (AUTOPAS_BUILD_TESTS)
         )
     endif ()
 
-else()
+else ()
     message(STATUS "AUTOPAS_BUILD_TESTS is disabled. Not building Application Libraries tests!")
-endif()
+endif ()
 
 # google benchmark based micro-benchmarks (opt-in, standalone only)
 if (AUTOPAS_STANDALONE_BUILD AND AUTOPAS_BUILD_MD_LIBRARY)

@@ -533,10 +533,7 @@ static std::vector<Scenario> uniformScenarios(const std::vector<std::array<doubl
   std::vector<Scenario> scenarios;
   for (const auto &boxMax : boxes) {
     for (const auto density : densities) {
-      scenarios.push_back({.boxMax = boxMax,
-                           .density = density,
-                           .denseSphere = false /*denseSphere*/,
-                           .skipDirectSum = false /*skipDirectSum*/});
+      scenarios.push_back({.boxMax = boxMax, .density = density, .denseSphere = false, .skipDirectSum = false});
     }
   }
   return scenarios;
