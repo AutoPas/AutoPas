@@ -287,7 +287,7 @@ std::string MDFlexConfig::to_string() const {
     printOption(saInitialTemperature);
     printOption(saEndTemperature);
     printOption(saExclusionFactor);
-    printOption(saLevelChangeVariance);
+    printOption(saExclusionLookbackWindowSize);
   }
 
   if (getInteractionTypes().contains(autopas::InteractionTypeOption::pairwise)) {

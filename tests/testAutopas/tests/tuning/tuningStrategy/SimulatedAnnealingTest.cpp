@@ -13,20 +13,20 @@
 TEST_P(SimulatedAnnealingConstructorTest, constructorRejectsInvalidArguments) {
   const auto &params = GetParam();
   EXPECT_THROW(autopas::SimulatedAnnealing(params.maxEvidence, _seed, params.initialTemperature, params.endTemperature,
-                                           params.exclusionFactor, params.levelChangeVariance),
+                                           params.exclusionFactor, params.exclusionLookbackWindowSize),
                autopas::utils::ExceptionHandler::AutoPasException);
 }
 
 INSTANTIATE_TEST_SUITE_P(ConstructorInstantiation, SimulatedAnnealingConstructorTest,
-                         ::testing::Values(SAConstructorParams{"InitTempSmallerEndTemp", 10, 1.0, 2.0, 3.0, 0.75},
-                                           SAConstructorParams{"InitTempEqEndTemp", 10, 2.0, 2.0, 3.0, 0.75},
-                                           SAConstructorParams{"EndTempNegative", 10, 0.2, -0.2, 3.0, 0.75},
-                                           SAConstructorParams{"EndTempZero", 10, 0.2, 0.0, 3.0, 0.75},
-                                           SAConstructorParams{"VarianceNegative", 10, 0.2, 0.01, 3.0, -0.75},
-                                           SAConstructorParams{"VarianceZero", 10, 0.2, 0.01, 3.0, 0.0},
-                                           SAConstructorParams{"ExclusionFactorNegative", 10, 0.2, 0.01, -3.0, 0.75},
-                                           SAConstructorParams{"ExclusionFactorZero", 10, 0.2, 0.01, 0.0, 0.75},
-                                           SAConstructorParams{"MaxEvidenceZero", 0, 0.2, 0.01, 3.0, 0.75}),
+                         ::testing::Values(SAConstructorParams{"InitTempSmallerEndTemp", 10, 1.0, 2.0, 3.0, 2},
+                                           SAConstructorParams{"InitTempEqEndTemp", 10, 2.0, 2.0, 3.0, 2},
+                                           SAConstructorParams{"EndTempNegative", 10, 0.2, -0.2, 3.0, 2},
+                                           SAConstructorParams{"EndTempZero", 10, 0.2, 0.0, 3.0, 2},
+                                           SAConstructorParams{"ExclusionLookbackWindowSizeZero", 10, 0.2, 0.01, 3.0,
+                                                               0},
+                                           SAConstructorParams{"ExclusionFactorNegative", 10, 0.2, 0.01, -3.0, 2},
+                                           SAConstructorParams{"ExclusionFactorZero", 10, 0.2, 0.01, 0.0, 2},
+                                           SAConstructorParams{"MaxEvidenceZero", 0, 0.2, 0.01, 3.0, 2}),
                          [](const ::testing::TestParamInfo<SAConstructorParams> &info) { return info.param.testName; });
 
 /**
@@ -34,7 +34,7 @@ INSTANTIATE_TEST_SUITE_P(ConstructorInstantiation, SimulatedAnnealingConstructor
  * should be accepted by the constructor.
  */
 TEST_F(SimulatedAnnealingTest, constructorAcceptsExclusionFactorInf) {
-  EXPECT_NO_THROW(autopas::SimulatedAnnealing(10, _seed, 0.2, 0.01, _factorNoExclusion, _levelChangeVariance));
+  EXPECT_NO_THROW(autopas::SimulatedAnnealing(10, _seed, 0.2, 0.01, _factorNoExclusion, _exclusionLookbackWindowSize));
 }
 
 /**
@@ -42,7 +42,8 @@ TEST_F(SimulatedAnnealingTest, constructorAcceptsExclusionFactorInf) {
  */
 TEST_F(SimulatedAnnealingTest, resetSetsCurrentTemperatureToInitialTemperature) {
   constexpr double initialTemperature = 0.02;
-  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, initialTemperature, 0.01, 3.0, _levelChangeVariance);
+  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, initialTemperature, 0.01, 3.0,
+                                                 _exclusionLookbackWindowSize);
   autopas::EvidenceCollection evidenceCollection;
 
   auto configQueue = smallQueue();
@@ -54,7 +55,7 @@ TEST_F(SimulatedAnnealingTest, resetSetsCurrentTemperatureToInitialTemperature) 
  * @brief Calling reset() without any evidence should leave the passed configuration queue unchanged.
  */
 TEST_F(SimulatedAnnealingTest, resetNoEvidenceQueueUnchanged) {
-  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _levelChangeVariance);
+  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _exclusionLookbackWindowSize);
   autopas::EvidenceCollection evidenceCollection;
 
   auto configQueue = smallQueue();
@@ -68,7 +69,7 @@ TEST_F(SimulatedAnnealingTest, resetNoEvidenceQueueUnchanged) {
  */
 TEST_F(SimulatedAnnealingTest, resetSwapsBackLatestOptimum) {
   using namespace arbitraryConfigurations;
-  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _levelChangeVariance);
+  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _exclusionLookbackWindowSize);
   autopas::EvidenceCollection evidenceCollection;
 
   evidenceCollection.addEvidence(_arbitrary_config_2B_0, {0, 0, 10});  // best config
@@ -87,7 +88,7 @@ TEST_F(SimulatedAnnealingTest, resetSwapsBackLatestOptimum) {
  * @brief Calling reset() with an empty queue should not throw any exceptions.
  */
 TEST_F(SimulatedAnnealingTest, resetAcceptsEmptyQueue) {
-  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _levelChangeVariance);
+  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _exclusionLookbackWindowSize);
   autopas::EvidenceCollection evidenceCollection;
   std::vector<autopas::Configuration> configQueue;
 
@@ -99,7 +100,7 @@ TEST_F(SimulatedAnnealingTest, resetAcceptsEmptyQueue) {
  * configuration queue and return true on optimizeSuggestions().
  */
 TEST_F(SimulatedAnnealingTest, optimizeSuggestionsClearsQueueOnMaxEvidence) {
-  autopas::SimulatedAnnealing simulatedAnnealing(1, _seed, 0.02, 0.01, 3.0, _levelChangeVariance);
+  autopas::SimulatedAnnealing simulatedAnnealing(1, _seed, 0.02, 0.01, 3.0, _exclusionLookbackWindowSize);
   autopas::EvidenceCollection evidenceCollection;
   auto configQueue = smallQueue();
 
@@ -115,7 +116,7 @@ TEST_F(SimulatedAnnealingTest, optimizeSuggestionsClearsQueueOnMaxEvidence) {
  * @brief Calling optimizeSuggestions() on an empty configuration queue should not throw any exceptions.
  */
 TEST_F(SimulatedAnnealingTest, optimizeSuggestionsAcceptsEmptyQueue) {
-  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _levelChangeVariance);
+  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _exclusionLookbackWindowSize);
   autopas::EvidenceCollection evidenceCollection;
   std::vector<autopas::Configuration> configQueue;
 
@@ -128,7 +129,7 @@ TEST_F(SimulatedAnnealingTest, optimizeSuggestionsAcceptsEmptyQueue) {
  */
 TEST_F(SimulatedAnnealingTest, optimizeSuggestionsProposesNewConfig) {
   using namespace arbitraryConfigurations;
-  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _levelChangeVariance);
+  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, 3.0, _exclusionLookbackWindowSize);
   autopas::EvidenceCollection evidenceCollection;
 
   evidenceCollection.addEvidence(_arbitrary_config_2B_0, {0, 0, 10});
@@ -157,7 +158,8 @@ TEST_F(SimulatedAnnealingTest, annealingMetropolisAcceptsImprovement) {
   using namespace arbitraryConfigurations;
 
   // Exclusion disabled, as that is not tested here and would interfere.
-  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, _factorNoExclusion, _levelChangeVariance);
+  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, _factorNoExclusion,
+                                                 _exclusionLookbackWindowSize);
   autopas::EvidenceCollection evidenceCollection;
   evidenceCollection.addEvidence(_arbitrary_config_2B_0, {0, 0, 10});
   evidenceCollection.addEvidence(_arbitrary_config_2B_1, {1, 0, 20});
@@ -182,7 +184,8 @@ TEST_F(SimulatedAnnealingTest, annealingMetropolisRejectsWorseAtLowTemperature) 
   using namespace arbitraryConfigurations;
 
   // Exclusion disabled, as that is not tested here and would interfere.
-  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 1e-9, 1e-10, _factorNoExclusion, _levelChangeVariance);
+  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 1e-9, 1e-10, _factorNoExclusion,
+                                                 _exclusionLookbackWindowSize);
   autopas::EvidenceCollection evidenceCollection;
 
   evidenceCollection.addEvidence(_arbitrary_config_2B_0, {0, 0, 10});
@@ -218,7 +221,7 @@ TEST_F(SimulatedAnnealingTest, annealingTemperatureCoolsOverTuningPhase) {
   constexpr double endTemperature = 0.01;
 
   autopas::SimulatedAnnealing simulatedAnnealing(maxEvidence, _seed, initialTemperature, endTemperature, 3.0,
-                                                 _levelChangeVariance);
+                                                 _exclusionLookbackWindowSize);
   autopas::EvidenceCollection evidenceCollection;
   auto configQueue = mediumQueue();
 
@@ -249,7 +252,8 @@ TEST_P(SimulatedAnnealingExclusionTest, exclusionOnPreviousPhaseEvidence) {
 
   const auto &params = GetParam();
 
-  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, params.exclusionFactor, _levelChangeVariance);
+  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.02, 0.01, params.exclusionFactor,
+                                                 _exclusionLookbackWindowSize);
   autopas::EvidenceCollection evidenceCollection;
   auto configQueue = mediumQueue();
 
@@ -288,7 +292,7 @@ TEST_F(SimulatedAnnealingTest, annealingDeterministicBehaviourForSameSeed) {
 
   auto runTuningPhaseWithSeed = [&](unsigned long seed) {
     autopas::SimulatedAnnealing simulatedAnnealing(maxEvidence, seed, 0.2, 0.01, _factorNoExclusion,
-                                                   _levelChangeVariance);
+                                                   _exclusionLookbackWindowSize);
     autopas::EvidenceCollection evidenceCollection;
     auto configQueue = mediumQueue();
     std::vector<autopas::Configuration> measuredConfigs;
@@ -315,7 +319,8 @@ TEST_F(SimulatedAnnealingTest, annealingDeterministicBehaviourForSameSeed) {
  * SimulatedAnnealing.
  */
 TEST_F(SimulatedAnnealingTest, annealingIgnoresUnrelatedEvidence) {
-  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.2, 0.01, _factorNoExclusion, _levelChangeVariance);
+  autopas::SimulatedAnnealing simulatedAnnealing(10, _seed, 0.2, 0.01, _factorNoExclusion,
+                                                 _exclusionLookbackWindowSize);
   autopas::EvidenceCollection evidenceCollection;
   auto configQueue = smallQueue();
 

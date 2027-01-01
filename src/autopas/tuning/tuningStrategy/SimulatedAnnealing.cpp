@@ -17,7 +17,7 @@
 
 autopas::SimulatedAnnealing::SimulatedAnnealing(size_t maxEvidence, unsigned long seed, double initialTemperature,
                                                 double endTemperature, double exclusionFactor,
-                                                double levelChangeVariance)
+                                                size_t exclusionLookbackWindowSize)
     : _maxEvidence(maxEvidence),
       _numEvidenceCollected(0),
       _rng(seed),
@@ -25,7 +25,7 @@ autopas::SimulatedAnnealing::SimulatedAnnealing(size_t maxEvidence, unsigned lon
       _currentTemperature(0.0),
       _endTemperature(endTemperature),
       _exclusionFactor(exclusionFactor),
-      _levelChangeVariance(levelChangeVariance) {
+      _exclusionLookbackWindowSize(exclusionLookbackWindowSize) {
   if (maxEvidence <= 0) {
     utils::ExceptionHandler::exception("SimulatedAnnealing::maxEvidence has to be bigger than 0 but is {}.",
                                        maxEvidence);
@@ -40,9 +40,10 @@ autopas::SimulatedAnnealing::SimulatedAnnealing(size_t maxEvidence, unsigned lon
                                        endTemperature);
   }
 
-  if (levelChangeVariance <= 0) {
-    utils::ExceptionHandler::exception("SimulatedAnnealing::levelChangeVariance has to be bigger than 0.0 but is {}.",
-                                       levelChangeVariance);
+  if (exclusionLookbackWindowSize == 0) {
+    utils::ExceptionHandler::exception(
+        "SimulatedAnnealing::exclusionLookbackWindowSize has to be bigger than 0 but is {}.",
+        exclusionLookbackWindowSize);
   }
 
   if (exclusionFactor <= 0) {
@@ -120,15 +121,15 @@ int parameterDiff(const autopas::Configuration &a, const autopas::Configuration 
  * @param current Current configuration.
  * @param candidate Candidate configuration.
  * @param tuningPhase Current tuning phase.
+ * @param exclusionLookbackWindowSize Number of tuning phases to look back to for gathering past measurements.
  * @return The predicted value for Δ or std::nullopt if there has been no tuning phase in the lookback window in which
  * both configurations were sampled.
  */
 std::optional<double> predictDelta(const autopas::EvidenceCollection &evidenceCollection,
                                    const autopas::Configuration &current, const autopas::Configuration &candidate,
-                                   const size_t tuningPhase) {
+                                   const size_t tuningPhase, const size_t exclusionLookbackWindowSize) {
   // Maximum number of tuning phases to look back for old measurements.
   // @todo Possibly make this configurable?
-  const size_t maxMeasurementAge = 2;
   const auto evidenceOfCurrentPtr = evidenceCollection.getEvidence(current);
   const auto evidenceOfCandidatePtr = evidenceCollection.getEvidence(candidate);
 
@@ -137,7 +138,7 @@ std::optional<double> predictDelta(const autopas::EvidenceCollection &evidenceCo
   const auto &evidenceOfCurrent = *evidenceOfCurrentPtr;
   const auto &evidenceOfCandidate = *evidenceOfCandidatePtr;
 
-  for (size_t revPhaseIndex = 1; revPhaseIndex <= maxMeasurementAge; revPhaseIndex++) {
+  for (size_t revPhaseIndex = 1; revPhaseIndex <= exclusionLookbackWindowSize; revPhaseIndex++) {
     if (tuningPhase < revPhaseIndex) continue;
     const size_t phaseToLookAt = tuningPhase - revPhaseIndex;
     const auto measurementOfCurrentIt =
@@ -205,7 +206,8 @@ bool autopas::SimulatedAnnealing::optimizeSuggestions(std::vector<Configuration>
     if (candidate == _currentState->config) continue;
 
     // Compute a prediction of Δ on old measurements to eliminate candidates that may take up valuable evaluations.
-    const auto prediction = predictDelta(evidenceCollection, _currentState->config, candidate, _currentTuningPhase);
+    const auto prediction = predictDelta(evidenceCollection, _currentState->config, candidate, _currentTuningPhase,
+                                         _exclusionLookbackWindowSize);
     if (prediction.has_value() && prediction.value() > _exclusionFactor * _currentTemperature) continue;
 
     configsOrderedByLevel.at(levelDiff(_currentState->config, candidate)).push_back(candidate);
@@ -220,6 +222,15 @@ bool autopas::SimulatedAnnealing::optimizeSuggestions(std::vector<Configuration>
   // Calculate weights (≈ probabilities) of change happening on a given level (unnormalized).
   std::vector<double> levelWeights(4);
   bool candidatesExist = false;
+
+  // The tuning phase is divided up into overlapping normal distributions for which the variable below sets the
+  // variance. These distriutions indicate the probability of parameter change happening at a given
+  //"level" s.t. large changes such as swapping the container is more likely in the beginning of the tuning phase and
+  // smaller changes are more likely later on.
+  // The set value was empirically shown to be a safe default value. As this variable does not seem to have a
+  // predictable impact on the tuning process, it is not exposed as a settable parameter.
+  constexpr double levelChangeVariance = 0.75;
+
   for (size_t levelIndex = 0; levelIndex < levelWeights.size(); levelIndex++) {
     // If there exists no possible candidate at level i, set the probability to 0.
     // If one exists, compute the probability as a normal distribution centered at the levelIndex.
@@ -227,7 +238,7 @@ bool autopas::SimulatedAnnealing::optimizeSuggestions(std::vector<Configuration>
       levelWeights.at(levelIndex) = 0.0;
     } else {
       levelWeights.at(levelIndex) = std::exp(-std::pow((normalizedProgress - static_cast<double>(levelIndex)), 2.0) /
-                                             (2.0 * _levelChangeVariance));
+                                             (2.0 * levelChangeVariance));
       candidatesExist = true;
     }
   }

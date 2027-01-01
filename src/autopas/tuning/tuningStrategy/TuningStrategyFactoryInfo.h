@@ -64,7 +64,7 @@ struct TuningStrategyFactoryInfo {
   /**
    * Variance of the level normal distributions in simulated annealing.
    */
-  double saLevelChangeVariance{0.75};
+  size_t saExclusionLookbackWindowSize{2};
 
   // Slow Config Filter Options
   /**

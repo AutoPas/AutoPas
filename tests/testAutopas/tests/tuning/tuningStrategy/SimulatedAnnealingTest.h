@@ -23,7 +23,7 @@
 class SimulatedAnnealingTest : public AutoPasTestBase {
  protected:
   static constexpr unsigned long _seed = 1234;
-  static constexpr double _levelChangeVariance = 0.75;
+  static constexpr size_t _exclusionLookbackWindowSize = 2;
   static constexpr double _factorNoExclusion = std::numeric_limits<double>::infinity();
 
   /**
@@ -80,8 +80,8 @@ struct SAConstructorParams {
   double endTemperature;
   // Exclusion Factor
   double exclusionFactor;
-  // Level Change Variance
-  double levelChangeVariance;
+  // Exclusion Lookback Window Size
+  size_t exclusionLookbackWindowSize;
 };
 
 class SimulatedAnnealingConstructorTest : public SimulatedAnnealingTest,

@@ -105,7 +105,7 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
       config.saInitialTemperature,
       config.saEndTemperature,
       config.saExclusionFactor,
-      config.saLevelChangeVariance,
+      config.saExclusionLookbackWindowSize,
       config.useLOESSSmoothening,
       config.useThermostat,
       config.useTuningLogger,
@@ -337,15 +337,15 @@ MDFlexParser::exitCodes MDFlexParser::CLIParser::parseInput(int argc, char **arg
         }
         break;
       }
-      case decltype(config.saLevelChangeVariance)::getoptChar: {
+      case decltype(config.saExclusionLookbackWindowSize)::getoptChar: {
         try {
-          config.saLevelChangeVariance.value = stod(strArg);
-          if (config.saLevelChangeVariance.value <= 0) {
-            cerr << "Level change variance has to be greater than zero." << endl;
+          config.saExclusionLookbackWindowSize.value = stoul(strArg);
+          if (config.saExclusionLookbackWindowSize.value < 1) {
+            cerr << "Exclusion lookback window size has to be a positive integer!" << endl;
             displayHelp = true;
           }
         } catch (const exception &) {
-          cerr << "Error parsing level change variance: " << optarg << endl;
+          cerr << "Error parsing exclusion lookback window size: " << optarg << endl;
           displayHelp = true;
         }
         break;

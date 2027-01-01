@@ -521,13 +521,13 @@ bool MDFlexParser::YamlParser::parseYamlFile(MDFlexConfig &config) {
         if (config.saExclusionFactor.value <= 0.0) {
           throw std::runtime_error("Exclusion factor has to be greater than zero.");
         }
-      } else if (key == config.saLevelChangeVariance.name) {
-        expected = "Floating point value > 0";
-        description = config.saLevelChangeVariance.description;
+      } else if (key == config.saExclusionLookbackWindowSize.name) {
+        expected = "Unsigned Integer >= 1";
+        description = config.saExclusionLookbackWindowSize.description;
 
-        config.saLevelChangeVariance.value = node[key].as<double>();
-        if (config.saLevelChangeVariance.value <= 0.0) {
-          throw std::runtime_error("Level change variance has to be greater than zero.");
+        config.saExclusionLookbackWindowSize.value = node[key].as<size_t>();
+        if (config.saExclusionLookbackWindowSize.value < 1) {
+          throw std::runtime_error("Exclusion lookback window size has to be a positive integer!");
         }
       } else if (key == config.relativeOptimumRange.name) {
         expected = "Floating point value >= 1";

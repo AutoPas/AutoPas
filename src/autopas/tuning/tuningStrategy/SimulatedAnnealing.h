@@ -37,13 +37,10 @@ class SimulatedAnnealing final : public TuningStrategyInterface {
    * @param exclusionFactor Candidates that have not yet been tested in the current tuning phase are skipped, if in one
    * of the last 2 tuning phases both the candidate and current configuration have been measured and the most recent
    * recorded measurements predict Δ > exclusionFactor * T_current. Can be disabled with exclusionFactor = inf.
-   * @param levelChangeVariance The tuning phase is divided up into overlapping normal distributions, for which this
-   * argument sets the variance. These distriutions indicate the probability of parameter change happening at a given
-   * "level" s.t. large changes such as swapping the container is more likely in the beginning of the tuning phase and
-   * smaller changes are more likely later on.
+   * @param exclusionLookbackWindowSize Number of tuning phases to look back to for gathering past measurements.
    */
   SimulatedAnnealing(size_t maxEvidence, unsigned long seed, double initialTemperature, double endTemperature,
-                     double exclusionFactor, double levelChangeVariance);
+                     double exclusionFactor, size_t exclusionLookbackWindowSize);
 
   TuningStrategyOption getOptionType() const override;
 
@@ -87,12 +84,11 @@ class SimulatedAnnealing final : public TuningStrategyInterface {
   /** Target temperature of the annealing process. */
   double _endTemperature;
 
-  // @todo _exclusionFactor and _levelChangeVariance should be derived empirically
   /** Factor at which to exclude candidates for which the predicted Δ is greater than exclusionFactor * T_current. */
   double _exclusionFactor;
-  /** Variance parameter for the normal distribution handling the switching between levels over the course of the tuning
-   * phase. */
-  double _levelChangeVariance;
+  /** Number of tuning phases to look back to for gathering past measurements. The most recent measurements are used to
+   * predict the runtime of a candidate. */
+  size_t _exclusionLookbackWindowSize;
 
   /** Current state of the annealing process, contains a configuration and its sampled effective value. */
   struct AlgorithmState {

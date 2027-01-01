@@ -177,7 +177,8 @@ Simulation::Simulation(const MDFlexConfig &configuration,
   _autoPasContainer->setSimulatedAnnealingInitialTemperature(_configuration.saInitialTemperature.value);
   _autoPasContainer->setSimulatedAnnealingEndTemperature(_configuration.saEndTemperature.value);
   _autoPasContainer->setSimulatedAnnealingExclusionFactor(_configuration.saExclusionFactor.value);
-  _autoPasContainer->setSimulatedAnnealingLevelChangeVariance(_configuration.saLevelChangeVariance.value);
+  _autoPasContainer->setSimulatedAnnealingExclusionLookbackWindowSize(
+      _configuration.saExclusionLookbackWindowSize.value);
   _autoPasContainer->setRuleFileName(_configuration.ruleFilename.value);
   _autoPasContainer->setFuzzyRuleFileName(_configuration.fuzzyRuleFilename.value);
   _autoPasContainer->setSelectorStrategy(_configuration.selectorStrategy.value);

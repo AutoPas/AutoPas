@@ -491,8 +491,9 @@ class MDFlexConfig {
   /**
    * saLevelChangeVariance
    */
-  MDFlexOption<double, __LINE__> saLevelChangeVariance{
-      0.75, "sa-level-change-variance", true, "For simulated annealing: Variance of the level normal distributions."};
+  MDFlexOption<size_t, __LINE__> saExclusionLookbackWindowSize{
+      2, "sa-exclusion-lookback-window-size", true,
+      "For simulated annealing: Number of tuning phases to look back to for gathering past measurements."};
   /**
    * vtkOutputFolder
    */

@@ -828,16 +828,16 @@ class AutoPas {
    * Get the level change variance for simulated annealing
    * @return
    */
-  [[nodiscard]] double getSimulatedAnnealingLevelChangeVariance() const {
-    return _tuningStrategyFactoryInfo.saLevelChangeVariance;
+  [[nodiscard]] size_t getSimulatedAnnealingExclusionLookbackWindowSize() const {
+    return _tuningStrategyFactoryInfo.saExclusionLookbackWindowSize;
   }
 
   /**
    * Set the level change variance for simulated annealing
    * @param saLevelChangeVariance
    */
-  void setSimulatedAnnealingLevelChangeVariance(double saLevelChangeVariance) {
-    _tuningStrategyFactoryInfo.saLevelChangeVariance = saLevelChangeVariance;
+  void setSimulatedAnnealingExclusionLookbackWindowSize(size_t saExclusionLookbackWindowSize) {
+    _tuningStrategyFactoryInfo.saExclusionLookbackWindowSize = saExclusionLookbackWindowSize;
   }
 
   /**
