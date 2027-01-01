@@ -61,12 +61,12 @@ namespace {
  * @param a Configuration to compare.
  * @param b Configuration to compare.
  * @return The highest difference level of the two configurations: 3 (container), 2 (traversal), 1 (data
- * layout, newton3) or 0 (cellSizeFactor, loadEstimator, vecPattern)
+ * layout, newton3, vecPattern) or 0 (cellSizeFactor, loadEstimator)
  */
 int levelDiff(const autopas::Configuration &a, const autopas::Configuration &b) {
   if (a.container != b.container) return 3;
   if (a.traversal != b.traversal) return 2;
-  if (a.dataLayout != b.dataLayout || a.newton3 != b.newton3) return 1;
+  if (a.dataLayout != b.dataLayout || a.newton3 != b.newton3 || a.vecPattern != b.vecPattern) return 1;
   return 0;
 }
 
@@ -81,7 +81,7 @@ int levelDiff(const autopas::Configuration &a, const autopas::Configuration &b) 
 bool sameValueAtLevel(const autopas::Configuration &a, const autopas::Configuration &b, int level) {
   if (level == 3) return a.container == b.container;
   if (level == 2) return a.traversal == b.traversal;
-  if (level == 1) return (a.dataLayout == b.dataLayout) && (a.newton3 == b.newton3);
+  if (level == 1) return (a.dataLayout == b.dataLayout) && (a.newton3 == b.newton3) && (a.vecPattern == b.vecPattern);
   return true;
 }
 
@@ -99,11 +99,11 @@ int parameterDiff(const autopas::Configuration &a, const autopas::Configuration 
 
   differenceCounter += a.cellSizeFactor != b.cellSizeFactor ? 1 : 0;
   differenceCounter += a.loadEstimator != b.loadEstimator ? 1 : 0;
-  differenceCounter += a.vecPattern != b.vecPattern ? 1 : 0;
 
   if (level > 1) {
     differenceCounter += a.dataLayout != b.dataLayout ? 1 : 0;
     differenceCounter += a.newton3 != b.newton3 ? 1 : 0;
+    differenceCounter += a.vecPattern != b.vecPattern ? 1 : 0;
   }
 
   if (level > 2) {
@@ -191,7 +191,7 @@ bool autopas::SimulatedAnnealing::optimizeSuggestions(std::vector<Configuration>
   }
 
   // We select a new proposal as follows: We categorize the configuration parameter space into 4 distinct levels:
-  // 3 (container), 2 (traversal), 1 (data layout, newton3) or 0 (cellSizeFactor, loadEstimator, vecPattern and other
+  // 3 (container), 2 (traversal), 1 (data layout, newton3, vecPattern) or 0 (cellSizeFactor, loadEstimator and other
   // fine-tuning parameters). Over the course of the tuning phase, as the temperature cools down, we use shifted
   // normal distributions to decide at which level the next proposed config should differ from the current one. With
   // that, large changes (such as changing the container) are more likely at higher temperature (i.e. in the beginning
